@@ -90,6 +90,29 @@ def state_of(state: str, attrs: dict) -> str:
     return "repos"
 
 
+def absent(attrs: dict) -> bool:
+    """Whether Versatile Thermostat sees nobody (its presence sensor « off »): it then holds each preset at its
+    « away » temperature (1.1.0b10, Frank, 28 November: Chambre A in confort at 18 °C, its comfort_away, not 19 °C)."""
+    presence = _vt_part(attrs, "presence_manager")
+    state = presence.get("presence_state", attrs.get("presence_state"))
+    if state is not None:
+        return str(state).lower() in ("off", "false", "not_home", "away")
+    messages = _vt_part(attrs, "specific_states").get("messages") or ()
+    return "target_temp_absence_detected" in messages
+
+
+def preset_temperatures(presets: dict, away: bool = False) -> dict:
+    """{preset: °C} as Versatile Thermostat applies them now: its « _away » temperatures while nobody is there."""
+    out = {}
+    for key, value in presets.items():
+        if not key.endswith("_temp") or "_away" in key or _number(value) is None:
+            continue
+        name = key.removesuffix("_temp")
+        held = _number(presets.get(f"{name}_away_temp")) if away else None
+        out[name] = held if held is not None else _number(value)
+    return out
+
+
 def read(climate: dict) -> dict:
     """One source from one thermostat as the reader hands it ({entity_id, state, attributes, platform, name, room…})."""
     attrs = climate.get("attributes") or {}
@@ -100,6 +123,7 @@ def read(climate: dict) -> dict:
     safety = _vt_part(attrs, "safety_manager")
     specific = _vt_part(attrs, "specific_states")
     presets = _vt_part(attrs, "preset_temperatures")
+    away = absent(attrs)
     demand = _number(attrs.get("power_percent"))
     if demand is None:
         demand = _number(attrs.get("on_percent"))
@@ -139,8 +163,8 @@ def read(climate: dict) -> dict:
         # Versatile Thermostat's smoothed temperature: a puff of hot air on the probe does not move it.
         "temperature_lissee": _number(specific.get("ema_temp", attrs.get("ema_temp"))),
         "raison_arret": specific.get("hvac_off_reason"),
-        "prereglages": {k.removesuffix("_temp"): _number(v) for k, v in presets.items()
-                        if k.endswith("_temp") and "_away" not in k and _number(v) is not None},
+        "prereglages": preset_temperatures(presets, away),
+        "absence": away,
         "sous_jacents": underlying(attrs) if vt else [],
         "prereglages_dispo": [str(m) for m in attrs.get("preset_modes") or [] if m not in (None, "none")],
         "vt": vt,

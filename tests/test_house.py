@@ -57,6 +57,29 @@ class House(unittest.TestCase):
         self.assertEqual(bureau["consignes"], {"eco": 17.0, "comfort": 19.0, "boost": 21.0, "frost": 7.0})
         self.assertEqual(self.rooms["atelier"]["consignes"], {})
 
+    def test_nobody_there_the_buttons_say_the_away_set_points(self):
+        # 1.1.0b10 (28 November): Versatile Thermostat's presence sensor « off », it holds confort at comfort_away
+        # (18 °C), not comfort (19 °C): the buttons say what it applies, as on its own card.
+        from engine import sources
+        presets = {"frost_temp": 15.0, "eco_temp": 18.0, "comfort_temp": 19.0, "boost_temp": 21.0,
+                   "frost_away_temp": 15.0, "eco_away_temp": 17.0, "comfort_away_temp": 18.0, "boost_away_temp": 19.0}
+        away = m.vt("climate.vt_chambre", "Radiateur chambre", "chambre", preset="comfort", target=18.0,
+                    preset_temperatures=presets, presence_manager={"presence_state": "off"})
+        seen = sources.read(away)
+        self.assertTrue(seen["absence"])
+        self.assertEqual(seen["prereglages"], {"frost": 15.0, "eco": 17.0, "comfort": 18.0, "boost": 19.0})
+        self.assertEqual(seen["prereglages"]["comfort"], seen["consigne"])
+        # Someone home: the presets themselves.
+        home = m.vt("climate.vt_chambre", "Radiateur chambre", "chambre", preset="comfort", target=19.0,
+                    preset_temperatures=presets, presence_manager={"presence_state": "on"})
+        self.assertEqual(sources.read(home)["prereglages"], {"frost": 15.0, "eco": 18.0, "comfort": 19.0, "boost": 21.0})
+        # Without presence_state, Versatile Thermostat's own message says it.
+        said = m.vt("climate.vt_chambre", "Radiateur chambre", "chambre", preset_temperatures=presets,
+                    specific_states={"messages": ["target_temp_absence_detected"]})
+        self.assertEqual(sources.read(said)["prereglages"]["eco"], 17.0)
+        # No presence sensor at all: never away.
+        self.assertFalse(sources.read(m.vt("climate.vt_x", "X", "x"))["absence"])
+
     def test_a_copied_thermostat_greys_out_the_card_s_modes(self):
         # A lab copies the home: a press on a mode would reach the other house.
         view = house.build(m.snapshot(copies=["climate.vt_bureau"]))

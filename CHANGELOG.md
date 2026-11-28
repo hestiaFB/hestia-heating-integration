@@ -1,5 +1,10 @@
 # Changements
 
+## 1.1.0b10 — Les boutons de mode disent les consignes d’absence
+
+### Corrections
+- **Les boutons de mode donnent la température que Versatile Thermostat applique vraiment.** Quand son capteur de présence dit que personne n’est là, Versatile Thermostat règle chaque mode sur sa température d’absence (par exemple confort à 18 °C au lieu de 19 °C). Les boutons montraient les températures de présence : ils montrent maintenant les mêmes que lui, et reviennent aux autres quand quelqu’un rentre.
+
 ## 1.1.0b9 — Le réservoir vide, vu par les fumées
 
 ### Nouveautés
