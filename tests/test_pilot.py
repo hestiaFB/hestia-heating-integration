@@ -118,25 +118,33 @@ class Flame(unittest.TestCase):
         decision, _, _ = decide(s, burning, seen(s, burning))
         self.assertEqual(decision["action"], "couper")
 
-    def test_it_keeps_four_orders_to_stop_the_stove(self):
-        s, t = stove("chauffe", 4, ecritures=21), thermostat("boost", demand=50)
+    def test_the_flame_goes_up_to_the_stove_s_cap(self):
+        # 1.2.0b10 (Frank, 29 November: « on peut aller jusqu'à la limite pour la flamme et le ventilo »).
+        t = thermostat("boost", demand=50)
+        s = stove("chauffe", 4, ecritures=24)
+        decision, _, _ = decide(s, t, seen(s, t))
+        self.assertEqual(decision["flamme"], 3)                       # the last order: still moved
+        s = stove("chauffe", 4, ecritures=25)
         decision, _, _ = decide(s, t, seen(s, t))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 4))
-        self.assertIn("21 ordres sur 25", decision["texte"])
+        self.assertIn("Les 25 ordres du jour sont passés", decision["texte"])
+        self.assertIn("L’arrêt passe quand même", decision["texte"])
         # A profile without a daily limit: 20, like the stove's extension.
-        s = stove("chauffe", 4, ecritures=16, ecritures_max=None)
+        s = stove("chauffe", 4, ecritures=20, ecritures_max=None)
         decision, _, _ = decide(s, t, seen(s, t))
-        self.assertIn("16 ordres sur 20", decision["texte"])
+        self.assertIn("Les 20 ordres du jour sont passés", decision["texte"])
 
-    def test_with_the_fan_by_hestia_the_flame_keeps_what_the_fan_needs(self):
-        # 1.2.0b10: the fan stops at 4 orders left, the flame at 6, so a flame moved is always followed by the fan.
-        s, t = stove("chauffe", 3, ecritures=19), thermostat("boost", demand=80)
+    def test_with_the_fan_by_hestia_the_flame_keeps_the_last_order_for_it(self):
+        # 1.2.0b10: a flame moved is always followed by the fan.
+        s, t = stove("chauffe", 3, ecritures=24), thermostat("boost", demand=80)
         decision, _, _ = decide(s, t, seen(s, t))
         self.assertEqual(decision["flamme"], 4)                       # without the fan by Hestia: still raised
-        mem = seen(s, t)
-        decision, _, _ = pilot.decide(s, t, mem, NOW, HOUSE_C, fan_follows=True)
+        decision, _, _ = pilot.decide(s, t, seen(s, t), NOW, HOUSE_C, fan_follows=True)
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 3))
-        self.assertIn("pour que la ventilation suive la flamme", decision["texte"])
+        self.assertIn("le dernier est pour que la ventilation la suive", decision["texte"])
+        s = stove("chauffe", 3, ecritures=23)
+        decision, _, _ = pilot.decide(s, t, seen(s, t), NOW, HOUSE_C, fan_follows=True)
+        self.assertEqual(decision["flamme"], 4)
 
     def test_the_house_moves_the_flame(self):
         s, t = stove("chauffe", 3), thermostat("boost", demand=80)

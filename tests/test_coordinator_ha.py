@@ -676,12 +676,12 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         from custom_components.hestia_heating.engine import tuning
         entry, c = await self._setup()
         try:
-            for wrong in ({"avance": {"garde": 1}}, {"avance": {"palier_3": 80}}, {"flamme_manuelle": "oui"},
+            for wrong in ({"avance": {"garde": 11}}, {"avance": {"palier_3": 80}}, {"flamme_manuelle": "oui"},
                           {"poele_eco_stop": 1}, {"types": {"climate.vt_bureau": "volcan"}},
                           {"types": {"sensor.x": "clim"}}, {"equipements": ["cheminee"]}):
                 with self.assertRaises(ValueError, msg=wrong):
                     await c.async_set_settings(wrong)
-            self.assertEqual(tuning.get("garde"), 4)
+            self.assertEqual(tuning.get("garde"), 0)
             await c.async_set_settings({"avance": {"garde": 5, "consigne_poele": 22}, "poele_eco_stop": False,
                                         "flamme_manuelle": True, "types": {"climate.vt_bureau": "plancher"},
                                         "equipements": ["radiateur", "poele"]})
@@ -694,7 +694,7 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
                                                      "ventilation": 0, "autres": 0, "total": 0})
             self.assertTrue(c.data["poele"]["lues"])
             await c.async_set_settings({"avance": {}, "types": None})
-            self.assertEqual(tuning.get("garde"), 4)
+            self.assertEqual(tuning.get("garde"), 0)
         finally:
             tuning.set_values(None)
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))

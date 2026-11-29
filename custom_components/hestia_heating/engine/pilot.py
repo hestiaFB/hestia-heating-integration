@@ -159,7 +159,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
     (Réglages, else 2 °C). `outlook` (1.1.0b8): what the mild season reads ahead, {"fin": when the planning takes
     the thermostat out of boost, "heures": Hestia Weather's hourly forecast, "dehors_c": outside now}. `whole`
     (1.2.0b3): the rooms the stove heats, {"c": their mean, "pieces": their names}. `fan_follows` (1.2.0b10): the fan
-    « Automatique, par Hestia » follows the flame, so the flame keeps the orders the fan needs to follow it."""
+    « Automatique, par Hestia » follows the flame, so the flame keeps the day's last order for the fan."""
     mem = {k: v for k, v in (memory or {}).items() if k not in ("jour", "demarrages", "cible", "hausse")}
     events: list[dict] = []
     at = hour(now)
@@ -535,14 +535,20 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
         wanted, why = current, why + (f" Il monterait dans {wait} min : au plus une hausse toutes les "
                                       f"{number(tuning.get('monter_min'), 0)} min.")
     writes, cap = stove.get("ecritures"), stove.get("ecritures_max") or WRITES_DEFAULT
-    # 1.2.0b10 (Frank, 29 November: « il faut que la ventilation suive la flamme sinon cela casse tout »): with the fan
-    # by Hestia, the flame stops where the fan stops, so a flame changed is always followed by its fan.
-    kept = max(tuning.get("garde"), tuning.get("garde_ventil")) if fan_follows else tuning.get("garde")
-    if current is not None and wanted != current and writes is not None and writes >= cap - kept:
-        wanted, why = current, why + (f" {writes} ordres sur {cap} aujourd’hui : il garde les derniers pour que la "
-                                      "ventilation suive la flamme et pour pouvoir l’éteindre." if fan_follows else
-                                      f" {writes} ordres sur {cap} aujourd’hui : il garde les derniers pour pouvoir "
-                                      "l’éteindre.")
+    # 1.2.0b10 (Frank, 29 November: « il faut que la ventilation suive la flamme sinon cela casse tout… on peut aller
+    # jusqu'à la limite pour la flamme et le ventilo, et déborder exceptionnellement pour éteindre le poêle »): the
+    # flame may use the day's orders up to the stove's cap (less `garde`, 0 by default), but with the fan by Hestia it
+    # keeps one for the fan to follow it. The stop is never held back by the cap.
+    left = None if writes is None else cap - writes - int(tuning.get("garde"))
+    orders_needed = 2 if fan_follows else 1
+    if current is not None and wanted != current and left is not None and left < orders_needed:
+        wanted, why = current, why + (
+            f" Les {cap} ordres du jour sont passés : plus de réglage de la flamme avant minuit. L’arrêt passe quand "
+            "même, au-delà du plafond." if writes >= cap else
+            f" {writes} ordres sur {cap} aujourd’hui : la flamme ne bouge plus, le dernier est pour que la ventilation "
+            "la suive." if fan_follows else
+            f" {writes} ordres sur {cap} aujourd’hui : plus de réglage de la flamme avant minuit. L’arrêt passe quand "
+            "même, au-delà du plafond.")
     action = "garder" if wanted == flame_set else "flamme"
     title = f"Flamme {wanted}" if action == "garder" else f"Flamme {flame_set} → {wanted}" if flame_set else f"Flamme {wanted}"
     decision = _decision(action, title, why, wanted, stove)

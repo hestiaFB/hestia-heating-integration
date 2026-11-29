@@ -1,9 +1,14 @@
 # Changements
 
-## 1.2.0b10 — La ventilation suit toujours la flamme
+## 1.2.0b10 — La flamme et la ventilation jusqu’au plafond, l’arrêt toujours
 
 ### Corrections
-- **La ventilation restait à 5 avec une flamme à 3.** Le poêle n’accepte qu’un nombre d’ordres par jour. Hestia arrêtait de régler la ventilation 6 ordres avant la fin, mais continuait de changer la flamme jusqu’à 4 ordres de la fin : la flamme bougeait, la ventilation ne suivait plus. Maintenant, avec la ventilation par Hestia, c’est la flamme qui s’arrête la première, à 6 ordres de la fin, et la ventilation peut encore la suivre jusqu’à 4. Les 4 derniers restent gardés pour éteindre le poêle.
+- **La ventilation restait à 5 avec une flamme à 3.** Le poêle n’accepte qu’un nombre d’ordres par jour. Hestia arrêtait de régler la ventilation 6 ordres avant la fin, mais changeait encore la flamme jusqu’à 4 ordres de la fin : la flamme bougeait, la ventilation ne suivait plus.
+
+### Améliorations
+- **La flamme et la ventilation vont jusqu’au plafond du poêle.** Plus de réserve : chaque ordre du jour peut servir. Avec la ventilation par Hestia, la flamme garde toujours le dernier pour que la ventilation la suive.
+- **L’arrêt passe toujours, même au-delà du plafond.** Hestia le dit : une ligne dans le journal du poêle et une notification « Poêle éteint au-delà du plafond ». Quand la flamme ne peut plus bouger, sa phrase le dit aussi.
+- Dans Réglages › Avancé, « En garder sous le plafond » vaut 0 par défaut (4 avant). « En garder avant de toucher à la ventilation » disparaît.
 
 ## 1.2.0b9 — Le poêle n'est plus coupé au redémarrage
 

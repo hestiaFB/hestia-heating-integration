@@ -1094,7 +1094,7 @@ export class HestiaHeatingSetup extends LitElement {
     ...(week?.sur&&p?.mode!=='entier'?[listRow({label:'Ce que Hestia aurait fait',sub:`Pareil que vos automatisations ${week.oui} fois sur ${week.sur} depuis le ${dayOf(week.depuis)}, sans rien envoyer.`,go:()=>this.go('poele')})]:[]),
     ...(this.val<string>('pilote')==='entier'&&!this.val<string|null>('pilote_notifier')?[listRow({label:'Vous prévenir',sub:'Aucun téléphone choisi : Hestia ne pourra pas vous poser ses questions. Choisissez-le dans Réglages.',level:'todo',go:()=>this.go('reglages')})]:[]),
    ])}
-   <p class="hint after" style="margin-top:-8px">La flamme en manuel, la vitesse de la ventilation et l’ÉCO Stop partent au poêle dès que vous les changez, ici ou sur sa carte, comme depuis son application. Chaque changement s’écrit dans la mémoire du poêle, qui en permet ${st?.ecritures_max??20} par jour : Hestia en garde toujours ${this.fig('garde')} pour pouvoir l’éteindre. Les choix Automatique ou Manuel s’enregistrent avec le bouton Enregistrer.</p>`;
+   <p class="hint after" style="margin-top:-8px">La flamme en manuel, la vitesse de la ventilation et l’ÉCO Stop partent au poêle dès que vous les changez, ici ou sur sa carte, comme depuis son application. Chaque changement s’écrit dans la mémoire du poêle, qui en permet ${st?.ecritures_max??20} par jour : Hestia règle la flamme et la ventilation jusqu’à ce plafond, et l’arrêt passe toujours, au-delà s’il le faut (Hestia le dit dans le journal et par une notification). Les choix Automatique ou Manuel s’enregistrent avec le bouton Enregistrer.</p>`;
  }
 
  /* ── Avancé: every figure the stove's pilot follows ── */
@@ -1126,8 +1126,7 @@ export class HestiaHeatingSetup extends LitElement {
    ],{help:'Quand la flamme est sur Automatique : Hestia lit la part du temps où le thermostat du poêle voudrait chauffer, et en tire la flamme.'})}
    ${listSection('Les changements écrits dans le poêle',[
     listRow({label:'Permis par jour',sub:st?.ecritures_lues?'Lu dans les options de l’intégration du poêle.':'Le chiffre du profil du poêle. Il se change dans les options de son intégration.',value:String(st?.ecritures_max??'—')}),
-    fig('garde','En garder pour pouvoir l’éteindre','',`Hestia ne change plus la flamme quand il n’en reste que ce nombre.`),
-    fig('garde_ventil','En garder pour que la ventilation suive la flamme','','Avec la ventilation par Hestia, la flamme ne bouge plus quand il n’en reste que ce nombre : la ventilation a toujours de quoi la suivre, jusqu’aux derniers gardés pour l’éteindre.'),
+    fig('garde','En garder sous le plafond','',`0 : la flamme et la ventilation vont jusqu’au plafond du poêle. L’arrêt passe toujours, même au-delà.`),
     fig('flamme_max_jour','Changements de flamme par jour, au plus',''  ,'Ceux de Hestia.'),
     fig('verif_min','Vérifier chaque changement après','min','Le poêle a-t-il suivi ?'),
     fig('echecs','Rendre la main après','refus','Le poêle ne suit pas ce nombre de fois dans la journée : Hestia lui laisse la flamme jusqu’au lendemain.'),

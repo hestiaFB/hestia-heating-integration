@@ -95,6 +95,7 @@ def _iso(value) -> datetime | None:
 WOULD = (("Hestia coupe le poêle", "Hestia couperait le poêle"),
          ("Hestia passe le thermostat", "Hestia passerait le thermostat"),
          ("Hestia vous prévient", "Hestia vous préviendrait"),
+         ("Hestia éteint le poêle au-delà du plafond", "Hestia éteindrait le poêle au-delà du plafond"),
          ("Hestia demande votre accord", "Hestia demanderait votre accord"),
          ("Hestia met la ventilation", "Hestia mettrait la ventilation"),
          ("Hestia règle d’abord", "Hestia réglerait d’abord"),
@@ -318,8 +319,8 @@ def fan_only(stove: dict, pilot_mem: dict, now: datetime, copy_of: bool) -> tupl
 def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     """« Flamme + 1 » (1.0): while the stove lights or burns, its front fan at its lowest until the smoke reaches 110 °C
     (then it stays warm until the stove stops), then at the flame + 1, 5 at most. One order at most every 10 minutes,
-    and only while more than 4 of the day's orders are left (`garde`, the stop comes first). The flame stops 6 orders
-    before the end (`garde_ventil`, 1.2.0b10), so the fan always has the orders to follow it."""
+    up to the stove's daily cap (1.2.0b10, less `garde`, 0 by default): the flame keeps the last order for the fan,
+    and the stop passes over the cap."""
     seq = mem.get("ventilation") or {}
     levels = stove.get("ventilation_niveaux") or []
     state = stove.get("etat")
@@ -358,7 +359,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
         run.again(every, last)
         return
     writes, cap = stove.get("ecritures"), stove.get("ecritures_max")
-    if writes is not None and cap and cap - writes <= tuning.get("garde"):
+    if writes is not None and cap and cap - writes - int(tuning.get("garde")) < 1:
         return
     seq.update(a=run.now.isoformat(), voulu=want)
     run.stove("ventilation", valeur=want)
@@ -634,7 +635,16 @@ def _stop(run: _Run, mem: dict, stove: dict, thermostat: dict, decision: dict, c
         seq["essais"] += 1
         seq["depuis"] = now.isoformat()
         run.stove("eteindre")
-        run.log("Hestia éteint le poêle." if seq["essais"] == 1 else f"Hestia renvoie l’ordre d’arrêt ({seq['essais']}/{tries}).")
+        writes, cap = stove.get("ecritures"), stove.get("ecritures_max")
+        if seq["essais"] == 1 and writes is not None and cap and writes >= cap:
+            # 1.2.0b10: the flame and the fan may use every order of the day; the stop passes over the cap, and says so.
+            text = (f"Hestia éteint le poêle au-delà du plafond : les {cap} ordres du jour étaient déjà passés. "
+                    "L’arrêt passe quand même ; plus aucun réglage avant minuit.")
+            run.say("plafond", "Poêle éteint au-delà du plafond", text)
+            run.log(text)
+        else:
+            run.log("Hestia éteint le poêle." if seq["essais"] == 1 else
+                    f"Hestia renvoie l’ordre d’arrêt ({seq['essais']}/{tries}).")
         run.again(HOUSE_STOP if run.blank else STOP_EVERY)
         return
     if seq["phase"] == "verif":
