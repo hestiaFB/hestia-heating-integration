@@ -208,7 +208,7 @@ def build(snap: dict) -> dict:
                        "heures": snap.get("hourly"), "dehors_c": mild.outdoor_now(snap.get("hourly"), now)}
             whole = stove_rooms(room_list, snap.get("poele_pieces_exclues") or (), snap.get("poele_apprend"),
                                 snap.get("poele_maison") or "suggestion")
-            # What the stove heats, for its page (1.2.0b5).
+            # What the stove heats, for its page (1.2.0b6).
             stove["chauffe"] = {"mode": (whole or {}).get("mode") or snap.get("poele_maison") or "suggestion",
                                 "jours": (snap.get("poele_apprend") or {}).get("jours", 0),
                                 "heures": (snap.get("poele_apprend") or {}).get("heures", 0),
@@ -294,7 +294,7 @@ HELD_FROM_C = 12.0   # a set point under this is hors gel: a room that asks for 
 
 
 def stove_rooms(rooms: list[dict], left_out=(), learned: dict | None = None, mode: str = "suggestion") -> dict | None:
-    """The rooms the stove heats through its own (1.2.0b5): every heated room but the stove's (and those left out by
+    """The rooms the stove heats through its own (1.2.0b6): every heated room but the stove's (and those left out by
     the 1.2.0b3's setting), with a temperature, not set to ask for nothing (hors gel, off), each with what Hestia
     learned of it (engine/reach.py): {"mode", "pieces": [{id, nom, t, pente, poids, ecart, part, gain_h}]}, or None."""
     known = (learned or {}).get("pieces") or {}

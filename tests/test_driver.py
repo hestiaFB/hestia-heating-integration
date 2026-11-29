@@ -331,13 +331,15 @@ class Stop(unittest.TestCase):
         orders = p.look(stove("inconnu", **HOT), thermostat("frost"), timedelta(minutes=2))
         self.assertEqual(gestures(orders), ["eteindre"])
 
-    def test_the_house_warm_enough_puts_hors_gel_then_stops(self):
+    def test_the_house_warm_enough_never_stops_a_burning_stove(self):
+        # 1.2.0b5: no hors gel, no stop, however long the house stays at its set point.
         p = Pilot()
         hot = stove("chauffe", 3, **HOT)
         p.look(hot, thermostat("boost"), house_c=21.5)
         orders = p.look(hot, thermostat("boost"), timedelta(minutes=2), house_c=21.5)
-        self.assertEqual(gestures(orders), ["thermostat:set_preset_mode", "eteindre"])
-        self.assertEqual(orders[0]["donnees"], {"preset_mode": "frost"})
+        orders += p.look(hot, thermostat("boost"), timedelta(hours=2), house_c=22.0)
+        self.assertNotIn("eteindre", gestures(orders))
+        self.assertNotIn("thermostat:set_preset_mode", gestures(orders))
 
     def test_a_stop_given_up_when_the_thermostat_asks_again(self):
         p = self.burning()

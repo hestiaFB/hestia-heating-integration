@@ -29,7 +29,7 @@ class Figures(unittest.TestCase):
                          {"garde": 5, "surchauffe_c": 27.5})
         for wrong, said in (({"garde": 1}, "gardés pour l’éteindre : entre 4 et 10, ou vide"),
                             ({"kwh_kg": 7}, "énergie d’un kilo : entre 3 et 6, ou vide"),
-                            ({"arret_ecart_c": 0.1}, "éteindre à moins de : entre 0,2 et 3, ou vide"),
+                            ({"arret_ecart_c": 0.1}, "pas d’allumage à moins de : entre 0,2 et 3, ou vide"),
                             ({"echecs": True}, "rendre la main après : entre 1 et 3, ou vide"),
                             ({"echecs": "3"}, "rendre la main après : entre 1 et 3, ou vide"),
                             ({"inconnu": 3}, "réglage avancé inconnu : inconnu"),

@@ -1,4 +1,4 @@
-"""What the stove heats, room by room (engine/reach.py, 1.2.0b5), from an invented house's journal."""
+"""What the stove heats, room by room (engine/reach.py, 1.2.0b6), from an invented house's journal."""
 from __future__ import annotations
 
 import unittest

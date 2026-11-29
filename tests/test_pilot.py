@@ -142,7 +142,7 @@ def room(nom, t, poids=1.0, ecart=0.0, pente=0.0):
 
 
 class TheHouseThroughTheStovesRoom(unittest.TestCase):
-    """1.2.0b5 (Frank, 29 November): the stove heats the other rooms by what each can expect from it (its set point
+    """1.2.0b6 (Frank, 29 November): the stove heats the other rooms by what each can expect from it (its set point
     plus the room's learned gap), not by their own set points (eco by day in the bedrooms); by their weighted mean,
     one hour ahead on their slopes; said only, unless « oui »."""
 
@@ -483,16 +483,22 @@ class StartAndStop(unittest.TestCase):
         finally:
             tuning.set_values({})
 
-    def test_a_warm_house_stops_it_after_two_minutes(self):
+    def test_a_warm_house_never_stops_it(self):
+        # 1.2.0b5 (Frank, 29 November: stopped at 17 h 02 in a boost planned until 21 h, the house at 21.46 °C for
+        # 21.5 °C): only hors gel, the thermostat off or its safety stop a burning stove, never the house's temperature.
         s, t = stove("chauffe", 2), thermostat("comfort", demand=20, target=20.0)
         decision, mem, _ = decide(s, t, seen(s, t), house_c=19.5)
         self.assertEqual(decision["action"], "garder")
-        decision, _, _ = decide(s, t, mem, NOW + timedelta(minutes=2), house_c=19.5)
+        decision, _, _ = decide(s, t, mem, NOW + timedelta(hours=3), house_c=22.0)
+        self.assertNotIn(decision["action"], ("arreter", "couper"))
+        b = thermostat("boost", demand=0, target=21.5)
+        decision, mem, _ = decide(s, b, seen(s, b), house_c=21.5)
+        decision, _, _ = decide(s, b, mem, NOW + timedelta(minutes=30), house_c=21.6)
+        self.assertNotIn(decision["action"], ("arreter", "couper"))
+        # Hors gel still stops it.
+        decision, _, _ = decide(s, thermostat("frost", demand=0, target=14.0), mem, NOW + timedelta(minutes=31),
+                                house_c=21.6)
         self.assertEqual(decision["action"], "arreter")
-        self.assertIn("Assez chaud : la maison est à 19,5 °C pour 20 °C visés", decision["texte"])
-        # 1 °C under the set point, it keeps heating.
-        decision, _, _ = decide(s, t, mem, NOW + timedelta(minutes=2), house_c=18.9)
-        self.assertEqual(decision["action"], "garder")
 
     def test_a_stove_lit_by_hand_in_hors_gel_is_not_stopped(self):
         # 1.0.0b5: the thermostat left in hors gel since the afternoon (the stove off), the stove lit by hand: hors gel

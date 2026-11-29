@@ -1,4 +1,4 @@
-"""What the stove heats, room by room (1.2.0b5, Frank, 29 November: « le but du poêle c'est de chauffer par rayonnement
+"""What the stove heats, room by room (1.2.0b6, Frank, 29 November: « le but du poêle c'est de chauffer par rayonnement
 les autres pièces »). Pure Python, from the house's journal (engine/journal.py), a few hundred numbers a night.
 
 For each room but the stove's, over the last days kept:

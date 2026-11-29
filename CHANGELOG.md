@@ -1,6 +1,6 @@
 # Changements
 
-## 1.2.0b5 — Le poêle apprend ce qu’il chauffe
+## 1.2.0b6 — Le poêle apprend ce qu’il chauffe
 
 ### Nouveautés
 - **Hestia apprend ce que le poêle apporte à chaque pièce.** Chaque nuit, sur les 7 derniers jours, il compare la courbe de chaque pièce quand le poêle brûle et quand il est éteint, son radiateur arrêté. Il en tire ce que le poêle lui apporte (« beaucoup », « un peu », « pas en ce moment ») et l’écart où elle se tient d’habitude face à la pièce du poêle : la chaleur monte, l’étage se tient plus haut, une pièce loin du poêle plus bas. Une porte fermée se voit en quelques jours. Rien à cocher.
@@ -10,6 +10,13 @@
 
 ### Améliorations
 - Les cases par pièce et les trois chiffres de la 1.2.0b3 quittent Poêle › Avancé.
+
+## 1.2.0b5 — Le poêle ne s’arrête plus sur la température de la maison
+
+### Corrections
+- **Le poêle s’arrêtait en plein Boost, sans rien dire.** Hestia l’éteignait dès que la maison atteignait la consigne du Boost (ou s’en approchait à 1 °C dans les autres modes), en passant son thermostat en Hors gel. La carte disait seulement « en hors gel jusqu’au prochain boost », alors que le planning prévoyait encore le Boost. Maintenant, Hestia n’arrête le poêle que dans trois cas : son thermostat passe en Hors gel (le planning, ou vous), il est éteint, ou il se met en sécurité. Le reste du temps, le poêle reste allumé et sa flamme suit la pièce : elle redescend quand la pièce est chaude.
+- La maison déjà chaude au passage en Boost empêche toujours d’allumer, comme avant : Hestia le dit sur la carte.
+- Poêle › Avancé : « Assez chaude depuis » disparaît, et « Éteindre quand la maison est à moins de » devient « Pas d’allumage quand la maison est à moins de ».
 
 ## 1.2.0b4 — Le poêle ne surchauffe plus l’étage
 

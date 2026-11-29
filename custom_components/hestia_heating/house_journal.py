@@ -315,7 +315,7 @@ class HouseJournal:
         return cost_of(d) if d and not d.get("vide") and ("kwh" in d or "kg" in d) else None
 
     def stove_reach(self) -> dict:
-        """What the stove heats, room by room (1.2.0b5, engine/reach.py), learned again when a day is added."""
+        """What the stove heats, room by room (1.2.0b6, engine/reach.py), learned again when a day is added."""
         stove_room = next((r["id"] for r in (self.c.data or {}).get("pieces") or [] if r.get("poele")), None)
         key = (len(self.days), max(self.days, default=None), stove_room)
         if self._reach is None or self._reach[0] != key:
