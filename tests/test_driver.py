@@ -591,6 +591,18 @@ class Fan(unittest.TestCase):
         p.look(stove("extinction", ventilation="2", **self.LEVELS), boost, timedelta(minutes=10))
         self.assertIsNone(p.run.get("ventilation"))
 
+    def test_one_step_more_while_the_house_asks_for_heat(self):
+        # 1.2.0b3: the stove's room warm, the other rooms cold: flame 3 + 1 + 1 pushes the heat to them.
+        p = Pilot(ventilation="flamme")
+        boost = thermostat("boost")
+        p.look(stove(**self.LEVELS), thermostat("eco"))
+        p.look(stove("allumage", ventilation="AUTO", **self.LEVELS), boost, timedelta(minutes=1))
+        pushed = stove("chauffe", 3, ventilation="1", pilote={"pour_maison": {"ecart": 2.5, "pousse": True}}, **HOT,
+                       **self.LEVELS)
+        self.assertEqual(self.fans(p.look(pushed, boost, timedelta(minutes=11))), ["5"])
+        self.assertIn("Hestia met la ventilation à 5 : flamme 3 + 1 + 1 pour pousser la chaleur vers les autres pièces.",
+                      [e["texte"] for e in p.events])
+
     def test_the_fan_already_right_or_few_orders_left_nothing_is_sent(self):
         p = Pilot(ventilation="flamme")
         boost = thermostat("boost")

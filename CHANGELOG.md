@@ -1,5 +1,13 @@
 # Changements
 
+## 1.2.0b3 — Le poêle chauffe toute la maison
+
+### Améliorations
+- **Le poêle ne baisse plus quand seule sa pièce est chaude.** Sa consigne ne regarde que la pièce où il est : une fois celle-ci à 21,5 °C, la flamme tombait alors que le reste de la maison était encore à 19 °C. Hestia regarde maintenant aussi les autres pièces. Quand elles sont en moyenne à 1 °C sous la consigne du poêle, la flamme reste à 3 au moins ; à 2 °C sous, à 4 au moins. La pièce du poêle peut alors monter jusqu’à sa consigne + 2 °C (« Flamme 1 quand la pièce dépasserait sa consigne de ») : là, la flamme repasse à 1, comme avant.
+- **La ventilation pousse la chaleur vers les autres pièces.** Avec la ventilation par Hestia, elle monte d’un cran de plus tant que la pièce du poêle est à sa consigne et les autres pièces trop froides.
+- **Choisir les pièces que le poêle chauffe** : Poêle › Avancé › « La maison par la pièce du poêle ». Toutes les pièces chauffées par défaut ; décochez celles qu’il n’atteint pas. Une pièce en Hors gel ou éteinte ne compte pas. Les trois écarts s’y règlent aussi (0 pour ne jamais s’en servir).
+- Le seul changement de comportement : la flamme reste plus haute plus longtemps. L’arrêt du poêle ne change pas, toujours sur la température de la maison.
+
 ## 1.2.0b2 — La température dehors des jours passés
 
 ### Corrections

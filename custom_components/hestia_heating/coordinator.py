@@ -54,7 +54,9 @@ DEFAULTS = {"sources": {}, "extensions": {}, "poele_thermostat": None, "poele_pr
             "flamme_manuelle": False, "avance": {}, "types": {}, "poele_eco_stop": True, "equipements": None,
             # 1.2.0b1, the report card: the heated surface (m²) until the socle's « Ma maison » gives it, and the
             # degree-days of a normal year here (None: France's mean).
-            "surface_chauffee": None, "dju_an": None}
+            "surface_chauffee": None, "dju_an": None,
+            # 1.2.0b3: the rooms left out of those the stove heats through its own (all the others by default).
+            "poele_pieces_exclues": []}
 # What heats a house, as the guide asks it (1.0.0b3).
 EQUIPMENT = ("radiateur", "poele", "clim", "plancher")
 # What the pellets settings may be (Réglages): the fire pot's threshold, a bag's price and weight.
@@ -295,6 +297,7 @@ class HeatingCoordinator:
                         flamme_manuelle=self.settings.get("flamme_manuelle") is True,
                         types=self.settings.get("types") or {},
                         trop_chaud=self.settings.get("trop_chaud_ecart"),
+                        poele_pieces_exclues=self.settings.get("poele_pieces_exclues") or [],
                         simulateur=self.settings.get("pilote_simulateur") is True,
                         autorises=self.settings.get("planning_autorises") or [],
                         granules_memoire=self.pellets_memory, granules_reglages=self._pellet_settings(),
@@ -816,6 +819,9 @@ class HeatingCoordinator:
         allowed = changes.get("planning_autorises", [])
         if not isinstance(allowed, list) or not all(isinstance(t, str) and t.startswith("climate.") for t in allowed):
             raise ValueError("thermostats autorisés illisibles")
+        left_out = changes.get("poele_pieces_exclues", [])
+        if not isinstance(left_out, list) or not all(isinstance(r, str) for r in left_out):
+            raise ValueError("pièces chauffées par le poêle illisibles")
         low = changes.get("pilote_flamme_basse")
         if low is not None and not (isinstance(low, str) and low.startswith("input_boolean.")):
             raise ValueError("interrupteur « flamme au plus bas » illisible")

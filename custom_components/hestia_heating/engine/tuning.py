@@ -22,6 +22,11 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "avance_min": (15, 5, 60),            # the room carried this far ahead to see it pass its set point
     "ventil_fumees_c": (110, 60, 200),    # the fan by Hestia: at its lowest while the smoke is under this
     "ventil_rythme_min": (10, 10, 60),     # the fan by Hestia: one change at most every this many minutes
+    # The house heated through the stove's room (1.2.0b3, Frank, 29 November: « la consigne du poêle ne concerne que le
+    # salon… le poêle baisse alors que la maison est toujours à 19 degrés »).
+    "maison_ecart_c": (1.0, 0, 3),        # the stove's rooms this far under their set points: flame 3 at least (0: never)
+    "maison_fort_c": (2.0, 1, 5),         # this far: flame 4 at least
+    "maison_ventil_cran": (1, 0, 2),      # the fan by Hestia this many steps higher then (0: never)
     # The changes written into the stove (its memory allows so many a day).
     "garde": (4, 4, 10),                  # kept to be able to stop it: the flame stops there
     "garde_ventil": (6, 6, 15),           # kept before the fan: the fan by Hestia stops there
@@ -76,6 +81,8 @@ WORDS = {
     "palier_5": "flamme 5 dès", "palier_4": "flamme 4 dès", "palier_3": "flamme 3 dès", "marge": "marge entre paliers",
     "monter_min": "monter la flamme au plus toutes les", "avance_min": "regarder la pièce en avance de",
     "ventil_fumees_c": "ventilation au plus bas sous", "ventil_rythme_min": "changer la ventilation au plus toutes les",
+    "maison_ecart_c": "chauffer la maison dès", "maison_fort_c": "chauffer fort la maison dès",
+    "maison_ventil_cran": "ventilation en plus pour la maison",
     "garde": "gardés pour l’éteindre", "garde_ventil": "gardés avant la ventilation",
     "flamme_max_jour": "changements de flamme par jour", "verif_min": "vérifier chaque changement après",
     "echecs": "rendre la main après", "saison_douce_c": "saison douce à partir de",

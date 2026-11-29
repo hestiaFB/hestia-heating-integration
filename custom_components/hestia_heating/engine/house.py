@@ -206,9 +206,10 @@ def build(snap: dict) -> dict:
             stove_line = lines.get(stove_thermostat["id"]) if stove_thermostat else None
             outlook = {"fin": mild.boost_end(stove_line, naive_now, now.tzinfo, planning.BOOST),
                        "heures": snap.get("hourly"), "dehors_c": mild.outdoor_now(snap.get("hourly"), now)}
+            whole = stove_rooms(room_list, snap.get("poele_pieces_exclues") or ())
             decision, memory, events = pilot.decide(stove, stove_thermostat, snap.get("pilote_memoire"), now, house_c,
                                                     low["nom"] if low and low["on"] else None, snap.get("trop_chaud"),
-                                                    outlook)
+                                                    outlook, whole)
             stove["pilote"].update(decision)
             stove["pilote"].update(maison_c=house_c, thermometre=sensor["nom"] if sensor else None,
                                    thermometre_lu=sensor is None or sensor["c"] is not None,
@@ -280,6 +281,21 @@ def build(snap: dict) -> dict:
         "_pilote": pilot_state,
         "_granules": pellet_memory,
     }
+
+
+HELD_FROM_C = 12.0   # a set point under this is hors gel: a room that asks for nothing
+
+
+def stove_rooms(rooms: list[dict], left_out=()) -> dict | None:
+    """The rooms the stove heats through its own (1.2.0b3): every heated room but the stove's and those left out in
+    Réglages, with a temperature, and not set to ask for nothing (hors gel, off). {"c": their mean, "pieces": their
+    names}, or None."""
+    chosen = [r for r in rooms if not r.get("poele") and r["id"] not in set(left_out) and r.get("sources")
+              and r.get("temperature") is not None and r.get("etat") != "arret"
+              and (r.get("consigne") is None or r["consigne"] >= HELD_FROM_C)]
+    if not chosen:
+        return None
+    return {"c": round(sum(r["temperature"] for r in chosen) / len(chosen), 1), "pieces": [r["nom"] for r in chosen]}
 
 
 # What pilot.decide() says Hestia « would » do: in « entier » mode the driver's journal says what it does instead.

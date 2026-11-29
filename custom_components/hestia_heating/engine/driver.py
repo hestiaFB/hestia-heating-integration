@@ -336,10 +336,15 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     warm = bool(seq.get("chaud")) or (state == "chauffe" and smoke is not None and smoke >= tuning.get("ventil_fumees_c"))
     seq["chaud"] = warm
     mem["ventilation"] = seq
+    # 1.2.0b3: while the other rooms ask the stove for heat and its own room is warm, a step or two more pushes the
+    # heat to them (Réglages › Avancé, « ventilation en plus pour la maison »; 0: never).
+    house = (stove.get("pilote") or {}).get("pour_maison") or {}
+    more = int(tuning.get("maison_ventil_cran") or 0) if house.get("pousse") else 0
     if warm and flame is not None:
-        top = min(int(flame) + 1, FAN_TOP)
+        top = min(int(flame) + 1 + more, FAN_TOP)
         want = max((x for x in levels if int(x) <= top), key=int, default=levels[0])
-        why = f"flamme {int(flame)} + 1" + (", le poêle se bride lui-même" if held else "")
+        why = (f"flamme {int(flame)} + 1" + (f" + {more} pour pousser la chaleur vers les autres pièces" if more else "")
+               + (", le poêle se bride lui-même" if held else ""))
     else:
         want, why = levels[0], f"au plus bas tant que les fumées sont sous {degrees(tuning.get('ventil_fumees_c'))}"
     current = stove.get("ventilation")
