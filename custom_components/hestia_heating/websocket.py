@@ -16,7 +16,7 @@ SETTING_KEYS = ("sources", "extensions", "poele_thermostat", "poele_prise", "wea
                 "pilote_thermometre", "planning_autorises", "pilote_flamme_basse", "brasier_kg", "granules_prix_sac",
                 "granules_poids_sac", "pilote_notifier", "poele_prise_switch", "couper_prise", "prix_kwh",
                 "trop_chaud_ecart", "pilote_ventilation", "pilote_simulateur", "flamme_manuelle", "avance", "types",
-                "poele_eco_stop", "equipements")
+                "poele_eco_stop", "equipements", "surface_chauffee", "dju_an")
 # The notify services that are not a phone or a group of phones.
 NOT_PHONES = ("send_message", "persistent_notification")
 # The planning's parts only the tab needs (the plannings, the editor, Scheduler, the journal).

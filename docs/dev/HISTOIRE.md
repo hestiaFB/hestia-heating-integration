@@ -62,6 +62,10 @@ La v0.1 ne commandait rien. Les versions, et la suite proposée :
 
 ## Décisions prises
 
+Le 29 novembre 2026 :
+
+- Frank veut « plus de profondeur dans les conseils » et une note comme celle de Confort, pour connaître sa maison : comment elle chauffe, son inertie, les pièces bien ou mal chauffées, ce que ça coûte. Il n'existe pas de note officielle du chauffage seul. Le DPE (A à G, kWh d'énergie primaire par m² et par an) se calcule sur plan et compte aussi l'eau chaude et l'éclairage. Hestia donne donc une note « façon DPE, estimée », pour le chauffage seul et ramenée aux degrés-jours, sans jamais l'appeler DPE. Une maquette, puis ses choix : une petite note sur chaque carte pièce avec son Bilan dans le volet, les périodes Jour, Semaine et Mois, et les conseils seulement sur la carte maison, sans notification. Il demande aussi de ne pas toucher à l'horloge des cartes. Fait en 1.2.0b1 (`engine/bilan.py`). Le journal garde en plus les minutes de chauffe fenêtre ouverte. La surface se règle dans Réglages en attendant la fiche « Ma maison » du socle.
+
 Le 26 novembre 2026 :
 
 - Le matin, le poêle allumé à la main brûle en flamme 1 avec la ventilation à fond. Il se bride lui-même : sa température interne était restée à 25 °C, Hestia n’envoyant les 28 °C qu’avant ses propres allumages, et sa sonde l’a atteinte en une heure. La ventilation, elle, suivait la flamme réglée (5). Frank a voulu y mettre 28 °C dans le panneau, mais le champ affichait déjà 28 (la valeur de Hestia) : retaper 28 n’envoyait rien. Codé en 1.0.1b4 : un poêle allumé sans Hestia reçoit ses réglages une fois par chauffe, la ventilation suit la vraie flamme quand il se bride, et le panneau dit quand le poêle n’est pas à la température voulue, avec un bouton pour l’envoyer.

@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import granules, house_stats, journal, money, profiles, tuning
+from .engine import bilan, granules, house_stats, journal, money, profiles, tuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,7 +104,8 @@ class HouseJournal:
         source_state = {s["id"]: s["etat"] for s in view.get("sources") or []}
         rooms = [{"id": r["id"], "t": r.get("temperature"),
                   "c": r.get("consigne") if r.get("etat") != "arret" else None,
-                  "chauffe": any(source_state.get(i) == "chauffe" for i in r.get("sources") or [] if i != stove_id)}
+                  "chauffe": any(source_state.get(i) == "chauffe" for i in r.get("sources") or [] if i != stove_id),
+                  "fenetre": bool(r.get("fenetre"))}
                  for r in view.get("pieces") or []]
         journal.observe(self.today, now, rooms, outdoor_now(climates, hourly, now), bool(stove.get("en_feu")))
         self._save()
@@ -312,6 +313,7 @@ class HouseJournal:
         past = [self.days[d] for d in sorted(self.days) if d < today["jour"] and not self.days[d].get("vide")]
         recent = past[-house_stats.STATS_DAYS:]
         rooms = {r["id"]: r["nom"] for r in view.get("pieces") or []}
+        heated = {r["id"]: r["nom"] for r in view.get("pieces") or [] if r.get("sources")}
         stove_room = next((r["id"] for r in view.get("pieces") or [] if r.get("poele")), None)
         stove = view.get("poele") or {}
         conso = stove.get("conso") or {}
@@ -335,6 +337,7 @@ class HouseJournal:
         minutes_today = {rid: round(sum(r.get("min") or [])) for rid, r in (today.get("pieces") or {}).items()}
         if stove_room:
             minutes_today[stove_room] = max(minutes_today.get(stove_room, 0), round(sum(today.get("poele_min") or [])))
+        warming = house_stats.warming(recent, rooms, stove_room)
         out = {
             "maintenant": {"cout_h": per_hour, "periode": (price_now or {}).get("periode"),
                            "couleur": (price_now or {}).get("couleur"), "poele_kw": stove_now_kw,
@@ -347,7 +350,7 @@ class HouseJournal:
                            "pieces": minutes_today},
             "froid_egal": house_stats.at_equal_cold(past, today, hours_today, kwh_kg),
             "maison": {"inertie": house_stats.inertia(recent), "besoin": house_stats.need(past, kwh_kg),
-                       "montee": house_stats.warming(recent, rooms, stove_room),
+                       "montee": warming,
                        "temps": house_stats.heating_time(recent, stove_room),
                        "tenue": house_stats.held(recent, stove_room),
                        "creuses": house_stats.off_peak(past),
@@ -358,6 +361,10 @@ class HouseJournal:
             "jours": house_stats.month(past + [today], kwh_kg),
             "energies": energies,
             "apprend": self._missing(now) is not None,
+            # 1.2.0b1: the report card, the house and each room graded over a day, a week, a month, and the tips.
+            "bilan": bilan.report(past, heated, stove_room, self.c.settings.get("surface_chauffee"),
+                                  self.c.settings.get("dju_an"), kwh_kg, float(tuning.get("kwh_kg")), kg_price,
+                                  warming),
         }
         self._cache = (time.monotonic(), out)
         return out
