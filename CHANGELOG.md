@@ -1,5 +1,12 @@
 # Changements
 
+## 1.2.0b6 — Le poêle ne s’arrête plus sur la température de la maison
+
+### Corrections
+- **Le poêle s’arrêtait en plein Boost, sans rien dire.** Hestia l’éteignait dès que la maison atteignait la consigne du Boost (ou s’en approchait à 1 °C dans les autres modes), en passant son thermostat en Hors gel. La carte disait seulement « en hors gel jusqu’au prochain boost », alors que le planning prévoyait encore le Boost. Maintenant, Hestia n’arrête le poêle que dans trois cas : son thermostat passe en Hors gel (le planning, ou vous), il est éteint, ou il se met en sécurité. Le reste du temps, le poêle reste allumé et sa flamme suit la pièce : elle redescend quand la pièce est chaude.
+- La maison déjà chaude au passage en Boost empêche toujours d’allumer, comme avant : Hestia le dit sur la carte.
+- Poêle › Avancé : « Assez chaude depuis » disparaît, et « Éteindre quand la maison est à moins de » devient « Pas d’allumage quand la maison est à moins de ».
+
 ## 1.2.0b4 — Le poêle ne surchauffe plus l’étage
 
 ### Corrections

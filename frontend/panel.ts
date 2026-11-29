@@ -77,7 +77,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b4';
+const VERSION='1.2.0b6';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -1128,6 +1128,7 @@ export class HestiaHeatingSetup extends LitElement {
     fig('saison_douce_c','Saison douce à partir de','°C','La maison à cette température ou plus : au passage en Boost, Hestia regarde si le poêle sert vraiment. En dessous, il l’allume.',0.5),
     fig('douce_besoin_c','Allumer sans demander sous la consigne de','°C','En saison douce, Hestia prolonge la pièce du poêle jusqu’à la fin du Boost, sans le poêle, d’après les prévisions. Elle finirait à cet écart sous la consigne, ou plus bas : il allume.',0.1),
     fig('douce_sans_besoin_c','Pas besoin du poêle à moins de','°C','Elle finirait à cet écart de la consigne, ou plus près : il n’allume pas, vous le dit, et surveille jusqu’à la fin du Boost. Entre les deux, il vous demande.',0.1),
+    fig('arret_ecart_c','Pas d’allumage quand la maison est à moins de','°C','de sa consigne : assez chaude, au passage en Boost. En Boost, à la consigne. Un poêle qui brûle n’est jamais arrêté sur la température de la maison.',0.1),
     fig('reponse_min','Attendre votre réponse','min','Sans réponse, Hestia garde le Boost et surveille la pièce : il allume le poêle si elle descend trop.'),
     fig('allumage_verif_min','Vérifier l’allumage après','min','Pas pris : l’intégration du poêle est rechargée et l’ordre renvoyé.'),
     fig('recharge_s','Attendre après le rechargement','s','Le temps que l’intégration du poêle revienne.'),
@@ -1135,8 +1136,6 @@ export class HestiaHeatingSetup extends LitElement {
     always('Hestia n’allume jamais le poêle de lui-même : seulement au passage de son thermostat en Boost, ou pendant un Boost qu’il surveille en saison douce. Pas si le thermostat est éteint, le poêle en alarme ou muet, ni pendant le démarrage de Home Assistant.'),
    ],{help:pilote==='entier'?'Hestia allume et éteint le poêle.':'Ces chiffres servent quand Hestia allume et éteint le poêle, et à son essai à blanc.'})}
    ${listSection('L’arrêt',[
-    fig('arret_ecart_c','Éteindre quand la maison est à moins de','°C','de sa consigne : assez chaude. En Boost, à la consigne.',0.1),
-    fig('chaud_min','Assez chaude depuis','min','Le temps qu’elle le reste avant l’arrêt.'),
     fig('arret_ordres','Ordres d’arrêt','','Envoyés à 15 secondes d’écart.'),
     fig('arret_verif_min','Vérifier l’arrêt après','min','Le poêle chauffe encore : l’ordre de nouveau, puis « Couper la prise ? ».'),
     fig('fumees_froides_c','Éteint quand ses fumées sont sous','°C','Ce qui confirme l’arrêt, avec l’état du poêle.'),
@@ -1146,7 +1145,7 @@ export class HestiaHeatingSetup extends LitElement {
      value:toggle('Couper la prise sans réponse',this.val<boolean>('couper_prise')!==false,on=>this.set('couper_prise',on))}),
     listRow({label:'L’interrupteur de sa prise',control:true,sub:cut?'Choisi par vous.':f.coupure?'Trouvé seul, d’après la prise mesurée.':'Aucun trouvé : en dernier recours, Hestia vous dira de couper le poêle vous-même.',
      value:this.entity('Interrupteur de la prise du poêle',cut,(f.coupures??[]).map(x=>[x.id,x.nom]),f.coupure?'Trouvé seul':'Aucun',x=>this.set('poele_prise_switch',x))}),
-    always('Thermostat du poêle qui passe en Hors gel, ou éteint 30 secondes : le poêle s’arrête. Éteint par sa propre sécurité, il compte aussi, sauf pour la sonde dehors seule : flamme au plus bas jusqu’à son retour. Un poêle allumé à la main, son thermostat en Hors gel, n’est pas arrêté : Hestia met son thermostat en Boost. Hestia n’éteint jamais un thermostat, sauf celui du poêle pour un verrou de sécurité.'),
+    always('Thermostat du poêle qui passe en Hors gel, ou éteint 30 secondes : le poêle s’arrête. Jamais sur la température de la maison. Éteint par sa propre sécurité, il compte aussi, sauf pour la sonde dehors seule : flamme au plus bas jusqu’à son retour. Un poêle allumé à la main, son thermostat en Hors gel, n’est pas arrêté : Hestia met son thermostat en Boost. Hestia n’éteint jamais un thermostat, sauf celui du poêle pour un verrou de sécurité.'),
    ])}
    ${listSection('Les sécurités',[
     fig('surchauffe_c','Couper au-dessus de','°C','La pièce du poêle au-dessus de cette température pendant qu’il brûle : Hestia l’éteint.',0.5),

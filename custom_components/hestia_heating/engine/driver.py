@@ -234,9 +234,10 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
         _stop_begin(mem, now)
     elif action == "arreter" and before not in ("arreter", "couper"):
         if preset != "frost" and mode != "off":
-            # The house warm enough: hors gel, as the house's own rule does; the stop follows.
+            # A stop with the thermostat still asking for heat (its safety for the outdoor probe, lasting): hors gel,
+            # so that it does not light the stove again; the stop follows.
             run.thermostat("set_preset_mode", preset_mode="frost")
-            run.log("Hestia passe le thermostat du poêle hors gel : la maison est assez chaude.")
+            run.log("Hestia passe le thermostat du poêle hors gel pour arrêter le poêle.")
         _stop_begin(mem, now)
     _stop(run, mem, stove, thermostat, decision, ctx, answers)
     # 2. A silent stove: said once, with its plug.
