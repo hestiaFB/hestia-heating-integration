@@ -1,5 +1,11 @@
 # Changements
 
+## 1.2.0b2 — La température dehors des jours passés
+
+### Corrections
+- **L’efficacité, l’isolation, le coût et l’inertie du bilan restaient sur « pas encore ».** Les jours passés étaient relus sans leur température dehors : Versatile Thermostat ne l’enregistre pas dans l’historique de Home Assistant. Sans elle, pas de degrés-jours, donc rien à comparer au froid. Hestia la prend maintenant dans les statistiques de la sonde de température de la station de Hestia Weather. La température vue par les thermostats pendant la journée passe en premier, la station remplit les heures qui manquent.
+- Les jours déjà gardés sont relus une fois, à raison d’un jour toutes les 90 secondes : le bilan se remplit dans l’heure qui suit la mise à jour. « Face à hier » et « Besoin de chauffe » de la carte maison en profitent aussi.
+
 ## 1.2.0b1 — Le bilan du chauffage, noté de A à G
 
 ### Nouveautés

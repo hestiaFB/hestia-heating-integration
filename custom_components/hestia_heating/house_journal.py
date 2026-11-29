@@ -222,6 +222,9 @@ class HouseJournal:
             held = self.days.get(day)
             if held is None or held.get("relire"):
                 return day
+            # 1.2.0b2: a day read before without all its outdoor temperature is read once more.
+            if not held.get("vide") and held.get("lecture", 0) < journal.READING and journal.outdoor_gaps(held):
+                return day
         return None
 
     async def _learn_day(self, day: str) -> None:
@@ -240,7 +243,16 @@ class HouseJournal:
             # The looks saw more of the day than the recorder kept (it keeps 10 days): the looks stay, with the money.
             held.pop("relire", None)
             held.update({k: record[k] for k in ("kwh", "kg", "argent") if k in record})
+            if not record.get("vide"):
+                journal.fill_outdoor(held, record.get("dehors") or [])
+            held["lecture"] = journal.READING
         else:
+            if held is not None and not record.get("vide"):
+                # The thermostats' outdoor temperature, as the looks saw it, comes first; the station fills the rest.
+                looks = {"dehors": list(held.get("dehors") or [])}
+                journal.fill_outdoor(looks, record.get("dehors") or [])
+                record["dehors"] = looks["dehors"]
+            record["lecture"] = journal.READING
             self.days[day] = record
         self._cache = None
         self._save(now=True)
@@ -275,6 +287,9 @@ class HouseJournal:
                 states = [(at, profile.translate(text)[0] in profiles.BURNING) for at, text in words[state_entity]]
                 burning = journal.burning_minutes(states, start, end)
         record = journal.from_history(day, {k: v for k, v in parts.items() if v}, burning)
+        if any(v is None for v in record["dehors"]):
+            # Versatile Thermostat does not record its outdoor temperature: Hestia Weather's station gives it.
+            journal.fill_outdoor(record, await reader.outdoor_hours(self.hass, (self.c.weather or {}).get("lieu"), start))
         hours, kwh, kg = await self._hours(start, end, live=False)
         if any(kwh) or any(kg):
             record.update(kwh=round(sum(kwh), 3), kg=round(sum(kg), 3),

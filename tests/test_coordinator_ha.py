@@ -423,6 +423,26 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertAlmostEqual(day["kg"], round(0.75 / tuning.kwh_per_kg(), 3), places=3,
                                msg="no statistics for the kilos: they come back from the stove's energy (26/11)")
         self.assertEqual(api.cout_chauffage(yesterday.date())["electrique_eur"], round(0.75 * len(counters) * 0.25, 2))
+        self.assertEqual(day["lecture"], 2)
+        # 1.2.0b2 (29/11, the house): Versatile Thermostat leaves its outdoor temperature out of the recorder, so the
+        # days read back had none, and no degree-day. Hestia Weather's station gives it; the looks' hours are kept.
+        two = (yesterday - timedelta(days=1)).date().isoformat()
+        j.days[two] = {"jour": two, "dehors": [None] * 12 + [7.0] * 12, "poele_min": [0.0] * 24, "pieces": {},
+                       "source": "historique"}
+        self.assertEqual(j._missing(dt_util.now()), two, "a day without its outdoor temperature is read once more")
+
+        async def past_no_out(hass, start, end, climates, texts):
+            points, words = await past(hass, start, end, climates, texts)
+            return {i: [(at, {**v, "dehors": None}) for at, v in p] for i, p in points.items()}, words
+
+        async def station(hass, place, start):
+            return [3.0] * 24
+        with patch.object(reader, "past_day", side_effect=past_no_out), patch.object(reader, "hourly_rows", side_effect=rows), \
+                patch.object(reader, "outdoor_hours", side_effect=station):
+            await j._learn_day(two)
+        self.assertEqual(j.days[two]["dehors"], [3.0] * 12 + [7.0] * 12)
+        self.assertEqual(j.days[two]["lecture"], 2)
+        self.assertNotEqual(j._missing(dt_util.now()), two, "read once more, not again")
         house = j.house()
         self.assertEqual(set(house), {"maintenant", "aujourdhui", "froid_egal", "maison", "jours", "apprend", "energies", "bilan"})
         self.assertEqual(set(house["bilan"]["maison"]), {"jour", "semaine", "mois"})
