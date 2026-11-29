@@ -295,7 +295,9 @@ def stove_rooms(rooms: list[dict], left_out=()) -> dict | None:
               and (r.get("consigne") is None or r["consigne"] >= HELD_FROM_C)]
     if not chosen:
         return None
-    return {"c": round(sum(r["temperature"] for r in chosen) / len(chosen), 1), "pieces": [r["nom"] for r in chosen]}
+    warmest = max(chosen, key=lambda r: r["temperature"])
+    return {"c": round(sum(r["temperature"] for r in chosen) / len(chosen), 1), "pieces": [r["nom"] for r in chosen],
+            "max_c": warmest["temperature"], "max_nom": warmest["nom"]}
 
 
 # What pilot.decide() says Hestia « would » do: in « entier » mode the driver's journal says what it does instead.

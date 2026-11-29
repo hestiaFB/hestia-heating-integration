@@ -179,6 +179,17 @@ class TheHouseThroughTheStovesRoom(unittest.TestCase):
         decision, _, _ = decide(s, thermostat("boost", demand=0, room=22.8, target=21.5), seen(s, t), whole=self.WHOLE)
         self.assertEqual(decision["flamme"], 4)
 
+    def test_one_room_at_the_stove_s_set_point_is_enough(self):
+        # 1.2.0b4 (29 November): the bedrooms upstairs at 23,3 and 21,7 °C, one closed at 18,1: the mean said 20,3.
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        upstairs = {"c": 20.3, "pieces": ["A", "B", "C", "D"], "max_c": 23.3, "max_nom": "C"}
+        decision, _, _ = decide(s, t, seen(s, t), whole=upstairs)
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
+        self.assertIsNone(decision["pour_maison"])
+        decision, _, _ = decide(s, t, seen(s, t), whole={**upstairs, "max_c": 21.4})
+        self.assertEqual(decision["flamme"], 3)
+
     def test_off_in_advanced_settings_the_old_way(self):
         s = stove("chauffe", 2)
         t = thermostat("boost", demand=20, room=21.6, target=21.5)
@@ -195,8 +206,10 @@ class TheHouseThroughTheStovesRoom(unittest.TestCase):
                  {"id": "bureau", "nom": "Bureau", "sources": [1], "temperature": 18.0, "consigne": 18.0},
                  {"id": "cellier", "nom": "Cellier", "sources": [1], "temperature": 12.0, "consigne": 7.0},
                  {"id": "garage", "nom": "Garage", "sources": [], "temperature": 9.0}]
-        self.assertEqual(house.stove_rooms(rooms), {"c": 18.5, "pieces": ["Chambre", "Bureau"]})
-        self.assertEqual(house.stove_rooms(rooms, ["bureau"]), {"c": 19.0, "pieces": ["Chambre"]})
+        self.assertEqual(house.stove_rooms(rooms), {"c": 18.5, "pieces": ["Chambre", "Bureau"], "max_c": 19.0,
+                                                    "max_nom": "Chambre"})
+        self.assertEqual(house.stove_rooms(rooms, ["bureau"]), {"c": 19.0, "pieces": ["Chambre"], "max_c": 19.0,
+                                                                "max_nom": "Chambre"})
         self.assertIsNone(house.stove_rooms(rooms, ["bureau", "chambre"]))
 
 

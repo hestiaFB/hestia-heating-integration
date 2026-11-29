@@ -34,7 +34,8 @@ The thermostat of the stove decides how much to heat (its demand, in %); the pil
 - The house through the stove's room (1.2.0b3, Frank, 29 November: the stove's set point « ne concerne que le salon »,
   the flame fell while the house was at 19 °C): the mean of the rooms the stove heats (Réglages; every heated room but
   its own by default) against the stove's set point, as the stop rule weighs the house. 1 °C under: flame 3 at least;
-  2 °C under: flame 4 at least, whatever the stove's room asks. Their own set points are not the measure: their
+  2 °C under: flame 4 at least, whatever the stove's room asks. Never while one of them is at the stove's set point
+  or over (1.2.0b4: the heat rises upstairs, the mean hid a bedroom at 23 °C). Their own set points are not the measure: their
   radiators hold them, and the stove is there to take over from them. The stove's room may then go over its set point
   up to its ceiling (the « Pièce trop chaude » gap, 2 °C): there the flame goes back to 1 as before.
 
@@ -432,6 +433,10 @@ def house_need(whole: dict | None, target_c: float | None) -> dict | None:
         return None
     gap = round(target_c - whole["c"], 1)
     if gap < gap_on:
+        return None
+    # 1.2.0b4 (Frank, 29 November: upstairs at 23 °C while the mean said 20.5): one of these rooms at the stove's set
+    # point is enough, the heat already reaches it; pushing more would only overheat it.
+    if whole.get("max_c") is not None and whole["max_c"] >= target_c:
         return None
     flame = 4 if gap >= tuning.get("maison_fort_c") else 3
     names = whole.get("pieces") or []

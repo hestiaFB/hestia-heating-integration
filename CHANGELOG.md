@@ -1,5 +1,11 @@
 # Changements
 
+## 1.2.0b4 — Le poêle ne surchauffe plus l’étage
+
+### Corrections
+- **La chaleur monte à l’étage, la moyenne le cachait.** Avec la 1.2.0b3, le poêle continuait de chauffer pour la maison parce que la moyenne des chambres restait sous sa consigne, alors que des chambres de l’étage étaient déjà à plus de 23 °C (une chambre fermée tirait la moyenne vers le bas). Maintenant, dès qu’une des pièces que le poêle chauffe atteint sa consigne, il ne pousse plus : la chaleur y arrive déjà. La flamme revient alors à ce que demande la pièce du poêle.
+- Pensez à décocher dans Poêle › Avancé les pièces fermées : le poêle ne les atteint pas.
+
 ## 1.2.0b3 — Le poêle chauffe toute la maison
 
 ### Améliorations

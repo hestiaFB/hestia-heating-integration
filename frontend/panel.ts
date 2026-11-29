@@ -77,7 +77,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b3';
+const VERSION='1.2.0b4';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -1113,7 +1113,7 @@ export class HestiaHeatingSetup extends LitElement {
     fig('maison_ventil_cran','Ventilation en plus pour la maison','cran','Avec la ventilation par Hestia : ce nombre de crans en plus tant que la pièce du poêle est à sa consigne et les autres pièces trop froides, pour pousser la chaleur vers elles. 0 : jamais.'),
     ...others.map(r=>listRow({label:r.nom,control:true,sub:r.temperature!=null?`${num(r.temperature,1)} °C maintenant.`:'Pas de température.',
      value:toggle(`${r.nom} chauffée par le poêle`,!out.includes(r.id),on=>this.set('poele_pieces_exclues',on?out.filter(x=>x!==r.id):[...out,r.id]))})),
-    always(`La pièce du poêle peut alors monter au-dessus de sa consigne, jusqu’à ${num(ceiling,1)} °C de plus (« Flamme 1 quand la pièce dépasserait sa consigne de », plus haut) : là, la flamme repasse à 1. Une pièce en Hors gel ou éteinte ne compte pas.`),
+    always(`La pièce du poêle peut alors monter au-dessus de sa consigne, jusqu’à ${num(ceiling,1)} °C de plus (« Flamme 1 quand la pièce dépasserait sa consigne de », plus haut) : là, la flamme repasse à 1. Dès qu’une pièce cochée atteint la consigne du poêle, il ne pousse plus : la chaleur y arrive déjà. Une pièce en Hors gel ou éteinte ne compte pas ; décochez une pièce fermée.`),
    ],{help:'La consigne du poêle ne regarde que sa pièce. Ici, Hestia regarde aussi les autres pièces : tant qu’elles sont loin de cette consigne, le poêle continue de chauffer.'})}
    ${listSection('Les changements écrits dans le poêle',[
     listRow({label:'Permis par jour',sub:st?.ecritures_lues?'Lu dans les options de l’intégration du poêle.':'Le chiffre du profil du poêle. Il se change dans les options de son intégration.',value:String(st?.ecritures_max??'—')}),
