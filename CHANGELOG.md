@@ -1,5 +1,10 @@
 # Changements
 
+## 1.2.0b10 — La ventilation suit toujours la flamme
+
+### Corrections
+- **La ventilation restait à 5 avec une flamme à 3.** Le poêle n’accepte qu’un nombre d’ordres par jour. Hestia arrêtait de régler la ventilation 6 ordres avant la fin, mais continuait de changer la flamme jusqu’à 4 ordres de la fin : la flamme bougeait, la ventilation ne suivait plus. Maintenant, avec la ventilation par Hestia, c’est la flamme qui s’arrête la première, à 6 ordres de la fin, et la ventilation peut encore la suivre jusqu’à 4. Les 4 derniers restent gardés pour éteindre le poêle.
+
 ## 1.2.0b9 — Le poêle n'est plus coupé au redémarrage
 
 ### Corrections

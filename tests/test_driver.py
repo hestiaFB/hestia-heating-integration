@@ -627,8 +627,18 @@ class Fan(unittest.TestCase):
         p.look(stove(**self.LEVELS), thermostat("eco"))
         self.assertEqual(self.fans(p.look(stove("allumage", ventilation="1", **self.LEVELS), boost,
                                           timedelta(minutes=1))), [])
-        few = stove("chauffe", 3, ventilation="1", ecritures=19, **HOT, **self.LEVELS)   # 6 left
+        few = stove("chauffe", 3, ventilation="1", ecritures=21, **HOT, **self.LEVELS)   # 4 left: to stop it
         self.assertEqual(self.fans(p.look(few, boost, timedelta(minutes=20))), [])
+
+    def test_the_fan_follows_a_flame_moved_near_the_end_of_the_orders(self):
+        # 1.2.0b10 (Frank, 29 November: flame 3, fan 5, « il faut que la ventilation suive la flamme »): 6 orders left,
+        # the flame no longer moves, but the fan still follows the one it has.
+        p = Pilot(ventilation="flamme")
+        boost = thermostat("boost")
+        p.look(stove(**self.LEVELS), thermostat("eco"))
+        p.look(stove("allumage", ventilation="1", **self.LEVELS), boost, timedelta(minutes=1))
+        late = stove("chauffe", 3, ventilation="5", ecritures=19, **HOT, **self.LEVELS)   # 6 left
+        self.assertEqual(self.fans(p.look(late, boost, timedelta(minutes=20))), ["4"])
 
     def test_the_flame_set_counts_not_a_dip_of_the_real_one(self):
         # 1.0.0b6: on 24 November the real flame showed 1 a moment while 2 was set, and the fan went to 2, then back to

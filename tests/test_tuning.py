@@ -130,7 +130,9 @@ class FanByHestia(unittest.TestCase):
         mem = {"ventilation_seule": {"chaud": True}}
         self.assertEqual(driver.fan_only(burning(), mem, NOW, True), ([], [], None))
         self.assertNotIn("ventilation_seule", mem)
-        self.assertEqual(driver.fan_only(burning(ecritures=19), {}, NOW, False)[0], [])
+        self.assertEqual(driver.fan_only(burning(ecritures=21), {}, NOW, False)[0], [])
+        # 1.2.0b10: 6 left, the flame no longer moves but the fan still follows it.
+        self.assertEqual(len(driver.fan_only(burning(ecritures=19), {}, NOW, False)[0]), 1)
 
 
 def stove_snapshot(**changes):

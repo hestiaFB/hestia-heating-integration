@@ -216,7 +216,8 @@ def build(snap: dict) -> dict:
                                            for r in (whole or {}).get("pieces") or []]}
             decision, memory, events = pilot.decide(stove, stove_thermostat, snap.get("pilote_memoire"), now, house_c,
                                                     low["nom"] if low and low["on"] else None, snap.get("trop_chaud"),
-                                                    outlook, whole)
+                                                    outlook, whole,
+                                                    (snap.get("conduite") or {}).get("ventilation") == "flamme")
             stove["pilote"].update(decision)
             stove["pilote"].update(maison_c=house_c, thermometre=sensor["nom"] if sensor else None,
                                    thermometre_lu=sensor is None or sensor["c"] is not None,

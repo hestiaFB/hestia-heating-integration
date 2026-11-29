@@ -128,6 +128,16 @@ class Flame(unittest.TestCase):
         decision, _, _ = decide(s, t, seen(s, t))
         self.assertIn("16 ordres sur 20", decision["texte"])
 
+    def test_with_the_fan_by_hestia_the_flame_keeps_what_the_fan_needs(self):
+        # 1.2.0b10: the fan stops at 4 orders left, the flame at 6, so a flame moved is always followed by the fan.
+        s, t = stove("chauffe", 3, ecritures=19), thermostat("boost", demand=80)
+        decision, _, _ = decide(s, t, seen(s, t))
+        self.assertEqual(decision["flamme"], 4)                       # without the fan by Hestia: still raised
+        mem = seen(s, t)
+        decision, _, _ = pilot.decide(s, t, mem, NOW, HOUSE_C, fan_follows=True)
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 3))
+        self.assertIn("pour que la ventilation suive la flamme", decision["texte"])
+
     def test_the_house_moves_the_flame(self):
         s, t = stove("chauffe", 3), thermostat("boost", demand=80)
         _, mem, _ = decide(s, t, seen(s, t))                         # Hestia would raise to 4

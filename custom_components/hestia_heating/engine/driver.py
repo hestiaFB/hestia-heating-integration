@@ -318,7 +318,8 @@ def fan_only(stove: dict, pilot_mem: dict, now: datetime, copy_of: bool) -> tupl
 def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     """« Flamme + 1 » (1.0): while the stove lights or burns, its front fan at its lowest until the smoke reaches 110 °C
     (then it stays warm until the stove stops), then at the flame + 1, 5 at most. One order at most every 10 minutes,
-    and only while more than 6 of the day's orders are left: the start and the stop come first."""
+    and only while more than 4 of the day's orders are left (`garde`, the stop comes first). The flame stops 6 orders
+    before the end (`garde_ventil`, 1.2.0b10), so the fan always has the orders to follow it."""
     seq = mem.get("ventilation") or {}
     levels = stove.get("ventilation_niveaux") or []
     state = stove.get("etat")
@@ -357,7 +358,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
         run.again(every, last)
         return
     writes, cap = stove.get("ecritures"), stove.get("ecritures_max")
-    if writes is not None and cap and cap - writes <= tuning.get("garde_ventil"):
+    if writes is not None and cap and cap - writes <= tuning.get("garde"):
         return
     seq.update(a=run.now.isoformat(), voulu=want)
     run.stove("ventilation", valeur=want)

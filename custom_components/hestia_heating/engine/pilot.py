@@ -151,13 +151,15 @@ def warm_enough(house_c: float | None, target_c: float | None, preset: str | Non
 
 def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datetime,
            house_c: float | None = None, low: str | None = None, over_c: float | None = None,
-           outlook: dict | None = None, whole: dict | None = None) -> tuple[dict, dict, list[dict]]:
+           outlook: dict | None = None, whole: dict | None = None,
+           fan_follows: bool = False) -> tuple[dict, dict, list[dict]]:
     """(the decision, the new memory, the day's events: what Hestia would do and what the house did). `house_c`: the
     house's temperature (the sensor chosen in Réglages, else the average of its rooms). `low`: the name of the switch
     that asks for the lowest flame, when it is on. `over_c`: how far over its set point the stove's room is too hot
     (Réglages, else 2 °C). `outlook` (1.1.0b8): what the mild season reads ahead, {"fin": when the planning takes
     the thermostat out of boost, "heures": Hestia Weather's hourly forecast, "dehors_c": outside now}. `whole`
-    (1.2.0b3): the rooms the stove heats, {"c": their mean, "pieces": their names}."""
+    (1.2.0b3): the rooms the stove heats, {"c": their mean, "pieces": their names}. `fan_follows` (1.2.0b10): the fan
+    « Automatique, par Hestia » follows the flame, so the flame keeps the orders the fan needs to follow it."""
     mem = {k: v for k, v in (memory or {}).items() if k not in ("jour", "demarrages", "cible", "hausse")}
     events: list[dict] = []
     at = hour(now)
@@ -403,7 +405,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
                              "minutes.", flame_set, stove)
     elif burning:
         decision = _flame(stove, now, demand, smooth, target_c, slope, flame_set, flame_since, lo, hi, low,
-                          OVER_C if over_c is None else over_c, mem["securite_sonde"], whole)
+                          OVER_C if over_c is None else over_c, mem["securite_sonde"], whole, fan_follows)
     else:
         decision = _rest(stove, state, preset, wants_off, silent)
 
@@ -483,7 +485,7 @@ def house_need(whole: dict | None, target_c: float | None) -> dict | None:
 
 
 def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo, hi, low=None, over_c=OVER_C,
-           safety=None, whole=None) -> dict:
+           safety=None, whole=None, fan_follows=False) -> dict:
     """The flame, from the stove's current one: the house's modulation, step by step. `safety`: the probe the stove's
     thermostat is in safety for (« dehors », « piece », « inconnue »), or None. `whole`: the rooms the stove heats
     (1.2.0b6): while they are under what they can expect from the stove, the flame stays high enough to heat them
@@ -533,8 +535,13 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
         wanted, why = current, why + (f" Il monterait dans {wait} min : au plus une hausse toutes les "
                                       f"{number(tuning.get('monter_min'), 0)} min.")
     writes, cap = stove.get("ecritures"), stove.get("ecritures_max") or WRITES_DEFAULT
-    if current is not None and wanted != current and writes is not None and writes >= cap - tuning.get("garde"):
-        wanted, why = current, why + (f" {writes} ordres sur {cap} aujourd’hui : il garde les derniers pour pouvoir "
+    # 1.2.0b10 (Frank, 29 November: « il faut que la ventilation suive la flamme sinon cela casse tout »): with the fan
+    # by Hestia, the flame stops where the fan stops, so a flame changed is always followed by its fan.
+    kept = max(tuning.get("garde"), tuning.get("garde_ventil")) if fan_follows else tuning.get("garde")
+    if current is not None and wanted != current and writes is not None and writes >= cap - kept:
+        wanted, why = current, why + (f" {writes} ordres sur {cap} aujourd’hui : il garde les derniers pour que la "
+                                      "ventilation suive la flamme et pour pouvoir l’éteindre." if fan_follows else
+                                      f" {writes} ordres sur {cap} aujourd’hui : il garde les derniers pour pouvoir "
                                       "l’éteindre.")
     action = "garder" if wanted == flame_set else "flamme"
     title = f"Flamme {wanted}" if action == "garder" else f"Flamme {flame_set} → {wanted}" if flame_set else f"Flamme {wanted}"

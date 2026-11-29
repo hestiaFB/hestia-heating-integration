@@ -78,7 +78,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b9';
+const VERSION='1.2.0b10';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -1127,7 +1127,7 @@ export class HestiaHeatingSetup extends LitElement {
    ${listSection('Les changements écrits dans le poêle',[
     listRow({label:'Permis par jour',sub:st?.ecritures_lues?'Lu dans les options de l’intégration du poêle.':'Le chiffre du profil du poêle. Il se change dans les options de son intégration.',value:String(st?.ecritures_max??'—')}),
     fig('garde','En garder pour pouvoir l’éteindre','',`Hestia ne change plus la flamme quand il n’en reste que ce nombre.`),
-    fig('garde_ventil','En garder avant de toucher à la ventilation','','La ventilation passe après : Hestia n’y touche plus quand il n’en reste que ce nombre.'),
+    fig('garde_ventil','En garder pour que la ventilation suive la flamme','','Avec la ventilation par Hestia, la flamme ne bouge plus quand il n’en reste que ce nombre : la ventilation a toujours de quoi la suivre, jusqu’aux derniers gardés pour l’éteindre.'),
     fig('flamme_max_jour','Changements de flamme par jour, au plus',''  ,'Ceux de Hestia.'),
     fig('verif_min','Vérifier chaque changement après','min','Le poêle a-t-il suivi ?'),
     fig('echecs','Rendre la main après','refus','Le poêle ne suit pas ce nombre de fois dans la journée : Hestia lui laisse la flamme jusqu’au lendemain.'),

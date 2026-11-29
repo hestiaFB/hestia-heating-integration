@@ -29,7 +29,7 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "maison_ventil_cran": (1, 0, 2),      # the fan by Hestia this many steps higher then (0: never)
     # The changes written into the stove (its memory allows so many a day).
     "garde": (4, 4, 10),                  # kept to be able to stop it: the flame stops there
-    "garde_ventil": (6, 6, 15),           # kept before the fan: the fan by Hestia stops there
+    "garde_ventil": (6, 6, 15),           # with the fan by Hestia, the flame stops there (the fan at `garde`, 1.2.0b10)
     "flamme_max_jour": (12, 1, 12),       # flame orders from Hestia a day
     "verif_min": (5, 2, 15),              # each flame order checked after this
     "echecs": (3, 1, 3),                 # orders not followed in a day before Hestia lets go of the flame
@@ -83,7 +83,7 @@ WORDS = {
     "ventil_fumees_c": "ventilation au plus bas sous", "ventil_rythme_min": "changer la ventilation au plus toutes les",
     "maison_ecart_c": "chauffer la maison dès", "maison_fort_c": "chauffer fort la maison dès",
     "maison_ventil_cran": "ventilation en plus pour la maison",
-    "garde": "gardés pour l’éteindre", "garde_ventil": "gardés avant la ventilation",
+    "garde": "gardés pour l’éteindre", "garde_ventil": "gardés pour que la ventilation suive la flamme",
     "flamme_max_jour": "changements de flamme par jour", "verif_min": "vérifier chaque changement après",
     "echecs": "rendre la main après", "saison_douce_c": "saison douce à partir de",
     "douce_besoin_c": "allumer sans demander sous la consigne de",
