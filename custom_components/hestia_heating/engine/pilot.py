@@ -68,6 +68,7 @@ HELD = timedelta(minutes=2)     # an alarm, or a house warm enough, counts once 
 OFF_HELD = timedelta(seconds=30)
 SILENT = timedelta(minutes=15)
 START_SHOWN, ASK_SHOWN = timedelta(minutes=10), timedelta(minutes=15)
+STEP_WAIT = timedelta(minutes=10)  # a step to boost waits this long for a silent stove's state (1.2.0b9)
 OVERHEAT_C = 28.0               # the stove's room
 GAP_C = 1.0                     # the house must be this much under the set point to keep the stove (any gap in boost)
 MILD_ON_C, MILD_OFF_C = 18.0, 19.0
@@ -265,9 +266,25 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
 
     # The step up to boost (or on to heat, in boost), the stove off or lit by the house in the same moment.
     start = None
+    # 1.2.0b9 (Frank, 29 November, 19 h 42): a thermostat Versatile Thermostat restores after a restart (off without a
+    # preset while it loads, then boost) is not a step; nor a step while the stove has not spoken yet (its cloud a few
+    # seconds behind): that step waits for the stove's state, 10 minutes at most, and a stove silent for less than
+    # « poêle muet après » never refuses a start, never locks its thermostat.
     stepped = ((before_preset is not None and before_preset != "boost" and preset == "boost") or (
-        before_mode is not None and before_mode != "heat" and mode == "heat" and preset == "boost")) and not (
-        safety or back_from_safety)
+        before_mode is not None and before_mode != "heat" and before_preset is not None and mode == "heat"
+        and preset == "boost")) and not (safety or back_from_safety)
+    long_silent = bool(silent and silent_since and now - silent_since >= tuning.minutes("muet_min"))
+    waiting = _iso(mem.get("pas_attendu"))
+    if waiting and (now - waiting > STEP_WAIT or preset != "boost" or mode != "heat"):
+        mem["pas_attendu"] = waiting = None
+    if stepped and silent and not long_silent:
+        mem["pas_attendu"] = waiting = waiting or now
+        stepped = False
+    elif waiting and not silent:
+        mem["pas_attendu"] = None
+        stepped = not (safety or back_from_safety)
+    if isinstance(mem.get("pas_attendu"), datetime):
+        mem["pas_attendu"] = mem["pas_attendu"].isoformat()
     # Watching a boost (1.1.0b8): the room carried to its end now says the stove is needed (an evening colder than
     # forecast). Not while the question waits for the person, nor too close to the end of the boost.
     woke = None
@@ -276,7 +293,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         woke = _ahead(room, target_c, now, watch_end, outlook, mem)
         if woke["verdict"] != "allumer":
             woke = None
-    if (stepped or woke) and state != "extinction" and (not burning or before_state in ("eteint", "inconnu", "alarme")):
+    if (stepped or woke) and state != "extinction" and (not burning or known_before in ("eteint", "alarme")):
         if woke:
             mem["veille"] = None    # one start from a watch, whatever comes of it
         refusal = None
@@ -291,7 +308,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         elif alarm:
             refusal = (f"le poêle est en alarme ({stove.get('alarme_texte') or 'alarme'}) : il éteindrait son "
                        "thermostat")
-        elif silent:
+        elif long_silent:
             refusal = "le poêle ne répond pas : il éteindrait son thermostat"
         elif warm:
             refusal = f"{house_text} pour {degrees(target_c)} visés"

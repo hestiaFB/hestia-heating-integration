@@ -77,6 +77,8 @@ La note pèse chaque lettre (A = 100 … G = 10). Une tuile sans ce qu’il lui 
 
 **Allumer et Éteindre** (1.2.0b8, Frank, 29 novembre : « le bouton ne répond pas »). Les deux boutons de la carte du poêle passent par Hestia (commande `hestia_heating/poele_bouton`), qui reprend l’ordre du profil dans sa propre vue (jamais celui du navigateur), l’envoie au nom de la personne qui appuie, et écoute pendant l’envoi ce que l’intégration du poêle écrit dans le journal (ses avertissements et ses erreurs). Agua IOT, par exemple, écrit un refus du cloud (« Error while request device writing ») sans le renvoyer : la carte l’affiche sous les boutons. Si le poêle n’a pas changé d’état 2 min 30 après, la carte le dit aussi. Toujours refusé pour un poêle recopié. Avec une intégration plus ancienne que la carte, l’ordre part directement, comme avant.
 
+**Après un redémarrage** (1.2.0b9, Frank, 29 novembre : « ça l’a coupé tout seul »). Le thermostat que Versatile Thermostat recharge (éteint un instant, puis de retour en boost) ne compte pas comme un nouveau passage en boost. Dans les 3 minutes après le démarrage de Home Assistant, Hestia ne verrouille rien : il note seulement la raison dans le journal du poêle. Un poêle qui ne répond pas encore à son cloud fait attendre un passage en boost jusqu’à 10 minutes ; il n’est jugé muet qu’après 15 minutes (`muet_min`).
+
 ## Ce qu’elle publie
 
 Peu d’entités, aux identifiants stables (`<entrée>_<clé>`, jamais changés ensuite sauf majeur avec migration), et une interface Python versionnée pour les autres briques.

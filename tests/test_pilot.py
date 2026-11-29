@@ -274,13 +274,38 @@ class StartAndStop(unittest.TestCase):
     def test_refused_when_the_stove_or_its_room_is_not_safe(self):
         s, before = stove(), seen(stove(), thermostat("eco"))
         for case, text in ((dict(stove=stove(alarme=True, alarme_texte="Pellet")), "en alarme (Pellet)"),
-                           (dict(stove=stove("inconnu")), "le poêle ne répond pas"),
                            (dict(room=28.5), "la pièce du poêle est à 28,5 °C"),
                            (dict(mode="off"), "le thermostat est éteint")):
             decision, _, _ = decide(case.get("stove", s), thermostat("boost", room=case.get("room", 19.0),
                                                                      mode=case.get("mode", "heat")), before)
             self.assertEqual(decision["action"], "refuser", text)
             self.assertIn(text, decision["texte"])
+
+    def test_a_restart_is_not_a_step_nor_a_silent_stove(self):
+        # 1.2.0b9 (Frank, 29 November, 19 h 42): after a restart, Versatile Thermostat loads the stove's thermostat off
+        # without a preset, then restores its boost; the stove's cloud answers a few seconds later. Hestia locked the
+        # thermostat (« le poêle ne répond pas ») and stopped a stove that burnt well.
+        burning = stove("chauffe", 3)
+        loading = thermostat(None, mode="off")
+        _, mem, _ = decide(stove("inconnu"), loading, seen(burning, thermostat("boost"), etat_connu="chauffe"))
+        decision, mem, _ = decide(stove("inconnu"), thermostat("boost"), mem, NOW + timedelta(seconds=1))
+        self.assertNotIn(decision["action"], ("refuser", "demarrer", "arreter", "couper"))
+        decision, mem, _ = decide(burning, thermostat("boost", demand=60), mem, NOW + timedelta(seconds=6))
+        self.assertNotIn(decision["action"], ("refuser", "demarrer", "arreter", "couper"))
+
+    def test_a_step_waits_for_a_stove_silent_a_moment(self):
+        # A real step to boost while the cloud is a moment behind: no refusal, the start once the stove speaks.
+        off, eco = stove(), thermostat("eco")
+        decision, mem, _ = decide(stove("inconnu"), thermostat("boost"), seen(off, eco))
+        self.assertNotEqual(decision["action"], "refuser")
+        decision, mem, _ = decide(off, thermostat("boost"), mem, NOW + timedelta(seconds=20))
+        self.assertEqual(decision["action"], "demarrer")
+        # Silent for longer than « poêle muet après » (15 min): no start, the silent stove said.
+        long_ago = (NOW - timedelta(minutes=20)).isoformat()
+        decision, mem, _ = decide(stove("inconnu", depuis=long_ago), thermostat("boost"),
+                                  seen(stove("inconnu"), eco, muet=long_ago))
+        self.assertEqual(decision["action"], "alerter")
+        self.assertIn("le poêle ne répond pas", mem["refus"]["texte"])
 
     def test_the_mild_season_asks_first(self):
         s = stove()

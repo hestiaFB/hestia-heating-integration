@@ -546,6 +546,22 @@ class Restart(unittest.TestCase):
         self.assertEqual(orders, [])
         self.assertNotIn("allumer", gestures(orders))
 
+    def test_the_thermostat_restored_while_the_cloud_is_behind_stops_nothing(self):
+        # 1.2.0b9 (Frank, 29 November, 19 h 42): Versatile Thermostat loads the thermostat off without a preset, then
+        # restores its boost; the stove's cloud answers a few seconds later, still burning. Hestia locked the
+        # thermostat and stopped the stove; now nothing at all.
+        p = Pilot()
+        burning = stove("chauffe", 3, reglages=SETTLED, **HOT)
+        p.look(burning, thermostat("boost"))
+        p.ctx["ha_depuis"] = (p.now + timedelta(minutes=1)).isoformat()
+        orders = p.look(stove("inconnu"), thermostat(None, mode="off"), timedelta(minutes=1))
+        orders += p.look(stove("inconnu"), thermostat("boost"), timedelta(seconds=1))
+        orders += p.look(burning, thermostat("boost"), timedelta(seconds=5))
+        orders += p.look(burning, thermostat("boost"), timedelta(minutes=2))
+        self.assertNotIn("thermostat:turn_off", gestures(orders))
+        self.assertNotIn("eteindre", gestures(orders))
+        self.assertIsNone(p.run.get("verrou"))
+
     def test_the_stove_off_after_a_restart_is_left_alone(self):
         p = Pilot(ha_depuis=NOW.isoformat())
         orders = p.look(stove(), thermostat("boost", mode="off"), timedelta(minutes=4))

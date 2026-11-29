@@ -1,5 +1,11 @@
 # Changements
 
+## 1.2.0b9 — Le poêle n'est plus coupé au redémarrage
+
+### Corrections
+- **Le poêle en marche était coupé juste après un redémarrage de Home Assistant.** Pendant les quelques secondes où Versatile Thermostat se recharge, son thermostat paraît éteint, puis revient en boost ; le poêle, lui, n'a pas encore répondu à son cloud. Hestia prenait ce retour pour un nouveau passage en boost devant un poêle muet, refusait l'allumage, verrouillait le thermostat et éteignait le poêle. Maintenant, un retour au boost après un redémarrage n'est pas un nouveau passage, et Hestia ne verrouille rien dans les 3 minutes qui suivent le démarrage.
+- **Un poêle muet un moment n'empêche plus un passage en boost.** Hestia attend jusqu'à 10 minutes qu'il réponde avant de décider ; il ne dit « le poêle ne répond pas » qu'après 15 minutes de silence, comme ailleurs.
+
 ## 1.2.0b8 — Le bouton Allumer dit quand le poêle refuse
 
 ### Corrections

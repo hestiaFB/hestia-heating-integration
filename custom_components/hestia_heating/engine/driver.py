@@ -267,7 +267,7 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
         if woke:
             run.log("Pendant le boost, la pièce du poêle descend trop : Hestia allume le poêle.", sent=False)
     elif action == "refuser" and (pilot_mem.get("refus") or {}).get("a") == fresh:
-        _refuse(run, mem, decision, mode)
+        _refuse(run, mem, decision, mode, _iso(ctx.get("ha_depuis")))
     elif action == "demander" and pilot_mem.get("demande") == fresh and not mem.get("question"):
         # The simulator only says it: the person answers the house's own question, not Hestia's.
         mem["question"] = None if blank else {"a": fresh, "sujet": "saison"}
@@ -496,12 +496,17 @@ def _reason(decision: dict) -> str:
     return text.replace(" : il éteindrait son thermostat", "")
 
 
-def _refuse(run: _Run, mem: dict, decision: dict, mode: str | None) -> None:
+def _refuse(run: _Run, mem: dict, decision: dict, mode: str | None, started: datetime | None = None) -> None:
     """A start refused: the thermostat off when the reason must lock (too hot, the fire pot, an alarm, silence), as
-    the house's start manager does; the house warm enough, or the thermostat off: said only."""
+    the house's start manager does; the house warm enough, or the thermostat off: said only. Never a lock in the
+    first minutes after Home Assistant started (1.2.0b9, Frank, 29 November: the stove's cloud a few seconds behind,
+    Hestia locked its thermostat and stopped a stove that burnt well)."""
     text, reason = decision.get("texte") or "", _reason(decision)
     lock = next((key for key, words in (("brasier", "brasier"), ("surchauffe", "au-dessus de"), ("alarme", "en alarme"),
                                          ("muet", "ne répond pas")) if words in text), None)
+    if lock and started is not None and run.now - started < RESYNC_AFTER:
+        run.log(f"Pas de démarrage : {reason}. Home Assistant vient de démarrer : Hestia ne verrouille rien.", sent=False)
+        return
     title = {"brasier": "Démarrage annulé : brasier à nettoyer", "surchauffe": "Démarrage annulé : pièce trop chaude",
              "alarme": "Démarrage annulé : poêle en alarme", "muet": "Démarrage annulé : poêle injoignable"}.get(
                  lock, "Poêle non lancé" if "thermostat est éteint" in text else
