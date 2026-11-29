@@ -492,7 +492,15 @@ class HestiaHeatingCard extends LitElement {
   return html`<button class="room" role="listitem" @click=${()=>this._open('pieces/'+r.id)}><span class="n">${r.nom}</span>
    ${this._chip(r.badge)}
    ${f?html`<span class="day" title="Temps de chauffe aujourd’hui">${mins!=null?dur(mins):'—'}</span>`:nothing}
-   <span class="t">${r.temperature!=null?num(r.temperature):'—'}${r.consigne!=null?html` <small>/ ${num(r.consigne)}</small>`:nothing}</span></button>`;
+   <span class="t">${r.temperature!=null?num(r.temperature):'—'}${r.consigne!=null?html` <small>/ ${num(r.consigne)}</small>`:nothing}${this._slope(r)}</span></button>`;
+ }
+ /** The thermostat's slope under its temperature (1.2.0b11, Frank: « le slope sur la carte globale »): °C an hour,
+     as Versatile Thermostat gives it; a quiet room reads « stable ». */
+ private _slope(r:Room){
+  const p=r.pente;
+  if(p==null||!Number.isFinite(p))return nothing;
+  const flat=Math.abs(p)<0.05,tone=flat?'':p>0?'up':'down';
+  return html`<span class=${'slope '+tone} title="Pente du thermostat : ce que la pièce gagne ou perd en une heure">${flat?'→ stable':`${p>0?'↗ +':'↘ −'}${num(Math.abs(p),1)} °C/h`}</span>`;
  }
  /* The report card (1.2.0b1, Frank: « connaître sa maison… une note comme Confort »): the house's note, six graded
     tiles, its rooms, then at most three tips with what they save. Jour (yesterday), Semaine, Mois; efficiency,
@@ -511,18 +519,19 @@ class HestiaHeatingCard extends LitElement {
   // 1.2.0b7 (Frank: « incompréhensible… à quoi correspond les 100 % des pièces ?… des doublons, l’inertie 2 fois »):
   // four tiles, each figure once (the walls and the inertia together), each room in words, not in per cent.
   const perDay=(h:number)=>{const m=Math.round(h*60/days/5)*5;return `${m>=60?dur(Math.round(m/60)*60):`${m} min`}${days>1?' par jour':''}`;};
-  const words=v.pieces.map(p=>({p,x:b.pieces[p.id]?.[span]?.tuiles.confort})).filter(o=>o.x&&o.x.valeur!=null).map(({p,x})=>{
-   const cold=(x!.froid_h as number|undefined)??0,hot=(x!.chaud_h as number|undefined)??0,enough=days*0.25;
-   const parts=[cold>=enough?html`<b class="cold">trop froid ${perDay(cold)}</b>${x!.froid?`, surtout ${x!.froid}`:''}`:null,
-    hot>=enough?html`<b class="hot">trop chaud ${perDay(hot)}</b>`:null].filter(Boolean);
-   return {p,cold,hot,say:parts.length?html`${cold<enough?'jamais trop froid · ':''}${parts.map((q,k)=>html`${k?' · ':''}${q}`)}`:html`à sa consigne`};})
+  // 1.2.0b11 (Frank: « complètement inutiles… elle se contredit »): a room is never « too hot » against its own set
+  // point (a bedroom in éco by day is warmed by the stove, that is wanted). Only what costs: too cold, and its own
+  // heating running while it already had a degree too many.
+  const words=v.pieces.map(p=>({p,g:b.pieces[p.id]?.[span]})).filter(o=>o.g?.tuiles.confort.valeur!=null).map(({p,g})=>{
+   const c=g!.tuiles.confort,cold=(c.froid_h as number|undefined)??0,hot=(g!.tuiles.reglages?.trop_h as number|undefined)??0,enough=days*0.25;
+   const parts=[cold>=enough?html`<b class="cold">trop froide ${perDay(cold)}</b>${c.froid?`, surtout ${c.froid}`:''}`:null,
+    hot>=enough?html`<b class="hot">${p.poele?'le poêle':'son radiateur'} a chauffé ${perDay(hot)}</b> alors que la pièce avait déjà 1 °C de trop`:null].filter(Boolean);
+   return {p,cold,hot,say:parts.length?html`${parts.map((q,k)=>html`${k?' ; ':''}${q}`)}`:html`rien à signaler`};})
    .sort((a,z)=>(z.hot+z.cold)-(a.hot+a.cold));
-  const hot=words.filter(w=>w.hot>=days*0.25&&w.cold<days*0.25).map(w=>w.p.nom),cold=words.filter(w=>w.cold>=days*0.25).map(w=>w.p.nom);
+  const hot=words.filter(w=>w.hot>=days*0.25).map(w=>w.p.nom),cold=words.filter(w=>w.cold>=days*0.25).map(w=>w.p.nom);
   const both=(xs:string[])=>xs.length>1?`${xs.slice(0,-1).join(', ')} et ${xs[xs.length-1]}`:xs[0];
-  const summary=cold.length&&hot.length?`${both(cold)} ${cold.length>1?'ont':'a'} parfois froid, ${both(hot)} ${hot.length>1?'dépassent':'dépasse'} souvent ${hot.length>1?'leur':'sa'} consigne.`
-   :hot.length?`La maison chauffe bien, mais trop : ${both(hot)} ${hot.length>1?'dépassent':'dépasse'} souvent ${hot.length>1?'leur':'sa'} consigne.`
-   :cold.length?`${both(cold)} ${cold.length>1?'restent':'reste'} parfois sous ${cold.length>1?'leur':'sa'} consigne.`
-   :words.length?'Chaque pièce tient sa consigne.':'';
+  const summary=[cold.length?`${both(cold)} ${cold.length>1?'restent':'reste'} parfois sous ${cold.length>1?'leur':'sa'} consigne.`:'',
+   hot.length?`Chauffé pour rien : ${both(hot)}.`:''].filter(Boolean).join(' ')||(words.length?'Rien à signaler : chaque pièce a sa chaleur, sans chauffe pour rien.':'');
   const walls=i.w_par_degre!=null?`perd ${num(i.w_par_degre as number,0)} W par degré`:i.valeur!=null?`${num(i.valeur,2)} W/m²·°C`:null;
   return html`<section class="hsec report"><div class="hsech"><span class="nw-label">Bilan <small>${SPAN_WORD[span]}</small></span></div>
    ${this._tabbar('bilan',SPANS,'Période du bilan')}
@@ -542,7 +551,7 @@ class HestiaHeatingCard extends LitElement {
    </div>
    ${words.length?html`<div class="grooms" role="list"><span class="nw-label">Chaque pièce</span>${words.map(({p,say})=>html`<button class="groom" role="listitem" @click=${()=>this._open('pieces/'+p.id)}>
     <span class="n">${p.nom}</span><span class="say">${say}</span></button>`)}
-    <small class="k">Trop froid : plus de 0,5 °C sous la consigne. Trop chaud : plus de 1 °C au-dessus.</small></div>`:nothing}
+    <small class="k">Trop froide : plus de 0,5 °C sous sa consigne. La chaleur que le poêle apporte aux autres pièces n’est jamais comptée comme un défaut.</small></div>`:nothing}
    ${tips.length?html`<div class="gtips"><span class="nw-label">Conseils</span>${tips.map(x=>html`<div class="gtip"><span class="gain">${x.gain_mois!=null?`− ${eur(x.gain_mois)}/mois`:'confort'}</span>
     <p><b>${x.titre}.</b> ${x.texte}</p></div>`)}</div>`:nothing}
    </section>`;

@@ -1,5 +1,13 @@
 # Changements
 
+## 1.2.0b11 — La pente de chaque pièce sur la carte maison
+
+### Améliorations
+- **La pente de chaque thermostat sur la carte maison**, sous sa température : « ↗ +0,4 °C/h » quand la pièce monte, « ↘ −0,2 °C/h » quand elle descend, « → stable » entre les deux. C’est la pente que donne Versatile Thermostat : ce que la pièce gagne ou perd en une heure.
+
+### Corrections
+- **« Chaque pièce » ne dit plus « trop chaud » pour la chaleur du poêle.** Une chambre en éco le jour, chauffée par le poêle, passait pour « trop chaude 17 h par jour », et une même pièce pouvait être dite trop froide et trop chaude. Chaque pièce dit maintenant seulement ce qui coûte : « trop froide 25 min par jour, surtout le soir », ou « son radiateur (ou le poêle) a chauffé 2 h par jour alors que la pièce avait déjà 1 °C de trop », sinon « rien à signaler ». La phrase sous la note suit.
+
 ## 1.2.0b10 — La flamme et la ventilation jusqu’au plafond, l’arrêt toujours
 
 ### Corrections
