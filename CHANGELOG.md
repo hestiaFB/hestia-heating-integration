@@ -1,5 +1,16 @@
 # Changements
 
+## 1.2.0b5 — Le poêle apprend ce qu’il chauffe
+
+### Nouveautés
+- **Hestia apprend ce que le poêle apporte à chaque pièce.** Chaque nuit, sur les 7 derniers jours, il compare la courbe de chaque pièce quand le poêle brûle et quand il est éteint, son radiateur arrêté. Il en tire ce que le poêle lui apporte (« beaucoup », « un peu », « pas en ce moment ») et l’écart où elle se tient d’habitude face à la pièce du poêle : la chaleur monte, l’étage se tient plus haut, une pièce loin du poêle plus bas. Une porte fermée se voit en quelques jours. Rien à cocher.
+- **La flamme pour les autres pièces se décide sur ce qu’elles peuvent attendre du poêle** : la consigne du poêle plus leur écart appris, et pas leur propre consigne (souvent en éco le jour). Chaque pièce compte selon ce que le poêle lui apporte, une heure en avance sur sa courbe : une pièce qui monte déjà n’en demande pas plus. En moyenne 0,5 °C de manque : flamme 3 ; 1,5 °C : flamme 4. Une pièce bien chauffée par le poêle qui dépasse de plus de 1 °C ce qu’elle peut attendre arrête la poussée. La pièce du poêle décide toujours en premier, avec son plafond.
+- **Un seul choix, dans Poêle › La flamme et la ventilation : « Le poêle chauffe aussi les autres pièces » : Non, En suggestion, Oui.** « En suggestion » par défaut : Hestia dit dans le journal du poêle ce qu’il ferait, sans toucher à la flamme. Sur « Oui », il le fait, et la ventilation par Hestia monte d’un cran pour pousser la chaleur.
+- La page du poêle montre, pour chaque pièce, ce que le poêle lui apporte.
+
+### Améliorations
+- Les cases par pièce et les trois chiffres de la 1.2.0b3 quittent Poêle › Avancé.
+
 ## 1.2.0b4 — Le poêle ne surchauffe plus l’étage
 
 ### Corrections

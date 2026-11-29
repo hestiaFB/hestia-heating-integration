@@ -137,79 +137,112 @@ class Flame(unittest.TestCase):
         self.assertEqual([(e["texte"], e["accord"]) for e in events][-1], ("La maison a mis la flamme à 2.", False))
 
 
-class TheHouseThroughTheStovesRoom(unittest.TestCase):
-    """1.2.0b3 (Frank, 29 November): the stove's room at its set point, the rest of the house at 19 °C: the flame stays
-    high enough to heat it, up to the room's ceiling (set point + 2 °C)."""
-    WHOLE = {"c": 19.0, "pieces": ["Chambre", "Bureau"]}
+def room(nom, t, poids=1.0, ecart=0.0, pente=0.0):
+    return {"id": nom.lower(), "nom": nom, "t": t, "poids": poids, "ecart": ecart, "pente": pente}
 
-    def test_two_degrees_under_flame_four_one_degree_flame_three(self):
+
+class TheHouseThroughTheStovesRoom(unittest.TestCase):
+    """1.2.0b5 (Frank, 29 November): the stove heats the other rooms by what each can expect from it (its set point
+    plus the room's learned gap), not by their own set points (eco by day in the bedrooms); by their weighted mean,
+    one hour ahead on their slopes; said only, unless « oui »."""
+
+    def whole(self, *rooms, mode="oui"):
+        return {"mode": mode, "pieces": list(rooms)}
+
+    def test_the_rooms_it_reaches_under_what_they_can_expect_flame_three_then_four(self):
         s = stove("chauffe", 2)
         t = thermostat("boost", demand=20, room=21.6, target=21.5)
-        decision, _, _ = decide(s, t, seen(s, t), whole=self.WHOLE)
-        self.assertEqual((decision["action"], decision["flamme"]), ("flamme", 4))
-        self.assertIn("les autres pièces sont à 19 °C en moyenne, pour 21,5 °C visés : flamme 4", decision["texte"])
-        self.assertIn("jusqu’à 23,5 °C au plus", decision["texte"])
-        self.assertEqual(decision["pour_maison"], {"ecart": 2.5, "pousse": True})
-        decision, _, _ = decide(s, t, seen(s, t), whole={"c": 20.3, "pieces": ["Chambre"]})
-        self.assertEqual(decision["flamme"], 3)
-        self.assertIn("Chambre est à 20,3 °C", decision["texte"])
-        # Near enough: the thermostat's demand alone, as before.
-        decision, _, _ = decide(s, t, seen(s, t), whole={"c": 20.8, "pieces": ["Chambre"]})
+        # Upstairs expects the stove's set point (gap 0), the far room 3 °C under it.
+        cold = self.whole(room("Chambre", 20.6), room("Bureau", 20.2), room("Loin", 18.0, poids=0.3, ecart=-3.0))
+        decision, _, _ = decide(s, t, seen(s, t), whole=cold)
+        self.assertEqual((decision["action"], decision["flamme"]), ("flamme", 3))
+        self.assertIn("Bureau est à 20,2 °C et peut attendre 21,5 °C du poêle : flamme 3", decision["texte"])
+        self.assertTrue(decision["pour_maison"]["pousse"])
+        colder = self.whole(room("Chambre", 19.6), room("Bureau", 19.8))
+        decision, _, _ = decide(s, t, seen(s, t), whole=colder)
+        self.assertEqual(decision["flamme"], 4)
+        # The far room alone, at what it can expect: nothing.
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Loin", 18.5, poids=0.3, ecart=-3.0)))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
         self.assertIsNone(decision["pour_maison"])
+
+    def test_a_room_on_its_way_asks_nothing_more(self):
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 20.4, pente=1.2)))
+        self.assertEqual(decision["flamme"], 2)
+
+    def test_upstairs_over_what_it_can_expect_stops_the_push(self):
+        # 29 November: the bedrooms at 23,3 and 21,7 °C, a closed one at 18,1, a far one at 18,2.
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        house = self.whole(room("M", 23.3), room("A", 21.7), room("AL", 18.1, poids=0.0), room("P", 18.2, poids=0.3,
+                                                                                               ecart=-3.0))
+        decision, _, _ = decide(s, t, seen(s, t), whole=house)
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
+        self.assertIsNone(decision["pour_maison"])
+        # A room it heats only a little does not stop it; it only weighs a little on the mean.
+        weak = self.whole(room("Chambre", 19.5), room("Loin", 23.0, poids=0.3))
+        decision, _, _ = decide(s, t, seen(s, t), whole=weak)
+        self.assertEqual(decision["flamme"], 3)
 
     def test_the_demand_wins_when_it_asks_more(self):
         s = stove("chauffe", 5)
         t = thermostat("boost", demand=90, room=20.0, target=21.5)
-        decision, _, _ = decide(s, t, seen(s, t), whole=self.WHOLE)
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.0)))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 5))
-        self.assertIn("demande 90 %", decision["texte"])
-        self.assertFalse(decision["pour_maison"]["pousse"])        # the stove's room is still under its set point
+        self.assertFalse(decision["pour_maison"]["pousse"])
 
-    def test_the_ceiling_brings_the_flame_back_to_one(self):
+    def test_the_stove_s_room_ceiling_brings_the_flame_back_to_one(self):
         s = stove("chauffe", 4)
         t = thermostat("boost", demand=0, room=23.4, slope=0.8, target=21.5)
-        decision, _, _ = decide(s, t, seen(s, t), whole=self.WHOLE)
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.0)))
         self.assertEqual(decision["flamme"], 1)
-        self.assertFalse(decision["pour_maison"]["pousse"])
-        # At 1, it stays there near the ceiling; half a degree under it, the house's flame again.
         s = stove("chauffe", 1)
-        decision, _, _ = decide(s, thermostat("boost", demand=0, room=23.1, target=21.5), seen(s, t), whole=self.WHOLE)
+        decision, _, _ = decide(s, thermostat("boost", demand=0, room=23.1, target=21.5), seen(s, t),
+                                whole=self.whole(room("Chambre", 19.0)))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 1))
-        decision, _, _ = decide(s, thermostat("boost", demand=0, room=22.8, target=21.5), seen(s, t), whole=self.WHOLE)
+        decision, _, _ = decide(s, thermostat("boost", demand=0, room=22.8, target=21.5), seen(s, t),
+                                whole=self.whole(room("Chambre", 19.0)))
         self.assertEqual(decision["flamme"], 4)
 
-    def test_one_room_at_the_stove_s_set_point_is_enough(self):
-        # 1.2.0b4 (29 November): the bedrooms upstairs at 23,3 and 21,7 °C, one closed at 18,1: the mean said 20,3.
+    def test_in_suggestion_it_only_says_it_once(self):
         s = stove("chauffe", 2)
         t = thermostat("boost", demand=20, room=21.6, target=21.5)
-        upstairs = {"c": 20.3, "pieces": ["A", "B", "C", "D"], "max_c": 23.3, "max_nom": "C"}
-        decision, _, _ = decide(s, t, seen(s, t), whole=upstairs)
+        cold = self.whole(room("Chambre", 19.6), mode="suggestion")
+        decision, mem, events = decide(s, t, seen(s, t), whole=cold)
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
+        self.assertEqual(decision["pour_maison"]["flamme"], 4)
+        self.assertTrue(decision["pour_maison"]["suggestion"])
+        self.assertEqual(events[0]["texte"], "Pour les autres pièces, Hestia monterait la flamme à 4 : Chambre est à "
+                                             "19,6 °C et peut attendre 21,5 °C du poêle.")
+        _, _, events = decide(s, t, mem, NOW + timedelta(minutes=1), whole=cold)
+        self.assertFalse([e for e in events if "autres pièces" in e["texte"]])
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.6), mode="non"))
         self.assertIsNone(decision["pour_maison"])
-        decision, _, _ = decide(s, t, seen(s, t), whole={**upstairs, "max_c": 21.4})
-        self.assertEqual(decision["flamme"], 3)
 
     def test_off_in_advanced_settings_the_old_way(self):
         s = stove("chauffe", 2)
         t = thermostat("boost", demand=20, room=21.6, target=21.5)
         tuning.set_values({"maison_ecart_c": 0})
         try:
-            decision, _, _ = decide(s, t, seen(s, t), whole=self.WHOLE)
+            decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.0)))
         finally:
             tuning.set_values(None)
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
 
     def test_the_rooms_the_stove_heats(self):
         rooms = [{"id": "salon", "nom": "Salon", "poele": True, "sources": [1], "temperature": 21.6, "consigne": 21.5},
-                 {"id": "chambre", "nom": "Chambre", "sources": [1], "temperature": 19.0, "consigne": 19.0},
+                 {"id": "chambre", "nom": "Chambre", "sources": [1], "temperature": 19.0, "consigne": 19.0, "pente": 0.3},
                  {"id": "bureau", "nom": "Bureau", "sources": [1], "temperature": 18.0, "consigne": 18.0},
                  {"id": "cellier", "nom": "Cellier", "sources": [1], "temperature": 12.0, "consigne": 7.0},
                  {"id": "garage", "nom": "Garage", "sources": [], "temperature": 9.0}]
-        self.assertEqual(house.stove_rooms(rooms), {"c": 18.5, "pieces": ["Chambre", "Bureau"], "max_c": 19.0,
-                                                    "max_nom": "Chambre"})
-        self.assertEqual(house.stove_rooms(rooms, ["bureau"]), {"c": 19.0, "pieces": ["Chambre"], "max_c": 19.0,
-                                                                "max_nom": "Chambre"})
+        learned = {"pieces": {"chambre": {"poids": 1.0, "ecart": 0.8, "part": "beaucoup", "gain_h": 0.9}}}
+        whole = house.stove_rooms(rooms, (), learned, "oui")
+        self.assertEqual(whole["mode"], "oui")
+        self.assertEqual([(r["nom"], r["poids"], r["ecart"], r["pente"]) for r in whole["pieces"]],
+                         [("Chambre", 1.0, 0.8, 0.3), ("Bureau", 0.5, None, None)])
+        self.assertEqual(house.stove_rooms(rooms, ["bureau"])["mode"], "suggestion")
         self.assertIsNone(house.stove_rooms(rooms, ["bureau", "chambre"]))
 
 

@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import bilan, granules, house_stats, journal, money, profiles, tuning
+from .engine import bilan, granules, house_stats, journal, money, profiles, reach, tuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +49,7 @@ class HouseJournal:
         self._learning = None
         self._busy = False
         self._cache: tuple[float, dict] | None = None
+        self._reach: tuple[tuple, dict] | None = None
 
     # --- life ----------------------------------------------------------------------------------------------------
 
@@ -312,6 +313,15 @@ class HouseJournal:
             return self.today_cost()
         d = self.days.get(day)
         return cost_of(d) if d and not d.get("vide") and ("kwh" in d or "kg" in d) else None
+
+    def stove_reach(self) -> dict:
+        """What the stove heats, room by room (1.2.0b5, engine/reach.py), learned again when a day is added."""
+        stove_room = next((r["id"] for r in (self.c.data or {}).get("pieces") or [] if r.get("poele")), None)
+        key = (len(self.days), max(self.days, default=None), stove_room)
+        if self._reach is None or self._reach[0] != key:
+            past = [self.days[d] for d in sorted(self.days)]
+            self._reach = (key, reach.learn(past, stove_room))
+        return self._reach[1]
 
     def house(self) -> dict:
         """What the house card shows beyond the view: today's money and heating, the comparisons, the house's figures

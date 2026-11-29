@@ -56,7 +56,7 @@ DEFAULTS = {"sources": {}, "extensions": {}, "poele_thermostat": None, "poele_pr
             # degree-days of a normal year here (None: France's mean).
             "surface_chauffee": None, "dju_an": None,
             # 1.2.0b3: the rooms left out of those the stove heats through its own (all the others by default).
-            "poele_pieces_exclues": []}
+            "poele_pieces_exclues": [], "poele_maison": "suggestion"}
 # What heats a house, as the guide asks it (1.0.0b3).
 EQUIPMENT = ("radiateur", "poele", "clim", "plancher")
 # What the pellets settings may be (Réglages): the fire pot's threshold, a bag's price and weight.
@@ -298,6 +298,8 @@ class HeatingCoordinator:
                         types=self.settings.get("types") or {},
                         trop_chaud=self.settings.get("trop_chaud_ecart"),
                         poele_pieces_exclues=self.settings.get("poele_pieces_exclues") or [],
+                        poele_maison=self.settings.get("poele_maison") or "suggestion",
+                        poele_apprend=self.house_journal.stove_reach(),
                         simulateur=self.settings.get("pilote_simulateur") is True,
                         autorises=self.settings.get("planning_autorises") or [],
                         granules_memoire=self.pellets_memory, granules_reglages=self._pellet_settings(),
@@ -822,6 +824,8 @@ class HeatingCoordinator:
         left_out = changes.get("poele_pieces_exclues", [])
         if not isinstance(left_out, list) or not all(isinstance(r, str) for r in left_out):
             raise ValueError("pièces chauffées par le poêle illisibles")
+        if changes.get("poele_maison", "suggestion") not in ("non", "suggestion", "oui"):
+            raise ValueError("« le poêle chauffe aussi les autres pièces » illisible")
         low = changes.get("pilote_flamme_basse")
         if low is not None and not (isinstance(low, str) and low.startswith("input_boolean.")):
             raise ValueError("interrupteur « flamme au plus bas » illisible")

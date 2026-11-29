@@ -29,7 +29,8 @@ type FirePot={seuil_kg:number;kg:number|null;nettoye_le:string|null;a_nettoyer:b
 type Conso={debit_kg_h:number;kg_jour:number;correction:number;brasier:FirePot};
 /** One entity of the stove as Hestia reads it (1.0.0b3): its value and when it last said something. */
 type Read={role:string;entite:string;valeur:string|null;unite:string|null;mode_ventilation:string|null;consigne:number|null;vu:string|null};
-type Stove={nom:string;fabricant:string|null;modele:string|null;piece:string|null;profil:string;profil_nom:string;cloud:boolean;etat:string;texte:string|null;
+type Reach={id:string;nom:string;t:number|null;part:string|null;gain_h:number|null;ecart:number|null};
+type Stove={chauffe?:{mode:string;jours:number;heures:number;pieces:Reach[]};nom:string;fabricant:string|null;modele:string|null;piece:string|null;profil:string;profil_nom:string;cloud:boolean;etat:string;texte:string|null;
  a_traduire:boolean;en_feu:boolean;depuis:string|null;flamme:number|null;flamme_reglee:number|null;flamme_min:number;flamme_max:number;fumees:number|null;
  air:number|null;alarme:boolean|null;alarme_texte:string|null;eco_stop:boolean|null;eco_stop_delai?:number|null;consigne_poele?:number|null;bride?:boolean;
  ecritures:number|null;ecritures_max:number|null;ecritures_lues?:boolean;thermostat:string|null;thermostat_nom:string|null;demande_pct:number|null;
@@ -73,11 +74,11 @@ type Found={thermostats:{id:string;nom:string;piece:string}[];coupes:{id:string;
 type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string,boolean>;poele_thermostat:string|null;poele_prise:string|null;weather_place:string|null;planning:Model;pilote:string;pilote_thermometre:string|null;planning_autorises:string[];pilote_flamme_basse:string|null;
   brasier_kg?:number|null;granules_prix_sac?:number|null;granules_poids_sac?:number|null;pilote_notifier?:string|null;poele_prise_switch?:string|null;couper_prise?:boolean;prix_kwh?:number|null;surface_chauffee?:number|null;dju_an?:number|null;
   trop_chaud_ecart?:number|null;pilote_ventilation?:string;pilote_simulateur?:boolean;flamme_manuelle?:boolean;avance?:Record<string,number>;types?:Record<string,string>;
-  poele_eco_stop?:boolean;equipements?:string[]|null;poele_pieces_exclues?:string[]};
+  poele_eco_stop?:boolean;equipements?:string[]|null;poele_pieces_exclues?:string[];poele_maison?:string};
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b4';
+const VERSION='1.2.0b5';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -1028,6 +1029,24 @@ export class HestiaHeatingSetup extends LitElement {
   ],(this.val<string>('pilote_ventilation')??'auto') as 'auto'|'flamme'|'manuel',x=>this.set('pilote_ventilation',x));
  }
 
+ /** What the stove heats, room by room (1.2.0b5): learned from the house's journal, nothing to set but one choice. */
+ private reachSection(v:View){
+  const c=v.poele?.chauffe,mode=(this.val<string>('poele_maison')??'suggestion') as 'non'|'suggestion'|'oui';
+  const PART:Record<string,string>={beaucoup:'Beaucoup',un_peu:'Un peu',pas:'Pas en ce moment'};
+  const rows=(c?.pieces??[]).map(r=>listRow({label:r.nom,
+   sub:r.part==null?'Pas encore appris.':`${r.gain_h!=null?`+${num(Math.max(r.gain_h,0),1)}\u00a0°C par heure de poêle`:''}${r.ecart!=null?` · se tient à ${r.ecart>0?'+':''}${num(r.ecart,1)}\u00a0°C de la pièce du poêle`:''}`,
+   value:r.part?PART[r.part]??r.part:'—'}));
+  const learning=c&&c.heures<6?html`<p class="hint">Hestia apprend : ${c.heures} heures de poêle lues sur ${c.jours} jours. Il faut quelques jours de chauffe pour chaque pièce.</p>`:nothing;
+  return html`${listSection('Ce que le poêle chauffe',[
+    this.pick<'non'|'suggestion'|'oui'>('Le poêle chauffe aussi les autres pièces','La consigne du poêle ne regarde que sa pièce. Hestia apprend ce que le poêle apporte à chaque autre pièce, et garde la flamme plus haute quand elles en ont besoin.',[
+     ['non','Non','Seule la pièce du poêle compte, comme avant.'],
+     ['suggestion','En suggestion','Hestia dit dans le journal du poêle ce qu’il ferait pour les autres pièces, sans toucher à la flamme.'],
+     ['oui','Oui','Hestia garde la flamme plus haute pour les pièces que le poêle atteint, et la ventilation monte d’un cran pour y pousser la chaleur.'],
+    ],mode,x=>this.set('poele_maison',x)),
+    ...rows,
+   ],{help:'Appris chaque nuit sur 7 jours : une pièce gagne-t-elle plus vite quand le poêle brûle, son radiateur arrêté ? Une pièce compte autant que ce que le poêle lui apporte, face à la consigne du poêle et à l’écart où elle se tient d’habitude.'})}${learning}`;
+ }
+
  private stoveTab(v:View,s:Settings){
   const f=s.trouve,st=v.poele,locked=!!f.poele_copie||!!st?.copie,p=st?.pilote,week=p?.accord_semaine;
   const thermo=this.val<string|null>('poele_thermostat'),plug=this.val<string|null>('poele_prise'),{auto}=this.modeChoice();
@@ -1070,6 +1089,7 @@ export class HestiaHeatingSetup extends LitElement {
       <p>Sans ÉCO Stop, le poêle ne s’éteint jamais seul : il descend à la flamme 1 et continue de brûler.</p>
       <p class="warn"><b>Sécurité.</b> L’ÉCO Stop et cette température sont la seule sécurité qui marche même sans Home Assistant ni internet. Plus elle est haute, plus la pièce chauffe avant que le poêle ne se bride puis ne s’éteigne. Trop basse, il se bride en pleine chauffe. Montez-la par petits pas, seulement s’il se bride.${temp>30?html` <b>Au-dessus de 30\u00a0°C, il ne réagit plus qu’à une forte surchauffe.</b>`:nothing}${st.eco_stop===false?html` <b>ÉCO Stop coupé : le poêle ne s’éteint jamais seul. Seule la sécurité de Hestia l’arrête (la pièce au-dessus de ${num(this.fig('surchauffe_c'))} °C), et seulement quand Home Assistant tourne.</b>`:nothing}</p></div>`]:[]),
    ])}
+   ${this.reachSection(v)}
    ${listSection('Allumer et éteindre',[this.lightChoice(v,s),
     ...(week?.sur&&p?.mode!=='entier'?[listRow({label:'Ce que Hestia aurait fait',sub:`Pareil que vos automatisations ${week.oui} fois sur ${week.sur} depuis le ${dayOf(week.depuis)}, sans rien envoyer.`,go:()=>this.go('poele')})]:[]),
     ...(this.val<string>('pilote')==='entier'&&!this.val<string|null>('pilote_notifier')?[listRow({label:'Vous prévenir',sub:'Aucun téléphone choisi : Hestia ne pourra pas vous poser ses questions. Choisissez-le dans Réglages.',level:'todo',go:()=>this.go('reglages')})]:[]),
@@ -1089,9 +1109,6 @@ export class HestiaHeatingSetup extends LitElement {
   const always=(text:unknown)=>html`<div class="always"><b>Toujours.</b> ${text}</div>`;
   const low=this.val<string|null>('pilote_flamme_basse'),cut=this.val<string|null>('poele_prise_switch'),pilote=this.val<string>('pilote')??'ombre';
   const over=this.val<number|null>('trop_chaud_ecart');
-  // 1.2.0b3: the rooms the stove heats through its own, all heated rooms but those left out.
-  const out=this.val<string[]>('poele_pieces_exclues')??[],others=v.pieces.filter(r=>!r.poele&&r.sources.length);
-  const ceiling=(over??2);
   return html`<p class="para">Chaque chiffre que Hestia suit pour conduire le poêle. Laissé vide, il garde sa valeur par défaut. Un changement compte dès son enregistrement, au prochain regard de Hestia. Les limites qui protègent le poêle (changements et allumages par jour, réserves, sécurités) peuvent seulement être resserrées.</p>
    ${listSection('La flamme et la ventilation automatiques',[
     fig('palier_5','Flamme 5 dès','%','La part du temps où le thermostat du poêle voudrait chauffer, à partir de laquelle la flamme est à 5.'),
@@ -1107,14 +1124,6 @@ export class HestiaHeatingSetup extends LitElement {
     fig('ventil_fumees_c','Ventilation au plus bas sous','°C','Avec la ventilation par Hestia : au plus bas tant que les fumées sont sous cette température, pour ne pas souffler d’air froid.'),
     fig('ventil_rythme_min','Changer la ventilation au plus toutes les','min','Chaque changement coûte une écriture dans la mémoire du poêle.'),
    ],{help:'Quand la flamme est sur Automatique : Hestia lit la part du temps où le thermostat du poêle voudrait chauffer, et en tire la flamme.'})}
-   ${listSection('La maison par la pièce du poêle',[
-    fig('maison_ecart_c','Chauffer la maison dès','°C','sous la consigne du poêle, en moyenne des pièces cochées ci-dessous : la flamme reste à 3 au moins, même quand la pièce du poêle est à sa consigne. 0 : jamais.',0.5),
-    fig('maison_fort_c','Chauffer fort la maison dès','°C','sous la consigne du poêle : la flamme reste à 4 au moins.',0.5),
-    fig('maison_ventil_cran','Ventilation en plus pour la maison','cran','Avec la ventilation par Hestia : ce nombre de crans en plus tant que la pièce du poêle est à sa consigne et les autres pièces trop froides, pour pousser la chaleur vers elles. 0 : jamais.'),
-    ...others.map(r=>listRow({label:r.nom,control:true,sub:r.temperature!=null?`${num(r.temperature,1)} °C maintenant.`:'Pas de température.',
-     value:toggle(`${r.nom} chauffée par le poêle`,!out.includes(r.id),on=>this.set('poele_pieces_exclues',on?out.filter(x=>x!==r.id):[...out,r.id]))})),
-    always(`La pièce du poêle peut alors monter au-dessus de sa consigne, jusqu’à ${num(ceiling,1)} °C de plus (« Flamme 1 quand la pièce dépasserait sa consigne de », plus haut) : là, la flamme repasse à 1. Dès qu’une pièce cochée atteint la consigne du poêle, il ne pousse plus : la chaleur y arrive déjà. Une pièce en Hors gel ou éteinte ne compte pas ; décochez une pièce fermée.`),
-   ],{help:'La consigne du poêle ne regarde que sa pièce. Ici, Hestia regarde aussi les autres pièces : tant qu’elles sont loin de cette consigne, le poêle continue de chauffer.'})}
    ${listSection('Les changements écrits dans le poêle',[
     listRow({label:'Permis par jour',sub:st?.ecritures_lues?'Lu dans les options de l’intégration du poêle.':'Le chiffre du profil du poêle. Il se change dans les options de son intégration.',value:String(st?.ecritures_max??'—')}),
     fig('garde','En garder pour pouvoir l’éteindre','',`Hestia ne change plus la flamme quand il n’en reste que ce nombre.`),

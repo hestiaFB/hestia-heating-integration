@@ -49,7 +49,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from . import mild as mild_season, tuning
+from . import mild as mild_season, reach, tuning
 from .phrases import degrees, hour, number
 
 # The figures below are the defaults: since 1.0.0b3 each one may be set in Réglages › Avancé (engine/tuning.py, which
@@ -60,6 +60,8 @@ AHEAD_H, OVER_C = 0.25, 2.0     # flame 1 when the room would pass its set point
 OVER_LIMITS = (0.5, 5.0)
 RAISE_EVERY = timedelta(minutes=30)
 WRITES_KEPT, WRITES_DEFAULT = 4, 20
+CEILING_OVER_C = 1.0            # a room the stove heats well, this much over what it can expect from it: no push
+HOUSE_MODES = ("non", "suggestion", "oui")   # « Le poêle chauffe aussi les autres pièces » (1.2.0b5)
 HELD = timedelta(minutes=2)     # an alarm, or a house warm enough, counts once it lasts 2 minutes
 OFF_HELD = timedelta(seconds=30)
 SILENT = timedelta(minutes=15)
@@ -400,6 +402,12 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
     if decision["action"] in ACTS and key != before:
         events.insert(0, {"heure": at, "qui": "hestia", "texte": _would(decision), "accord": None})
     mem["dernier"] = key
+    # « En suggestion » (1.2.0b5): what Hestia would do for the other rooms, once each time it changes.
+    hint = decision.get("pour_maison") or {}
+    said = f"{hint.get('flamme')}" if hint.get("suggestion") else None
+    if said and said != mem.get("maison_dit"):
+        events.insert(0, {"heure": at, "qui": "hestia", "texte": hint["texte"], "accord": None})
+    mem["maison_dit"] = said
     # The probe the stove's thermostat is in safety for (1.0.0b7), for the stove's sentence.
     decision["securite"] = mem.get("securite_sonde")
     # The boost Hestia watches without the stove (1.1.0b8), for the stove's sentence and card.
@@ -426,34 +434,50 @@ def _ahead(room, target_c, now: datetime, end: datetime, outlook: dict, mem: dic
 
 
 def house_need(whole: dict | None, target_c: float | None) -> dict | None:
-    """What the rooms the stove heats ask of it (1.2.0b3), against the stove's set point: {"flamme": 3 or 4, "ecart":
-    °C under, "texte"}, or None when they are near enough (or the rule is off, or they are unknown)."""
+    """What the rooms the stove heats ask of it (1.2.0b5), against what each can expect from the stove: the stove's
+    set point plus its learned gap (engine/reach.py; heat rises, far rooms stay under), never its own set point (eco by
+    day in the bedrooms). Each room's lack, one hour ahead on its slope, counts by how much the stove heats it; their
+    weighted mean gives flame 3 (`maison_ecart_c`) or 4 (`maison_fort_c`). One room the stove heats well, more than
+    1 °C over what it can expect: nothing. {"flamme", "ecart", "texte"} or None."""
     gap_on = tuning.get("maison_ecart_c")
-    if not whole or not gap_on or whole.get("c") is None or target_c is None:
+    if not whole or not gap_on or target_c is None:
         return None
-    gap = round(target_c - whole["c"], 1)
+    total = lack_sum = 0.0
+    worst = None
+    for r in whole.get("pieces") or []:
+        w, t = r.get("poids") or 0.0, r.get("t")
+        if w <= 0 or t is None:
+            continue
+        aim = target_c + (r["ecart"] if r.get("ecart") is not None else reach.GAP_FIRST)
+        if w >= 0.5 and t > aim + CEILING_OVER_C:
+            return None
+        lack = max(-CEILING_OVER_C, min(4.0, aim - (t + max(r.get("pente") or 0.0, 0.0))))
+        total += w
+        lack_sum += w * lack
+        if lack > 0 and (worst is None or w * lack > worst[0]):
+            worst = (w * lack, r, aim)
+    if not total or worst is None:
+        return None
+    gap = round(lack_sum / total, 1)
     if gap < gap_on:
         return None
-    # 1.2.0b4 (Frank, 29 November: upstairs at 23 °C while the mean said 20.5): one of these rooms at the stove's set
-    # point is enough, the heat already reaches it; pushing more would only overheat it.
-    if whole.get("max_c") is not None and whole["max_c"] >= target_c:
-        return None
+    _, room, aim = worst
     flame = 4 if gap >= tuning.get("maison_fort_c") else 3
-    names = whole.get("pieces") or []
-    where = f"{names[0]} est" if len(names) == 1 else "les autres pièces sont"
-    return {"flamme": flame, "ecart": gap, "texte": f"{where} à {degrees(whole['c'])} en moyenne"
-            if len(names) != 1 else f"{where} à {degrees(whole['c'])}"}
+    return {"flamme": flame, "ecart": gap,
+            "texte": f"{room['nom']} est à {degrees(room['t'])} et peut attendre {degrees(round(aim, 1))} du poêle"}
 
 
 def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo, hi, low=None, over_c=OVER_C,
            safety=None, whole=None) -> dict:
     """The flame, from the stove's current one: the house's modulation, step by step. `safety`: the probe the stove's
     thermostat is in safety for (« dehors », « piece », « inconnue »), or None. `whole`: the rooms the stove heats
-    (1.2.0b3): while they are under their set points, the flame stays high enough to heat them through the stove's
-    room, up to its ceiling."""
+    (1.2.0b5): while they are under what they can expect from the stove, the flame stays high enough to heat them
+    through the stove's room, up to its ceiling; only said (`pour_maison.suggestion`) unless their mode is « oui »."""
     current = flame_set
     hot, why = False, ""
-    need = house_need(whole, target_c)
+    asked = house_need(whole, target_c) if (whole or {}).get("mode") != "non" else None
+    acting = (whole or {}).get("mode") == "oui"
+    need = asked if acting else None
     if safety == "dehors":
         hot, why = True, ("Le thermostat du poêle est en sécurité : la sonde dehors ne donne plus de nouvelles. La "
                           "pièce reste surveillée : flamme au plus bas jusqu’à son retour ; le poêle s’arrête si ça "
@@ -484,9 +508,8 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
         why = f"Le thermostat demande {number(demand, 0)} % : palier {wanted}." if wanted is not None else ""
         if need is not None and (wanted is None or need["flamme"] > wanted):
             wanted = need["flamme"]
-            why = (f"La pièce du poêle a presque ce qu’il lui faut, mais {need['texte']}, pour {degrees(target_c)} "
-                   f"visés : flamme {wanted} pour chauffer la maison, la pièce du poêle jusqu’à "
-                   f"{degrees(target_c + over_c)} au plus.")
+            why = (f"La pièce du poêle a presque ce qu’il lui faut, mais {need['texte']} : flamme {wanted} pour "
+                   f"chauffer les autres pièces, la pièce du poêle jusqu’à {degrees(target_c + over_c)} au plus.")
     wanted = max(lo, min(hi, wanted))
     if (current is not None and wanted > current and wanted - current < 2 and flame_since
             and now - flame_since < tuning.minutes("monter_min")):
@@ -504,6 +527,11 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
     # The fan pushes the heat to the other rooms while the house drives the flame and the stove's room is warm.
     decision["pour_maison"] = ({"ecart": need["ecart"], "pousse": not hot and room is not None and target_c is not None
                            and room >= target_c} if need else None)
+    if not acting and asked and not hot and wanted is not None and asked["flamme"] > wanted:
+        # « En suggestion »: what Hestia would do for the other rooms, said in the journal, the flame untouched.
+        decision["pour_maison"] = {"suggestion": True, "flamme": asked["flamme"], "ecart": asked["ecart"],
+                                   "texte": f"Pour les autres pièces, Hestia monterait la flamme à {asked['flamme']} : "
+                                            f"{asked['texte']}."}
     return decision
 
 

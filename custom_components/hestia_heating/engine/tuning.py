@@ -24,8 +24,8 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "ventil_rythme_min": (10, 10, 60),     # the fan by Hestia: one change at most every this many minutes
     # The house heated through the stove's room (1.2.0b3, Frank, 29 November: « la consigne du poêle ne concerne que le
     # salon… le poêle baisse alors que la maison est toujours à 19 degrés »).
-    "maison_ecart_c": (1.0, 0, 3),        # the stove's rooms this far under their set points: flame 3 at least (0: never)
-    "maison_fort_c": (2.0, 1, 5),         # this far: flame 4 at least
+    "maison_ecart_c": (0.5, 0, 3),        # the stove's rooms this far under what they can expect: flame 3 (0: never)
+    "maison_fort_c": (1.5, 1, 5),         # this far: flame 4 at least
     "maison_ventil_cran": (1, 0, 2),      # the fan by Hestia this many steps higher then (0: never)
     # The changes written into the stove (its memory allows so many a day).
     "garde": (4, 4, 10),                  # kept to be able to stop it: the flame stops there
