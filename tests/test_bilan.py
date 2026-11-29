@@ -138,6 +138,19 @@ class TheTips(unittest.TestCase):
         self.assertTrue(any(t["id"] == "poele" for t in tips), "radiators at 0.21 € against the stove at 0.11 €")
         self.assertTrue(all(t["titre"] and t["texte"] for t in tips))
 
+    def test_the_stoves_room_too_hot_says_what_to_turn_down(self):
+        # 1.2.0b6 (Frank: « le calmerait quoi ? »): who heats it and which setting, its hours a day in the title.
+        days = [day(n, sejour=(23.0, 20.0, 0.0, 0.0), stove=60.0) for n in names(7)]
+        tip = next(t for t in report(days)["conseils"]["semaine"] if t["id"] == "trop_chaud/sejour")
+        self.assertEqual(tip["titre"], "Séjour dépasse sa consigne 24 h par jour")
+        self.assertIn("température réglée dans le poêle", tip["texte"])
+        self.assertNotIn("calmerait", tip["texte"])
+
+    def test_each_room_gives_its_hours_too_cold(self):
+        days = [day(n, chambre=(18.0, 19.0, 60.0, 0.0)) for n in names(7)]
+        confort = report(days)["pieces"]["chambre"]["semaine"]["tuiles"]["confort"]
+        self.assertEqual((confort["froid_h"], confort["chaud_h"]), (168, 0))
+
     def test_nothing_to_say_for_a_house_that_heats_well(self):
         self.assertEqual(report([day(n, kwh=5.0, elec=1.05) for n in names(7)])["conseils"]["semaine"], [])
 

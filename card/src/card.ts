@@ -85,10 +85,13 @@ type Report={surface:number|null;dju:number;jours:number;maison:Record<string,Gr
 /** The heating found in the gas and the electricity Hestia Énergie counts, against the cold (1.1.0b7). */
 type EnergyPart={etat:string;semaine:{kwh:number;jours:number}|null;saison:{kwh:number;jours:number}|null;explique_pct:number|null};
 type Energies={gaz:EnergyPart;electricite:EnergyPart};
-type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string};
+type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string;hold_action?:string};
 const CARDS=['maison','poele','piece','planning'];
 /** A tap on a room's card: its thermostat (Home Assistant's own window, by default), its page in the tab, or nothing. */
-export const TAPS=['thermostat','page','none'];
+/** What a press does (1.2.0b6, Frank: « choisir les actions comme dans Weather »), short (tap_action) and long
+    (hold_action): unfold the compact card, its thermostat's window, its page in the tab, Boost and back, nothing. */
+export const TAPS=['volet','thermostat','page','boost','none'];
+const HOLD_MS=500;
 
 const num=(v:number,d=1)=>v.toLocaleString('fr-FR',{maximumFractionDigits:d}).replace('-','−');
 const deg=(v:number|null|undefined)=>v==null?'—':`${num(v)} °C`;
@@ -158,6 +161,7 @@ class HestiaHeatingCard extends LitElement {
  declare _drawers:Record<string,boolean>;declare _tabs:Record<string,string>;declare _confirm?:string;declare _busy?:string;
  /** The clock's hour under the pointer (or the keyboard's focus), the one pinned by a tap, the last one shown. */
  declare _hover?:number;declare _pin?:number;private _last?:number;
+ private _hold?:{x:number;y:number;held:boolean;timer:number};private _before:Record<string,string>={};
  private _hass?:Hass;private _config:Config={type:'custom:hestia-heating-card',card:'maison'};private _stop?:()=>void;private _again?:number;
  private _dayAt=0;private _dayFor='';private _histAt=0;private _histFor='';private _figAt=0;
  constructor(){super();this._drawers={};this._tabs={bilan:'semaine',bilanp:'semaine'};}
@@ -167,7 +171,7 @@ class HestiaHeatingCard extends LitElement {
  setConfig(config:Config){
   const card=config.card??'maison';
   if(!CARDS.includes(card))throw new Error(`card: ${card} ? (${CARDS.join(', ')})`);
-  if(config.tap_action!=null&&!TAPS.includes(config.tap_action))throw new Error(`tap_action: ${config.tap_action} ? (${TAPS.join(', ')})`);
+  for(const k of ['tap_action','hold_action'] as const)if(config[k]!=null&&!TAPS.includes(config[k]!))throw new Error(`${k}: ${config[k]} ? (${TAPS.join(', ')})`);
   this._config={...config,card};
  }
  getCardSize(){const c=this._config.card,small=!!this._config.compacte;
@@ -227,13 +231,14 @@ class HestiaHeatingCard extends LitElement {
   if(!v||!v.pret)return html`<ha-card><div class="head"><h2 class="nw-title">Chauffage</h2></div><p class="empty">Lecture des thermostats…</p></ha-card>`;
   const c=this._config.card;
   if(c==='piece'){
-   const r=this._roomOf(v),tap=r&&this._tapAction(r),clock=r&&!this._config.court;
-   if(clock&&this._config.compacte)return html`<ha-card class=${'clock small '+(this._unfolded()?'open':'folded')} @click=${(e:MouseEvent)=>this._compactClick(e,r)}>${this._room(v)}</ha-card>`;
-   return html`<ha-card class=${(tap?'tap ':'')+(clock?'clock':'')} @click=${tap?(e:MouseEvent)=>this._tap(e,r!):nothing}>${this._room(v)}</ha-card>`;
+   const r=this._roomOf(v),tap=r&&this._action('tap',v),clock=r&&!this._config.court;
+   if(clock&&this._config.compacte)return this._pressable(html`${this._room(v)}`,'clock small '+(this._unfolded()?'open':'folded'),v);
+   return this._pressable(html`${this._room(v)}`,(tap?'tap ':'')+(clock?'clock':''),v);
   }
-  if(c==='poele'&&v.poele&&this._config.compacte)return html`<ha-card class=${'clock small '+(this._unfolded()?'open':'folded')} @click=${(e:MouseEvent)=>this._compactClick(e)}>${this._stove(v)}</ha-card>`;
-  if(c==='poele')return html`<ha-card class=${v.poele?'clock':''}>${this._stove(v)}</ha-card>`;
-  return html`<ha-card>${c==='planning'?this._planning(v):this._house(v)}</ha-card>`;
+  if(c==='poele'&&v.poele&&this._config.compacte)return this._pressable(html`${this._stove(v)}`,'clock small '+(this._unfolded()?'open':'folded'),v);
+  if(c==='poele')return this._pressable(html`${this._stove(v)}`,v.poele?'clock':'',v);
+  if(c==='planning')return html`<ha-card>${this._planning(v)}</ha-card>`;
+  return this._pressable(html`${this._house(v)}`,this._action('tap',v)?'tap':'',v);
  }
 
  /* The clock cards' pieces: the head (name, what heats, two pills, the settings' button), a drawer, its tabs, a press
@@ -254,13 +259,6 @@ class HestiaHeatingCard extends LitElement {
     more to know, they go in the fold; the fire pot's button stays on the face. */
  private _unfolded(){return !!this._drawers.carte;}
  private _fold(){this._drawers={...this._drawers,carte:!this._unfolded()};}
- private _compactClick(e:Event,r?:Room){
-  const path=e.composedPath(),is=(n:EventTarget,f:(x:Element)=>boolean)=>n instanceof Element&&n!==e.currentTarget&&f(n);
-  if(path.some(n=>is(n,x=>x.tagName==='BUTTON'||x.tagName==='A'||x.classList.contains('unfold'))))return;
-  // A press on the clock is the room's own tap (its thermostat, its page); never a fold.
-  if(path.some(n=>is(n,x=>x.classList.contains('wheel')))){if(r)this._tap(e,r);return;}
-  this._fold();
- }
  /* 1.0.1b2 (Frank, 26 Nov.: « toutes la même taille verticalement »): every compact card has the same rows, whatever it
     says: its name and its state's picture, its sentence on one line where the kind of heating was, the clock beside two
     rows of buttons and a legend of three lines, always all of them. */
@@ -337,14 +335,55 @@ class HestiaHeatingCard extends LitElement {
  /* A room's card: a tap opens its thermostat, its page in the tab, or nothing (the card's settings, « Clic sur la
     carte »). A press on a mode or on « i » is not a tap on the card. */
  private _roomOf(v:View){return v.pieces.find(x=>x.id===this._config.piece)??v.pieces[0];}
- private _tapAction(r:Room){const t=this._config.tap_action??'thermostat';return t==='thermostat'&&!r.principal?'page':t==='none'?'':t;}
- private _tap(e:Event,r:Room){
-  if(e.composedPath().some(n=>n instanceof HTMLElement&&n!==e.currentTarget&&(n.tagName==='BUTTON'||n.tagName==='A')))return;
-  const t=this._tapAction(r);
-  if(t==='thermostat')this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:r.principal},bubbles:true,composed:true}));
-  else if(t==='page')this._open('pieces/'+r.id);
+/** The room a press acts on: the card's room, the stove's room for the stove's card, none for the house. */
+ private _pressRoom(v:View){const c=this._config.card;return c==='piece'?this._roomOf(v):c==='poele'?v.pieces.find(p=>p.poele):undefined;}
+ /** What a short or a long press does on this card, '' for nothing: the setting, else the card's own default (a
+     compact card unfolds, a room's card opens its thermostat, a long press opens the page), and never what this card
+     cannot do (a thermostat it has not, a fold it has not). */
+ private _action(kind:'tap'|'hold',v:View):string{
+  const c=this._config.card,small=!!this._config.compacte&&!this._config.court&&(c==='piece'||c==='poele');
+  const set=kind==='tap'?this._config.tap_action:this._config.hold_action;
+  let t=set??(kind==='hold'?'page':small?'volet':c==='piece'?'thermostat':'none');
+  const r=this._pressRoom(v);
+  if(t==='volet'&&!small)t='none';
+  if(t==='thermostat'&&!r?.principal)t=c==='piece'?'page':'none';
+  if(t==='boost'&&(!r?.principal||r.recopie||!(r.modes??[]).includes('boost')))t='none';
+  return t==='none'?'':t;
  }
- private _key(e:KeyboardEvent,r:Room){if(e.key==='Enter'||e.key===' '){e.preventDefault();this._tap(e,r);}}
+ private _act(t:string,v:View){
+  const c=this._config.card,r=this._pressRoom(v);
+  if(t==='volet')this._fold();
+  else if(t==='thermostat'&&r?.principal)this._more(r.principal);
+  else if(t==='page')this._open(c==='piece'&&r?'pieces/'+r.id:c==='poele'?'poele':'');
+  else if(t==='boost'&&r)this._boost(r);
+ }
+ /** Boost, and back to the mode it was on (the one before Boost, else Confort). The user's press, as a mode button. */
+ private _boost(r:Room){
+  if(!r.principal)return;
+  if(r.preset==='boost'){const back=this._before[r.principal]??((r.modes??[]).includes('comfort')?'comfort':(r.modes??[]).find(m=>m!=='boost'&&m!=='none'));if(back)void this._setMode(r,back);}
+  else{if(r.preset)this._before[r.principal]=r.preset;void this._setMode(r,'boost');}
+ }
+ /** Whether a press landed on something of its own: a button, a link, a field, an hour of the clock, the fold's body. */
+ private _own(e:Event){return e.composedPath().some(n=>n instanceof Element&&n!==e.currentTarget&&(['BUTTON','A','INPUT','SELECT','TEXTAREA'].includes(n.tagName)
+  ||n.classList.contains('unfold')||n.classList.contains('hit')||n.getAttribute('role')==='tab'));}
+ private _pressable(body:unknown,cls:string,v:View){
+  const tap=this._action('tap',v),hold=this._action('hold',v);
+  const down=(e:PointerEvent)=>{if(!hold||e.button!==0||this._own(e))return;window.clearTimeout(this._hold?.timer);
+   this._hold={x:e.clientX,y:e.clientY,held:false,timer:window.setTimeout(()=>{if(this._hold){this._hold.held=true;this._act(hold,v);}},HOLD_MS)};};
+  const move=(e:PointerEvent)=>{if(this._hold&&!this._hold.held&&Math.hypot(e.clientX-this._hold.x,e.clientY-this._hold.y)>10){window.clearTimeout(this._hold.timer);this._hold=undefined;}};
+  const stop=()=>{if(this._hold&&!this._hold.held){window.clearTimeout(this._hold.timer);this._hold=undefined;}};
+  const click=(e:MouseEvent)=>{
+   if(this._hold?.held){this._hold=undefined;return;}
+   if(this._own(e))return;
+   // On a compact card that unfolds, a press on the clock opens the thermostat, as before 1.2.0b6.
+   const onClock=e.composedPath().some(n=>n instanceof Element&&n.classList.contains('wheel'));
+   const t=onClock&&tap==='volet'?(this._config.card==='piece'&&this._pressRoom(v)?.principal?'thermostat':''):tap;
+   if(t)this._act(t,v);
+  };
+  const key=(e:KeyboardEvent)=>{if(e.key!=='Enter'&&e.key!==' '||this._own(e)||e.target!==e.currentTarget)return;e.preventDefault();const t=e.shiftKey?hold:tap;if(t)this._act(t,v);};
+  return html`<ha-card class=${cls} tabindex=${tap||hold?0:nothing} @pointerdown=${down} @pointermove=${move} @pointerup=${stop} @pointercancel=${stop} @pointerleave=${stop}
+   @click=${click} @keydown=${key} @contextmenu=${(e:Event)=>{if(this._hold?.held)e.preventDefault();}}>${body}</ha-card>`;
+ }
 
  /* A room's modes: the thermostat's own presets. The press is the user's, sent from this browser as Home Assistant's
     own thermostat card does; never to a thermostat copied from another house (a lab), where it would reach that
@@ -385,14 +424,17 @@ class HestiaHeatingCard extends LitElement {
    <div class=${'nw-band nw-glass band '+h.etat}><div class="nw-band-text"><p class="nw-band-kicker">Maintenant <i>${hm(now)}</i></p>
     <p class="nw-band-title">${h.titre}</p>${line.values.some(x=>x!==nothing)?html`<p class="nw-band-line">${line}</p>`:nothing}</div></div>
    ${this._houseNow(v,f)}${this._whoHeats(v,f)}
-   ${f?html`<div class="rhead" aria-hidden="true"><span>Pièce</span><span>a chauffé</span><span>temp. / consigne</span></div>`:nothing}
+   ${f?html`<div class="rhead" aria-hidden="true"><span>Pièce et mode du thermostat</span><span>a chauffé</span><span>temp. / consigne</span></div>`:nothing}
    <div class="rooms" role="list">${v.pieces.map(r=>this._houseRoom(r,f))}</div>
-   ${f?html`${this._today(v,f)}${this._report(v,f)}${this._equalCold(f)}${this._houseFold(f)}${this._monthFold(f)}`:nothing}`;
+   ${f?html`${this._report(v,f)}${this._houseFold(f)}${this._monthFold(f)}`:nothing}`;
  }
  private _houseNow(v:View,f?:HouseFig){
   const h=v.maison,out=v.dehors,n=f?.maintenant,soon=[out?.nuit_min!=null?`${num(out.nuit_min)} cette nuit`:'',out?.demain_max!=null?`${num(out.demain_max)} demain`:''].filter(Boolean).join(' · ');
   const tile=(k:string,value:string,sub:string)=>html`<div class="tile"><span class="k">${k}</span><b class="v">${value}</b><span class="k">${sub}</span></div>`;
-  const price=n?.cout_h!=null?tile('Coût, en ce moment',`${num(n.cout_h,2)} €/h`,n.periode?PERIOD_WORD[n.periode]??n.periode:'au prix des réglages')
+  // 1.2.0b6: today's cost in the third tile (the « Aujourd’hui » section went: its figures were said twice).
+  const t=f?.aujourdhui,m=t?.argent??{},euros=m.electrique!=null||m.granules!=null,total=(m.electrique??0)+(v.poele?m.granules??0:0);
+  const price=t?tile('Aujourd’hui',euros?eur(total):t.kwh!=null?`${num(t.kwh)} kWh`:'—',
+    !euros?'prix du kWh à donner dans Réglages':v.poele&&m.gagne!=null&&m.gagne>0?`${eur(m.gagne)} gagnés`:[m.electrique?`${eur(m.electrique)} électrique`:'',v.poele&&m.granules?`${eur(m.granules)} granulés`:''].filter(Boolean).join(' · ')||'rien encore')
    :tile('Électrique',watts(h.electrique_w),`${h.en_chauffe} pièce${h.en_chauffe>1?'s':''} sur ${h.pieces} en chauffe`);
   return html`<div class="tiles house-now">
    ${tile('Maison, en moyenne',deg(h.temperature),n?.consigne_moyenne!=null?`consigne ${num(n.consigne_moyenne)}`:`${h.pieces} pièces`)}
@@ -422,20 +464,9 @@ class HestiaHeatingCard extends LitElement {
  private _houseRoom(r:Room,f?:HouseFig){
   const mins=f?.aujourdhui.pieces?.[r.id];
   return html`<button class="room" role="listitem" @click=${()=>this._open('pieces/'+r.id)}><span class="n">${r.nom}</span>
-   ${r.etat==='chauffe'&&!r.poele&&r.demande_pct!=null&&!r.fenetre?html`<span class="demand" role="img" aria-label=${`Demande ${r.demande_pct} %`}><i style=${`width:${r.demande_pct}%`}></i></span>`:this._chip(r.badge)}
+   ${this._chip(r.badge)}
    ${f?html`<span class="day" title="Temps de chauffe aujourd’hui">${mins!=null?dur(mins):'—'}</span>`:nothing}
    <span class="t">${r.temperature!=null?num(r.temperature):'—'}${r.consigne!=null?html` <small>/ ${num(r.consigne)}</small>`:nothing}</span></button>`;
- }
- /** Today so far: electricity and pellets in euros (else in kWh and kilos), what the pellets saved. */
- private _today(v:View,f:HouseFig){
-  const t=f.aujourdhui,m=t.argent??{},hasStove=!!v.poele,until=t.jusqua.replace(/^0/,'').replace(':',' h ').replace(/ h 00$/,' h');
-  const euros=m.electrique!=null||m.granules!=null,total=(m.electrique??0)+(hasStove?m.granules??0:0);
-  const cell=(k:string,value:string,sub:string,cls='')=>html`<div class=${'cell '+cls}><span class="k">${k}</span><b>${value}</b><span class="k">${sub}</span></div>`;
-  return html`<section class="hsec today-cost"><div class="hsech"><span class="nw-label">Aujourd’hui, jusqu’à ${until}</span>${euros?html`<b class="big">${eur(total)}</b>`:nothing}</div>
-   <div class="cells">${cell('Électrique',m.electrique!=null?eur(m.electrique):t.kwh!=null?`${num(t.kwh)} kWh`:'—',[m.electrique!=null&&t.kwh!=null?`${num(t.kwh)} kWh`:'',dur(t.autres_min)].filter(Boolean).join(' · '),'el')}
-    ${hasStove?cell('Granulés',m.granules!=null?eur(m.granules):t.kg!=null?`${num(t.kg)} kg`:'—',[m.granules!=null&&t.kg!=null?`${num(t.kg)} kg`:'',dur(t.poele_min)].filter(Boolean).join(' · '),'st'):nothing}
-    ${hasStove&&m.gagne!=null?cell(m.gagne>=0?'Gagné':'Perdu',eur(Math.abs(m.gagne)),'face au tout électrique','ok'):nothing}</div>
-   ${!euros?html`<p class="note">Donnez le prix du kWh dans Réglages (ou installez Hestia Énergie) pour lire ces chiffres en euros.</p>`:nothing}</section>`;
  }
  /* The report card (1.2.0b1, Frank: « connaître sa maison… une note comme Confort »): the house's note, six graded
     tiles, its rooms, then at most three tips with what they save. Jour (yesterday), Semaine, Mois; efficiency,
@@ -445,36 +476,49 @@ class HestiaHeatingCard extends LitElement {
   if(!b)return nothing;
   const span=this._tab('bilan',SPANS),g=b.maison[span],tips=b.conseils[span]??[];
   if(!g)return nothing;
-  const t=g.tuiles,n=g.note,surf=b.surface;
+  const t=g.tuiles,n=g.note;
   const m2=(x:Tile)=>x.manque==='surface';
   const tile=(key:string,label:string,value:string|null,sub:string)=>{const x=t[key];
    return html`<div class="gtile"><div class="gh"><span class="k">${label}</span>${x?.lettre?html`<span class=${'lt lt-'+x.lettre}>${x.lettre}</span>`:nothing}</div>
     <b>${value??'pas encore'}</b><span class="k">${sub}</span></div>`;};
-  const e=t.efficacite,i=t.isolation,r=t.inertie,c=t.confort,co=t.cout,s=t.reglages;
-  const rooms=v.pieces.map(p=>({p,g:b.pieces[p.id]?.[span]})).filter(x=>x.g?.tuiles.confort.valeur!=null)
-   .sort((a,z)=>(z.g!.tuiles.confort.valeur??0)-(a.g!.tuiles.confort.valeur??0));
+  const e=t.efficacite,i=t.isolation,r=t.inertie,c=t.confort,co=t.cout,s=t.reglages,days=Math.max(1,g.jours);
+  // 1.2.0b6 (Frank: « incompréhensible… à quoi correspond les 100 % des pièces ?… des doublons, l’inertie 2 fois »):
+  // four tiles, each figure once (the walls and the inertia together), each room in words, not in per cent.
+  const perDay=(h:number)=>{const m=Math.round(h*60/days/5)*5;return `${m>=60?dur(Math.round(m/60)*60):`${m} min`}${days>1?' par jour':''}`;};
+  const words=v.pieces.map(p=>({p,x:b.pieces[p.id]?.[span]?.tuiles.confort})).filter(o=>o.x&&o.x.valeur!=null).map(({p,x})=>{
+   const cold=(x!.froid_h as number|undefined)??0,hot=(x!.chaud_h as number|undefined)??0,enough=days*0.25;
+   const parts=[cold>=enough?html`<b class="cold">trop froid ${perDay(cold)}</b>${x!.froid?`, surtout ${x!.froid}`:''}`:null,
+    hot>=enough?html`<b class="hot">trop chaud ${perDay(hot)}</b>`:null].filter(Boolean);
+   return {p,cold,hot,say:parts.length?html`${cold<enough?'jamais trop froid · ':''}${parts.map((q,k)=>html`${k?' · ':''}${q}`)}`:html`à sa consigne`};})
+   .sort((a,z)=>(z.hot+z.cold)-(a.hot+a.cold));
+  const hot=words.filter(w=>w.hot>=days*0.25&&w.cold<days*0.25).map(w=>w.p.nom),cold=words.filter(w=>w.cold>=days*0.25).map(w=>w.p.nom);
+  const both=(xs:string[])=>xs.length>1?`${xs.slice(0,-1).join(', ')} et ${xs[xs.length-1]}`:xs[0];
+  const summary=cold.length&&hot.length?`${both(cold)} ${cold.length>1?'ont':'a'} parfois froid, ${both(hot)} ${hot.length>1?'dépassent':'dépasse'} souvent ${hot.length>1?'leur':'sa'} consigne.`
+   :hot.length?`La maison chauffe bien, mais trop : ${both(hot)} ${hot.length>1?'dépassent':'dépasse'} souvent ${hot.length>1?'leur':'sa'} consigne.`
+   :cold.length?`${both(cold)} ${cold.length>1?'restent':'reste'} parfois sous ${cold.length>1?'leur':'sa'} consigne.`
+   :words.length?'Chaque pièce tient sa consigne.':'';
+  const walls=i.w_par_degre!=null?`perd ${num(i.w_par_degre as number,0)} W par degré`:i.valeur!=null?`${num(i.valeur,2)} W/m²·°C`:null;
   return html`<section class="hsec report"><div class="hsech"><span class="nw-label">Bilan <small>${SPAN_WORD[span]}</small></span></div>
    ${this._tabbar('bilan',SPANS,'Période du bilan')}
    ${n?html`<div class="overall"><span class=${'lt big lt-'+n.lettre}>${n.lettre}</span><div><b class="n">${n.note}<small> / 100 · ${n.mot}</small></b>
-    <span class="k">${c.moins&&(c.moins as {pct:number}).pct<90?`Le moins bien chauffé : ${(c.moins as {nom:string}).nom}.`:'Chaque tuile a sa lettre, de A à G ; l’efficacité et le coût comptent double.'}</span></div></div>`
+    <span class="k">${summary}</span></div></div>`
    :html`<p class="note">${b.jours<7?`La note vient après une semaine de chauffe (${b.jours} jour${b.jours>1?'s':''} connu${b.jours>1?'s':''}).`:'Pas encore assez de chiffres pour noter la maison.'}</p>`}
    <div class="gtiles">
-    ${tile('efficacite','Efficacité',e.valeur!=null?`${num(e.valeur,0)} kWh/m²·an`:m2(e)&&e.an_kwh!=null?`${num(e.an_kwh as number,0)} kWh/an`:null,
-      m2(e)?'façon DPE : donnez la surface chauffée dans Réglages pour la lettre.':'façon DPE estimée, chauffage seul, pour une année de froid normale. Sur 14 jours.')}
-    ${tile('isolation','Isolation',i.valeur!=null?`${num(i.valeur,2)} W/m²·°C`:i.w_par_degre!=null?`${num(i.w_par_degre as number,0)} W/°C`:null,
-      i.w_par_degre!=null?`${num(i.w_par_degre as number,0)} W perdus par degré d’écart avec dehors. Sur 14 jours.`:'ce que la maison perd par degré d’écart avec dehors.')}
-    ${tile('inertie','Inertie',r.valeur!=null?`${dur((r.valeur as number)*60)} pour −1 °C`:null,r.valeur!=null?`sans chauffage, 15 °C plus froid dehors. Moitié de sa chaleur en ${r.demi_vie_h} h.`:'les heures où rien ne chauffe, quand il y en a assez.')}
-    ${tile('confort','Confort tenu',c.valeur!=null?`${c.valeur} %`:null,'du temps à 0,5 °C de la consigne, pièces chauffées.')}
-    ${tile('cout','Coût',co.valeur!=null?`${num(co.valeur)} €/m²·an`:co.eur_dj!=null?`${num(co.eur_dj as number,2)} € par degré-jour`:null,
-      co.an_eur!=null?`environ ${eur(co.an_eur as number)} sur une année normale${co.valeur!=null?` · ${num(co.eur_dj as number,2)} € par degré-jour`:''}.`:'les euros du chauffage ramenés au froid.')}
-    ${tile('reglages','Réglages',s.valeur!=null?`${s.valeur} / 100`:null,s.valeur!=null?[s.trop_h?`${s.trop_h} h au-dessus de la consigne`:'',s.fenetre_min?`${dur(s.fenetre_min as number)} fenêtre ouverte en chauffe`:''].filter(Boolean).join(', ')||'Rien de chauffé pour rien.':'la chauffe pour rien : trop chaud, fenêtre ouverte.')}
+    ${tile('efficacite','Énergie',e.valeur!=null?`${num(e.valeur,0)} kWh/m² par an`:e.an_kwh!=null?`${num(e.an_kwh as number,0)} kWh par an`:null,
+      'pour chauffer, sur une année de froid normale'+(m2(e)?' ; la lettre vient avec la surface chauffée (Réglages).':'.'))}
+    ${tile('cout','Coût',co.an_eur!=null?`environ ${eur(co.an_eur as number)} par an`:co.eur_dj!=null?`${num(co.eur_dj as number,2)} € par degré-jour`:null,
+      co.an_eur!=null?`sur une année de froid normale${co.eur_dj!=null?`, ${num(co.eur_dj as number,2)} € par degré-jour`:''}.`:'les euros du chauffage ramenés au froid.')}
+    ${tile('isolation','Murs et fenêtres',walls,
+      r.valeur!=null?`et 1 °C de perdu en ${dur((r.valeur as number)*60)} sans chauffage, 15 °C plus froid dehors.`
+      :f.maison.inertie?`et ${num(f.maison.inertie.a_15)} °C de perdu par heure sans chauffage, 15 °C plus froid dehors.`:'ce que la maison perd par degré d’écart avec dehors.')}
+    ${tile('reglages','Chauffe pour rien',s.valeur!=null?(s.trop_h?perDay(s.trop_h as number):'rien'):null,
+      s.valeur!=null?[s.trop_h?'à plus de 1 °C au-dessus de la consigne, pièces additionnées':'',s.fenetre_min?`${dur(s.fenetre_min as number)} fenêtre ouverte`:''].filter(Boolean).join(' ; ')||'ni trop chaud, ni fenêtre ouverte.':'trop chaud, fenêtre ouverte.')}
    </div>
-   ${rooms.length?html`<div class="grooms" role="list">${rooms.map(({p,g:x})=>{const ct=x!.tuiles.confort;return html`<button class="groom" role="listitem" @click=${()=>this._open('pieces/'+p.id)}>
-    <span class="n">${p.nom}</span><span class="mini"><i class=${'lt-'+(ct.lettre??'G')} style=${`width:${ct.valeur}%`}></i></span><b>${ct.valeur} %</b>
-    ${x!.pourquoi?html`<span class="why">${x!.pourquoi}</span>`:nothing}</button>`;})}</div>`:nothing}
+   ${words.length?html`<div class="grooms" role="list"><span class="nw-label">Chaque pièce</span>${words.map(({p,say})=>html`<button class="groom" role="listitem" @click=${()=>this._open('pieces/'+p.id)}>
+    <span class="n">${p.nom}</span><span class="say">${say}</span></button>`)}
+    <small class="k">Trop froid : plus de 0,5 °C sous la consigne. Trop chaud : plus de 1 °C au-dessus.</small></div>`:nothing}
    ${tips.length?html`<div class="gtips"><span class="nw-label">Conseils</span>${tips.map(x=>html`<div class="gtip"><span class="gain">${x.gain_mois!=null?`− ${eur(x.gain_mois)}/mois`:'confort'}</span>
     <p><b>${x.titre}.</b> ${x.texte}</p></div>`)}</div>`:nothing}
-   ${!surf?html`<p class="note">Sans la surface chauffée, l’efficacité et le coût ne sont pas notés : elle se donne dans l’onglet Chauffage, Réglages.</p>`:nothing}
    </section>`;
  }
  /** A room's note on its card (1.2.0b1, Frank: « une petite note »): its letter and its note over the week; a press
@@ -522,17 +566,18 @@ class HestiaHeatingCard extends LitElement {
  }
  /** « Votre maison, sur 14 jours » (folded, Frank: « oui replier »): what the house is, learnt from its days. */
  private _houseFold(f:HouseFig){
-  const m=f.maison,i=m.inertie,b=m.besoin,t=m.temps,s=m.saison;
-  const say=[i?`Inertie − ${num(i.a_15)} °C/h`:'',b?`${num(b.kwh_dj)} kWh par degré-jour`:'',s?`poêle ${s.pct_poele} % de la saison`:''].filter(Boolean).join(' · ')
+  const m=f.maison,b=m.besoin,t=m.temps,s=m.saison;
+  // 1.2.0b6: « Votre maison en chiffres », each figure once: the inertia is in the Bilan (« Murs et fenêtres »), the
+  // comparisons at equal cold come in here.
+  const say=[b?`${num(b.kwh_dj)} kWh par degré-jour`:'',s?`poêle ${s.pct_poele} % de la saison`:''].filter(Boolean).join(' · ')
    ||(f.apprend?'Hestia relit les jours passés…':`${m.jours} jour${m.jours>1?'s':''} connu${m.jours>1?'s':''}`);
   const stat=(k:string,value:string|null,sub:string)=>html`<div class="stat"><span class="k">${k}</span><b>${value??'pas encore'}</b><span class="k">${sub}</span></div>`;
   const best=m.montee[0],others=m.montee.slice(1,3);
   const trend=b?.avant!=null?` ${num(b.avant)} la quinzaine d’avant : ${b.kwh_dj<b.avant*0.97?'mieux':b.kwh_dj>b.avant*1.03?'moins bien':'pareil'}.`:'';
-  return this._drawer('maison',`Votre maison, sur ${Math.max(m.jours,1)} jour${m.jours>1?'s':''}`,say,false,()=>html`<div class="stats">
-   ${stat('Inertie',i?`− ${num(i.a_15)} °C/h`:null,i?`quand tout s’arrête, à 15 °C d’écart avec dehors. Elle garde la moitié de sa chaleur en ${i.demi_vie_h} h.`:'les heures où rien ne chauffe, quand il y en a assez.')}
+  return this._drawer('maison','Votre maison en chiffres',say,false,()=>html`${this._equalCold(f)}<div class="stats">
    ${stat('Besoin de chauffe',b?`${num(b.kwh_dj)} kWh par degré-jour`:null,b?`poêle compté en chaleur.${trend}`:'la chaleur du jour pour chaque degré de froid.')}
    ${stat('Montée en température',best?`+ 1 °C en ${dur(best.min_par_degre)}`:null,best?`${best.nom}${best.poele?', poêle allumé':''}.${others.map(o=>` ${o.nom} : + 1 °C en ${dur(o.min_par_degre)}.`).join('')}`:'les heures de pleine chauffe.')}
-   ${stat('Temps de chauffe',t?`${dur(t.poele_min+t.autres_min)} par jour`:null,t?`${t.poele_min?`poêle ${dur(t.poele_min)}, `:''}radiateurs ${dur(t.autres_min)} en tout.${m.tenue?` Consigne tenue ${m.tenue.pct} % du temps.`:''}`:'en moyenne, pièces additionnées.')}
+   ${stat('Temps de chauffe',t?`${dur(t.poele_min+t.autres_min)} par jour`:null,t?`${t.poele_min?`poêle ${dur(t.poele_min)}, `:''}radiateurs ${dur(t.autres_min)} en tout.`:'en moyenne, pièces additionnées.')}
    ${s?stat(s.gaz_kwh&&!s.poele_kwh?'Part du gaz':'Part du poêle',`${s.gaz_kwh&&!s.poele_kwh?s.pct_gaz:s.pct_poele} %`,`de la chaleur de la saison${s.saison?` ${s.saison.replace('-','–')}`:''} : ${[s.poele_kwh?`${num(s.poele_kwh,0)} kWh de granulés`:'',`${num(s.electrique_kwh,0)} kWh d’électricité`,s.gaz_kwh?`${num(s.gaz_kwh,0)} kWh de gaz (estimé)`:''].filter(Boolean).join(', ')}.`):nothing}
    ${m.creuses?stat('Heures creuses',`${m.creuses.pct} %`,`de l’électricité du chauffage, sur ${num(m.creuses.kwh,0)} kWh (prix de Hestia Énergie).`):nothing}</div>`,'hfold');
  }
@@ -917,10 +962,9 @@ class HestiaHeatingCard extends LitElement {
  private _room(v:View){
   const r=this._roomOf(v);
   if(!r)return html`<div class="head"><h2 class="nw-title">${this._config.name||'Pièce'}</h2></div><p class="empty">Aucun thermostat trouvé.</p>`;
-  const name=this._config.name||r.nom,tap=this._tapAction(r);
-  const what=tap==='thermostat'?`Ouvrir le thermostat de ${r.nom}`:`Ouvrir la page de ${r.nom}`;
-  if(this._config.court)return html`<div class="short" role=${tap?'button':nothing} tabindex=${tap?0:nothing} aria-label=${tap?what:nothing}
-    @keydown=${tap?(e:KeyboardEvent)=>this._key(e,r):nothing}>
+  const name=this._config.name||r.nom,tap=this._action('tap',v);
+  const what=tap==='thermostat'?`Ouvrir le thermostat de ${r.nom}`:tap==='boost'?`Boost de ${r.nom}`:`Ouvrir la page de ${r.nom}`;
+  if(this._config.court)return html`<div class="short" aria-label=${tap?what:nothing}>
     <div class="temp">${r.temperature!=null?num(r.temperature):'—'}<sup>°C</sup></div><div><b>${name}</b><span class="nw-say">${r.raison??(r.consigne!=null?`Consigne ${deg(r.consigne)}`:'')}</span></div>${this._chip(r.badge)}</div>`;
   const {d,series,span}=this._window(v),lane=v.planning.lignes.find(l=>l.id===r.id),segments=lane?.segments??[];
   const tones=[...new Set(segments.map(x=>x.ton))];
@@ -941,7 +985,7 @@ class HestiaHeatingCard extends LitElement {
     h.set!=null?`consigne ${num(h.set)}°`:null,this._plan(h)]);
   };
   const clock=wheel({span,segments,series:series_,hours:hrs,kind:'demand',marks:[],say,
-   ...this._picker(),tight:!!this._config.compacte,tap:tap?{label:what,run:(e:Event)=>this._tap(e,r)}:undefined,
+   ...this._picker(),tight:!!this._config.compacte,tap:tap&&tap!=='volet'?{label:what,run:()=>this._act(tap,v)}:undefined,
    label:`Horloge du jour : ${r.nom} à ${deg(r.temperature)}${r.consigne!=null?`, consigne ${deg(r.consigne)}`:''}${next?`, ${this._next(next,v)}`:''}.`},
    this._config.compacte?bare(r.temperature,r.consigne):center(art,r.temperature!=null?`${num(r.temperature)}°`:'—',sub));
   if(this._config.compacte)return this._compact({tone:this._roomTone(r),title:name,

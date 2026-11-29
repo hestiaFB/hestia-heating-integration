@@ -1,5 +1,15 @@
 # Changements
 
+## 1.2.0b6 — Une carte maison plus simple
+
+### Améliorations
+- **Le mode du thermostat se voit sur la carte maison.** Chaque pièce dit son mode : « poêle · hors gel », « poêle · boost · flamme 3 », « confort · chauffe », « éco ».
+- **Le bilan de la carte maison en quatre tuiles, chaque chiffre une seule fois** : Énergie, Coût, Murs et fenêtres (ce que la maison perd, et en combien de temps elle perd 1 °C sans chauffage), Chauffe pour rien (les heures au-dessus de la consigne). L’inertie n’est plus répétée plus bas.
+- **Chaque pièce en mots, plus en pourcentage.** Les « 100 % » disaient seulement que la pièce n’était jamais trop froide, même très au-dessus de sa consigne. Chaque pièce dit maintenant « trop froid 1 h par jour, surtout le matin », « trop chaud 10 h par jour » ou « à sa consigne ». Sous la note, une phrase : ce qui va et ce qui ne va pas.
+- **Des conseils plus clairs.** Pour la pièce du poêle trop chaude : le poêle chauffe tant que sa propre sonde n’a pas atteint la température réglée dans le poêle ; la baisser d’un ou deux degrés l’arrête plus tôt.
+- **Le coût du jour dans la troisième tuile** en haut de la carte (et ce que le poêle a fait gagner) ; la section « Aujourd’hui » disparaît. « À froid égal » rejoint « Votre maison en chiffres », repliée.
+- **L’appui court et l’appui long se choisissent**, comme sur la carte de Hestia Weather, sur la carte maison, la carte du poêle et la carte d’une pièce (Fonctionnalités) : déplier la carte, ouvrir la fenêtre du thermostat, ouvrir sa page, passer en Boost et revenir au mode d’avant, ou rien. Par défaut, rien ne change pour l’appui court ; l’appui long ouvre la page dans l’onglet Chauffage.
+
 ## 1.2.0b5 — Le poêle apprend ce qu’il chauffe
 
 ### Nouveautés

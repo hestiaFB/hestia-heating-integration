@@ -279,7 +279,8 @@ def room_period(days: list[dict], period: str, rid: str, stove_room: str | None,
     if money and money["prix"] and dj >= hs.DJ_MIN:
         cost = {"valeur": None, "lettre": None, "eur": round(money["eur"], 2), "eur_dj": round(money["eur"] / dj, 2)}
     when = _cold_when(r["froid_par_heure"])
-    tiles = {"confort": _tile("confort", held, froid=when, chaud_h=r["chaud_h"]),
+    # 1.2.0b6: the hours too cold too, so that the card says them in words (Frank: « à quoi correspond les 100 % ? »).
+    tiles = {"confort": _tile("confort", held, froid=when, chaud_h=r["chaud_h"], froid_h=r["connues"] - r["tenues"]),
              "montee": _tile("montee", warming.get(rid), sur=hs.STATS_DAYS),
              "reglages": _tile("reglages", _wasted_score(r), trop_h=r["trop_h"], fenetre_min=r["fenetre_min"]),
              "cout": cost or {"valeur": None, "lettre": None}}
@@ -320,12 +321,16 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
         if r["trop_h"] >= 3 and r["chauffe_h"]:
             share = r["trop_h"] / r["chauffe_h"]
             gain = None if eur is None else round(eur * share * OVER_C * DEGREE_SAVES * 2 * per_month, 1)
+            # 1.2.0b6 (Frank: « le calmerait quoi ? »): who heats it, and what to change, in plain words.
+            a_day = _hours_a_day(r["trop_h"], len(part))
             found.append({"id": f"trop_chaud/{rid}", "piece": rid, "gain_mois": gain,
-                          "titre": f"{name} dépasse sa consigne",
-                          "texte": f"Chauffée {r['trop_h']} h à plus de 1 °C au-dessus de sa consigne. "
-                                   + ("Le poêle continue tant que sa propre sonde n’a pas atteint sa consigne interne : "
-                                      "la baisser le calmerait plus tôt." if rid == stove_room else
-                                      "Baisser sa consigne d’un degré, ou vérifier la sonde de son thermostat.")})
+                          "titre": f"{name} dépasse sa consigne {a_day}",
+                          "texte": ("Le poêle continue de chauffer tant que sa propre sonde n’a pas atteint la "
+                                    "température réglée dans le poêle. Baissez cette température d’un ou deux degrés "
+                                    "(Réglages, page du poêle) : il s’arrêtera plus tôt." if rid == stove_room else
+                                    "Son radiateur chauffe alors qu’elle a déjà plus d’un degré de trop. Baissez sa "
+                                    "consigne d’un degré, ou vérifiez que la sonde de son thermostat n’est pas au "
+                                    "froid (près d’une fenêtre, d’une porte).")})
         # Heated with its window open.
         if r["fenetre_min"] >= 30 and r["chauffe_h"]:
             gain = None if eur is None else round(eur * (r["fenetre_min"] / 60) / r["chauffe_h"] * per_month, 1)
@@ -357,6 +362,14 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
                                    "Un quart de cette chaleur passée au poêle."})
     found.sort(key=lambda t: (t["gain_mois"] is None, -(t["gain_mois"] or 0)))
     return [t for t in found if t["gain_mois"] is None or t["gain_mois"] >= 0.5][:TIPS_MAX]
+
+
+def _hours_a_day(hours: float, days: int) -> str:
+    """« 10 h par jour », « 40 min par jour », or « 3 h » over a single day."""
+    if days <= 1:
+        return f"{round(hours)} h" if hours >= 1 else f"{round(hours * 60)} min"
+    m = round(hours * 60 / days)
+    return f"{round(m / 60)} h par jour" if m >= 60 else f"{m} min par jour"
 
 
 def _price(v: float) -> str:
