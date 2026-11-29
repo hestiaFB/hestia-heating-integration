@@ -75,7 +75,13 @@ type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string
   montee:{id:string;nom:string;min_par_degre:number;poele:boolean}[];temps:{poele_min:number;autres_min:number;jours:number}|null;
   tenue:{pct:number}|null;creuses:{pct:number;kwh:number}|null;saison:{pct_poele:number;poele_kwh:number;electrique_kwh:number;saison:string|null;pct_gaz?:number;gaz_kwh?:number}|null;jours:number};
  jours:{jour:string;kwh:number|null;kg:number|null;eur_elec:number|null;eur_gran:number|null;chaleur_kwh:number|null;dehors:number|null;dj:number|null}[];
- apprend:boolean;energies?:Energies|null};
+ apprend:boolean;energies?:Energies|null;bilan?:Report};
+/** The report card (1.2.0b1): the house and each room graded over a day, a week, a month, and the tips. */
+type Tile={valeur:number|null;lettre:string|null;sur?:number;manque?:string;[k:string]:unknown};
+type Note={note:number;lettre:string;mot:string};
+type Graded={jours:number;tuiles:Record<string,Tile>;note:Note|null;pourquoi?:string|null};
+type Tip={id:string;piece:string|null;gain_mois:number|null;titre:string;texte:string};
+type Report={surface:number|null;dju:number;jours:number;maison:Record<string,Graded>;pieces:Record<string,Record<string,Graded>>;conseils:Record<string,Tip[]>};
 /** The heating found in the gas and the electricity Hestia Énergie counts, against the cold (1.1.0b7). */
 type EnergyPart={etat:string;semaine:{kwh:number;jours:number}|null;saison:{kwh:number;jours:number}|null;explique_pct:number|null};
 type Energies={gaz:EnergyPart;electricite:EnergyPart};
@@ -128,6 +134,9 @@ const kwhPrice=(v:View)=>v.prix_energie?.kwh??v.prix_kwh??null;
 const kwhFrom=(v:View,price:number)=>v.prix_energie?.kwh!=null?`Prix de Hestia Énergie en ce moment${v.prix_energie.periode?` (${PERIOD_WORD[v.prix_energie.periode]??v.prix_energie.periode})`:''} : ${num(price,4)} € le kWh, en attendant ses prix heure par heure`:`Prix des réglages : ${num(price,4)} € le kWh`;
 /** Hestia Énergie's periods, in the order the bars stack them, and their words. */
 const PERIODS=['hc','hp','base'] as const;
+/** The report card's periods (1.2.0b1, Frank: « jour semaine mois », as Confort's). */
+const SPANS:[string,string][]=[['jour','Jour'],['semaine','Semaine'],['mois','Mois']];
+const SPAN_WORD:Record<string,string>={jour:'hier',semaine:'sur 7 jours',mois:'sur 30 jours'};
 const PERIOD_WORD:Record<string,string>={hc:'heures creuses',hp:'heures pleines',base:'tarif unique'};
 
 const SLIDERS=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>`;
@@ -151,7 +160,7 @@ class HestiaHeatingCard extends LitElement {
  declare _hover?:number;declare _pin?:number;private _last?:number;
  private _hass?:Hass;private _config:Config={type:'custom:hestia-heating-card',card:'maison'};private _stop?:()=>void;private _again?:number;
  private _dayAt=0;private _dayFor='';private _histAt=0;private _histFor='';private _figAt=0;
- constructor(){super();this._drawers={};this._tabs={};}
+ constructor(){super();this._drawers={};this._tabs={bilan:'semaine',bilanp:'semaine'};}
 
  static getStubConfig(){return {card:'maison'};}
  static getConfigElement(){return document.createElement('hestia-heating-card-editor');}
@@ -185,7 +194,8 @@ class HestiaHeatingCard extends LitElement {
  private _maybeDay(){
   const c=this._config,v=this._view,room=c.card==='piece'&&!c.court&&v?this._roomOf(v):undefined;
   // The house card's figures (1.1.0b1): asked when it shows, then every two minutes at most.
-  if(c.card==='maison'&&this._hass&&Date.now()-this._figAt>=120_000){
+  // 1.2.0b1: a room card reads them too, for its note and its Bilan (every ten minutes: they change once a night).
+  if((c.card==='maison'||room)&&this._hass&&Date.now()-this._figAt>=(room?HISTORY_MS:120_000)){
    this._figAt=Date.now();
    this._hass.callWS<HouseFig>({type:'hestia_heating/maison'}).then(f=>{this._fig=f;}).catch(()=>{/* an older integration: the card without them */});
   }
@@ -377,7 +387,7 @@ class HestiaHeatingCard extends LitElement {
    ${this._houseNow(v,f)}${this._whoHeats(v,f)}
    ${f?html`<div class="rhead" aria-hidden="true"><span>Pièce</span><span>a chauffé</span><span>temp. / consigne</span></div>`:nothing}
    <div class="rooms" role="list">${v.pieces.map(r=>this._houseRoom(r,f))}</div>
-   ${f?html`${this._today(v,f)}${this._equalCold(f)}${this._houseFold(f)}${this._monthFold(f)}`:nothing}`;
+   ${f?html`${this._today(v,f)}${this._report(v,f)}${this._equalCold(f)}${this._houseFold(f)}${this._monthFold(f)}`:nothing}`;
  }
  private _houseNow(v:View,f?:HouseFig){
   const h=v.maison,out=v.dehors,n=f?.maintenant,soon=[out?.nuit_min!=null?`${num(out.nuit_min)} cette nuit`:'',out?.demain_max!=null?`${num(out.demain_max)} demain`:''].filter(Boolean).join(' · ');
@@ -426,6 +436,76 @@ class HestiaHeatingCard extends LitElement {
     ${hasStove?cell('Granulés',m.granules!=null?eur(m.granules):t.kg!=null?`${num(t.kg)} kg`:'—',[m.granules!=null&&t.kg!=null?`${num(t.kg)} kg`:'',dur(t.poele_min)].filter(Boolean).join(' · '),'st'):nothing}
     ${hasStove&&m.gagne!=null?cell(m.gagne>=0?'Gagné':'Perdu',eur(Math.abs(m.gagne)),'face au tout électrique','ok'):nothing}</div>
    ${!euros?html`<p class="note">Donnez le prix du kWh dans Réglages (ou installez Hestia Énergie) pour lire ces chiffres en euros.</p>`:nothing}</section>`;
+ }
+ /* The report card (1.2.0b1, Frank: « connaître sa maison… une note comme Confort »): the house's note, six graded
+    tiles, its rooms, then at most three tips with what they save. Jour (yesterday), Semaine, Mois; efficiency,
+    insulation and inertia always over 14 days. */
+ private _report(v:View,f:HouseFig){
+  const b=f.bilan;
+  if(!b)return nothing;
+  const span=this._tab('bilan',SPANS),g=b.maison[span],tips=b.conseils[span]??[];
+  if(!g)return nothing;
+  const t=g.tuiles,n=g.note,surf=b.surface;
+  const m2=(x:Tile)=>x.manque==='surface';
+  const tile=(key:string,label:string,value:string|null,sub:string)=>{const x=t[key];
+   return html`<div class="gtile"><div class="gh"><span class="k">${label}</span>${x?.lettre?html`<span class=${'lt lt-'+x.lettre}>${x.lettre}</span>`:nothing}</div>
+    <b>${value??'pas encore'}</b><span class="k">${sub}</span></div>`;};
+  const e=t.efficacite,i=t.isolation,r=t.inertie,c=t.confort,co=t.cout,s=t.reglages;
+  const rooms=v.pieces.map(p=>({p,g:b.pieces[p.id]?.[span]})).filter(x=>x.g?.tuiles.confort.valeur!=null)
+   .sort((a,z)=>(z.g!.tuiles.confort.valeur??0)-(a.g!.tuiles.confort.valeur??0));
+  return html`<section class="hsec report"><div class="hsech"><span class="nw-label">Bilan <small>${SPAN_WORD[span]}</small></span></div>
+   ${this._tabbar('bilan',SPANS,'Période du bilan')}
+   ${n?html`<div class="overall"><span class=${'lt big lt-'+n.lettre}>${n.lettre}</span><div><b class="n">${n.note}<small> / 100 · ${n.mot}</small></b>
+    <span class="k">${c.moins&&(c.moins as {pct:number}).pct<90?`Le moins bien chauffé : ${(c.moins as {nom:string}).nom}.`:'Chaque tuile a sa lettre, de A à G ; l’efficacité et le coût comptent double.'}</span></div></div>`
+   :html`<p class="note">${b.jours<7?`La note vient après une semaine de chauffe (${b.jours} jour${b.jours>1?'s':''} connu${b.jours>1?'s':''}).`:'Pas encore assez de chiffres pour noter la maison.'}</p>`}
+   <div class="gtiles">
+    ${tile('efficacite','Efficacité',e.valeur!=null?`${num(e.valeur,0)} kWh/m²·an`:m2(e)&&e.an_kwh!=null?`${num(e.an_kwh as number,0)} kWh/an`:null,
+      m2(e)?'façon DPE : donnez la surface chauffée dans Réglages pour la lettre.':'façon DPE estimée, chauffage seul, pour une année de froid normale. Sur 14 jours.')}
+    ${tile('isolation','Isolation',i.valeur!=null?`${num(i.valeur,2)} W/m²·°C`:i.w_par_degre!=null?`${num(i.w_par_degre as number,0)} W/°C`:null,
+      i.w_par_degre!=null?`${num(i.w_par_degre as number,0)} W perdus par degré d’écart avec dehors. Sur 14 jours.`:'ce que la maison perd par degré d’écart avec dehors.')}
+    ${tile('inertie','Inertie',r.valeur!=null?`${dur((r.valeur as number)*60)} pour −1 °C`:null,r.valeur!=null?`sans chauffage, 15 °C plus froid dehors. Moitié de sa chaleur en ${r.demi_vie_h} h.`:'les heures où rien ne chauffe, quand il y en a assez.')}
+    ${tile('confort','Confort tenu',c.valeur!=null?`${c.valeur} %`:null,'du temps à 0,5 °C de la consigne, pièces chauffées.')}
+    ${tile('cout','Coût',co.valeur!=null?`${num(co.valeur)} €/m²·an`:co.eur_dj!=null?`${num(co.eur_dj as number,2)} € par degré-jour`:null,
+      co.an_eur!=null?`environ ${eur(co.an_eur as number)} sur une année normale${co.valeur!=null?` · ${num(co.eur_dj as number,2)} € par degré-jour`:''}.`:'les euros du chauffage ramenés au froid.')}
+    ${tile('reglages','Réglages',s.valeur!=null?`${s.valeur} / 100`:null,s.valeur!=null?[s.trop_h?`${s.trop_h} h au-dessus de la consigne`:'',s.fenetre_min?`${dur(s.fenetre_min as number)} fenêtre ouverte en chauffe`:''].filter(Boolean).join(', ')||'Rien de chauffé pour rien.':'la chauffe pour rien : trop chaud, fenêtre ouverte.')}
+   </div>
+   ${rooms.length?html`<div class="grooms" role="list">${rooms.map(({p,g:x})=>{const ct=x!.tuiles.confort;return html`<button class="groom" role="listitem" @click=${()=>this._open('pieces/'+p.id)}>
+    <span class="n">${p.nom}</span><span class="mini"><i class=${'lt-'+(ct.lettre??'G')} style=${`width:${ct.valeur}%`}></i></span><b>${ct.valeur} %</b>
+    ${x!.pourquoi?html`<span class="why">${x!.pourquoi}</span>`:nothing}</button>`;})}</div>`:nothing}
+   ${tips.length?html`<div class="gtips"><span class="nw-label">Conseils</span>${tips.map(x=>html`<div class="gtip"><span class="gain">${x.gain_mois!=null?`− ${eur(x.gain_mois)}/mois`:'confort'}</span>
+    <p><b>${x.titre}.</b> ${x.texte}</p></div>`)}</div>`:nothing}
+   ${!surf?html`<p class="note">Sans la surface chauffée, l’efficacité et le coût ne sont pas notés : elle se donne dans l’onglet Chauffage, Réglages.</p>`:nothing}
+   </section>`;
+ }
+ /** A room's note on its card (1.2.0b1, Frank: « une petite note »): its letter and its note over the week; a press
+     opens the card on its Bilan. */
+ private _roomNote(r:Room,compact:boolean){
+  const g=this._fig?.bilan?.pieces[r.id]?.semaine,n=g?.note;
+  if(!n)return nothing;
+  return html`<button class=${'gnote lt-'+n.lettre} aria-label=${`Note de la pièce : ${n.lettre}, ${n.note} sur 100. Ouvrir son bilan`} title=${`${n.mot} : ${n.note} / 100 sur 7 jours`}
+   @click=${(e:Event)=>{e.stopPropagation();this._tabs={...this._tabs,piece:'bilan'};
+    this._drawers=compact?{...this._drawers,carte:true}:{...this._drawers,piece:true};}}>${n.lettre}<small>${n.note}</small></button>`;
+ }
+ /** A room's Bilan (its drawer's first tab): four graded tiles over a day, a week or a month, what costs it points. */
+ private _roomReport(r:Room){
+  const b=this._fig?.bilan,all=b?.pieces[r.id];
+  if(!all)return html`<p class="note">Le bilan de la pièce arrive après une semaine de chauffe.</p>`;
+  const span=this._tab('bilanp',SPANS),g=all[span],t=g.tuiles,n=g.note;
+  const tile=(key:string,label:string,value:string|null,sub:string)=>{const x=t[key];
+   return html`<div class="gtile"><div class="gh"><span class="k">${label}</span>${x?.lettre?html`<span class=${'lt lt-'+x.lettre}>${x.lettre}</span>`:nothing}</div>
+    <b>${value??'pas encore'}</b><span class="k">${sub}</span></div>`;};
+  const c=t.confort,m=t.montee,s=t.reglages,co=t.cout;
+  const tips=(b!.conseils.semaine??[]).filter(x=>x.piece===r.id).length;
+  return html`${this._tabbar('bilanp',SPANS,'Période du bilan de la pièce')}
+   ${n?html`<div class="overall small"><span class=${'lt big lt-'+n.lettre}>${n.lettre}</span><b class="n">${n.note}<small> / 100 · ${n.mot} · ${SPAN_WORD[span]}</small></b></div>`:nothing}
+   <div class="gtiles">
+    ${tile('confort','Consigne tenue',c.valeur!=null?`${c.valeur} %`:null,c.froid?`sous la consigne surtout ${c.froid}.`:'du temps à 0,5 °C près.')}
+    ${tile('montee','Mise en chauffe',m.valeur!=null?`${dur(m.valeur)} pour +1 °C`:null,'en pleine chauffe, sur 14 jours.')}
+    ${tile('reglages','Chauffe pour rien',s.valeur!=null?`${s.valeur} / 100`:null,s.valeur!=null?[s.trop_h?`${s.trop_h} h au-dessus de la consigne`:'',s.fenetre_min?`${dur(s.fenetre_min as number)} fenêtre ouverte`:''].filter(Boolean).join(', ')||'rien de chauffé pour rien.':'trop chaud, fenêtre ouverte.')}
+    ${tile('cout','Coût',co.eur!=null?eur(co.eur as number):null,co.eur_dj!=null?`${num(co.eur_dj as number,2)} € par degré-jour, estimé d’après son temps de chauffe.`:'sa part du chauffage, avec les prix.')}
+   </div>
+   ${g.pourquoi?html`<p class="note left"><b>Ce qui coûte des points :</b> ${g.pourquoi}</p>`:nothing}
+   ${tips?html`<p class="callout">${tips} conseil${tips>1?'s':''} pour cette pièce sur la carte maison.</p>`:nothing}`;
  }
  /** The day's cost (or its heat) for each degree-day, against yesterday and the week before. */
  private _equalCold(f:HouseFig){
@@ -865,12 +945,12 @@ class HestiaHeatingCard extends LitElement {
    label:`Horloge du jour : ${r.nom} à ${deg(r.temperature)}${r.consigne!=null?`, consigne ${deg(r.consigne)}`:''}${next?`, ${this._next(next,v)}`:''}.`},
    this._config.compacte?bare(r.temperature,r.consigne):center(art,r.temperature!=null?`${num(r.temperature)}°`:'—',sub));
   if(this._config.compacte)return this._compact({tone:this._roomTone(r),title:name,
-   say:r.raison?{texte:r.raison,ton:r.badge.ton==='alert'?'alert':''}:null,pill:this._roomArtPill(r,art,stove?25:heaterMiddle(r.type,r.etat)),clock,
+   say:r.raison?{texte:r.raison,ton:r.badge.ton==='alert'?'alert':''}:null,pill:html`${this._roomNote(r,true)}${this._roomArtPill(r,art,stove?25:heaterMiddle(r.type,r.etat))}`,clock,
    side:this._modeButtons(r)?this._modes(r):this._modePill(r),
    legend:this._legend(tones,'température',true,r.poele?null:'demand',5,true),
    body:()=>html`${this._roomDrawer(v,r,true)}${this._foot('pieces/'+r.id,`Ouvrir les réglages de ${r.nom}`,'Réglages de la pièce')}`});
   return html`${this._glow(this._roomTone(r))}<div class="top">
-   ${this._head(name,TYPE_WORD[r.type??'']??'',html`${this._heatPill(r)}${this._modeButtons(r)?nothing:this._modePill(r)}`)}
+   ${this._head(name,TYPE_WORD[r.type??'']??'',html`${this._roomNote(r,false)}${this._heatPill(r)}${this._modeButtons(r)?nothing:this._modePill(r)}`)}
    ${clock}
    ${this._legend(tones,(series.temperature??[]).length?'température':null,sets.some(p=>p[1]!=null),r.poele?null:'demand')}
    ${this._modes(r)}
@@ -905,15 +985,17 @@ class HestiaHeatingCard extends LitElement {
  private _roomDrawer(v:View,r:Room,open=false){
   const h=this._hist?.unite==='kWh'?this._hist:undefined,price=kwhPrice(v),heat=this._heatToday(r);
   const say=this._roomSay(v,r).join(' · ');
-  const TABS:[string,string][]=[['argent','Argent'],['conso','Conso'],['confort','Confort']];
+  // 1.2.0b1: the Bilan first, once the report knows the room.
+  const TABS:[string,string][]=[...(this._fig?.bilan?.pieces[r.id]?[['bilan','Bilan'] as [string,string]]:[]),['argent','Argent'],['conso','Conso'],['confort','Confort']];
   const body=()=>{
    const tab=this._tab('piece',TABS);
+   if(tab==='bilan')return html`${this._tabbar('piece',TABS,'Détails de la pièce')}<div role="tabpanel" class="panel">${this._roomReport(r)}</div>`;
    return html`${this._tabbar('piece',TABS,'Détails de la pièce')}<div role="tabpanel" class="panel">${
     tab==='argent'?this._roomMoney(v,h,price):tab==='conso'?this._roomUse(h,heat):this._roomComfort(v,r)}</div>`;
   };
   // The compact card unfolded: its tabs at once, no drawer in the drawer.
   if(open)return html`<div class="dbox inline" @click=${(e:Event)=>e.stopPropagation()}><div class="dbody">${body()}</div></div>`;
-  return this._drawer('piece','Argent · Conso · Confort',say,false,body);
+  return this._drawer('piece',TABS.map(t=>t[1]).join(' · '),say,false,body);
  }
  /** The heating since midnight, from the thermostat's demand: 50 % for an hour count half an hour. */
  private _heatToday(r:Room){

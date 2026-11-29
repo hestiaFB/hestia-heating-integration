@@ -51,12 +51,16 @@ DEFAULTS = {"sources": {}, "extensions": {}, "poele_thermostat": None, "poele_pr
             # 1.0.0b3, the panel made technical: « La flamme : Manuel » while Hestia lights and stops the stove; the
             # stove's figures (Réglages › Avancé, engine/tuning.py); what each thermostat drives when the guess is
             # wrong; the ÉCO Stop wanted; what heats the house (the guide's first step).
-            "flamme_manuelle": False, "avance": {}, "types": {}, "poele_eco_stop": True, "equipements": None}
+            "flamme_manuelle": False, "avance": {}, "types": {}, "poele_eco_stop": True, "equipements": None,
+            # 1.2.0b1, the report card: the heated surface (m²) until the socle's « Ma maison » gives it, and the
+            # degree-days of a normal year here (None: France's mean).
+            "surface_chauffee": None, "dju_an": None}
 # What heats a house, as the guide asks it (1.0.0b3).
 EQUIPMENT = ("radiateur", "poele", "clim", "plancher")
 # What the pellets settings may be (Réglages): the fire pot's threshold, a bag's price and weight.
 PELLET_LIMITS = {"brasier_kg": (5, 60), "granules_prix_sac": (0.5, 50), "granules_poids_sac": (5, 30),
-                 "prix_kwh": (0.01, 2), "trop_chaud_ecart": pilot.OVER_LIMITS}
+                 "prix_kwh": (0.01, 2), "trop_chaud_ecart": pilot.OVER_LIMITS,
+                 "surface_chauffee": (10, 2000), "dju_an": (500, 5000)}
 # What became of a change of a planning Hestia, for each thermostat, as the journal says it.
 FATE = {"envoye": "envoyé", "deja": "déjà réglé", "ombre": "en pause, rien envoyé", "bloque": "bloqué par Scheduler",
         "recopie": "thermostat recopié, jamais commandé", "eteint": "thermostat éteint, laissé tel quel",
@@ -74,7 +78,8 @@ PELLETS_SAVE_S = 300
 PELLETS_KEYS = ("sacs", "correction", "nettoye_le", "jour", "saison")
 PELLET_WORDS = {"brasier_kg": "seuil du brasier (kg)", "granules_prix_sac": "prix d’un sac (€)",
                 "granules_poids_sac": "poids d’un sac (kg)", "prix_kwh": "prix du kWh d’électricité (€)",
-                "trop_chaud_ecart": "écart « pièce trop chaude » (°C)"}
+                "trop_chaud_ecart": "écart « pièce trop chaude » (°C)", "surface_chauffee": "surface chauffée (m²)",
+                "dju_an": "degrés-jours d’une année"}
 # The card's « Gestion auto » (0.8): off, the pilot only looks (« ombre ») and remembers the mode it had; on again, it
 # takes that mode back, else the gentlest one that acts (« flamme »).
 AUTO_MODES = ("flamme", "entier")

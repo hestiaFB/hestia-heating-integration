@@ -1,5 +1,20 @@
 # Changements
 
+## 1.2.0b1 — Le bilan du chauffage, noté de A à G
+
+### Nouveautés
+- **Un bilan sur la carte maison**, comme celui de Hestia Confort, pour connaître sa maison : une note sur 100 et une lettre, puis six tuiles notées de A à G.
+  - **Efficacité** : les kWh pour chaque m² sur une année de froid normale, comptés « façon DPE » (électricité ×1,9, granulés ×1). C'est une estimation pour le chauffage seul, pas un DPE : le DPE compte aussi l'eau chaude et l'éclairage, et il se calcule sur plan.
+  - **Isolation** : ce que la maison perd par degré d'écart avec dehors, en watts par m².
+  - **Inertie** : le temps qu'il faut à la maison pour perdre 1 °C sans chauffage.
+  - **Confort tenu** : la part du temps où chaque pièce est à sa consigne, avec la pièce la mieux chauffée et la moins bien chauffée.
+  - **Coût** : les euros par m² sur une année normale, et par degré-jour.
+  - **Réglages** : la chauffe pour rien, quand une pièce chauffe à plus de 1 °C au-dessus de sa consigne ou chauffe fenêtre ouverte.
+- **Jour, Semaine, Mois** : la note suit la période choisie. L'efficacité, l'isolation et l'inertie se lisent toujours sur 14 jours, car sur un seul jour elles bougent trop. La maison est notée après une semaine de chauffe.
+- **Au plus trois conseils, avec ce qu'ils font gagner par mois** : une pièce qui dépasse sa consigne, une pièce qui chauffe fenêtre ouverte, une pièce qui démarre trop tard le matin, des radiateurs qui font la chaleur que le poêle ferait moins cher.
+- **Chaque pièce a sa petite note sur sa carte**, à côté de l'image d'état (sa lettre et sa note de la semaine). Un appui ouvre la carte sur son nouvel onglet **Bilan**, placé devant Argent, Conso et Confort. On y trouve la consigne tenue, la mise en chauffe, la chauffe pour rien, la part du coût de la pièce, et ce qui lui fait perdre des points. L'horloge et la carte ne changent pas.
+- **Réglages › La maison** : la surface chauffée (en m²) et le froid d'une année chez vous (degrés-jours, 2 200 par défaut). Sans la surface, l'efficacité, l'isolation et le coût s'affichent sans lettre. La surface viendra plus tard de la fiche « Ma maison », commune aux briques Hestia.
+
 ## 1.1.0b10 — Les boutons de mode disent les consignes d’absence
 
 ### Corrections

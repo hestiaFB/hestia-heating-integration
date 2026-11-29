@@ -22,8 +22,11 @@ def open_day(day: str) -> dict:
 
 
 def _room(day: dict, room_id: str) -> dict:
-    return day["pieces"].setdefault(room_id, {"t": [[0.0, 0.0] for _ in range(HOURS)],
+    room = day["pieces"].setdefault(room_id, {"t": [[0.0, 0.0] for _ in range(HOURS)],
                                               "c": [[0.0, 0.0] for _ in range(HOURS)], "min": [0.0] * HOURS})
+    # 1.2.0b1 (the report card): the minutes it heated with its window open; a day kept before has none.
+    room.setdefault("f", [0.0] * HOURS)
+    return room
 
 
 def _add(pair: list, value: float | None, minutes: float) -> None:
@@ -56,15 +59,25 @@ def observe(day: dict, now: datetime, rooms: list[dict], outdoor: float | None, 
                 _add(room["c"][hour], r.get("c"), minutes)
                 if r.get("chauffe"):
                     room["min"][hour] += minutes
+                    if r.get("fenetre"):
+                        room["f"][hour] += minutes
     day["a"] = now.isoformat()
     day["etat"] = {"dehors": outdoor, "poele": bool(burning),
-                   "pieces": [{"id": r["id"], "t": r.get("t"), "c": r.get("c"), "chauffe": bool(r.get("chauffe"))}
-                              for r in rooms]}
+                   "pieces": [{"id": r["id"], "t": r.get("t"), "c": r.get("c"), "chauffe": bool(r.get("chauffe")),
+                               "fenetre": bool(r.get("fenetre"))} for r in rooms]}
     return day
 
 
 def _mean(pair) -> float | None:
     return round(pair[0] / pair[1], 2) if pair and pair[1] else None
+
+
+def _closed_room(r: dict) -> dict:
+    out = {"t": [_mean(p) for p in r["t"]], "c": [_mean(p) for p in r["c"]], "min": [round(m, 1) for m in r["min"]]}
+    # The window's minutes only when there were some: thirty days stay small.
+    if any(r.get("f") or []):
+        out["f"] = [round(m, 1) for m in r["f"]]
+    return out
 
 
 def close(day: dict) -> dict:
@@ -73,8 +86,7 @@ def close(day: dict) -> dict:
         return day
     out = {"jour": day["jour"], "dehors": [_mean(p) for p in day["dehors"]],
            "poele_min": [round(m, 1) for m in day["poele_min"]],
-           "pieces": {rid: {"t": [_mean(p) for p in r["t"]], "c": [_mean(p) for p in r["c"]],
-                            "min": [round(m, 1) for m in r["min"]]} for rid, r in day["pieces"].items()}}
+           "pieces": {rid: _closed_room(r) for rid, r in day["pieces"].items()}}
     for key in ("kwh", "kg", "argent", "source"):
         if key in day:
             out[key] = day[key]

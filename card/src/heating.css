@@ -540,3 +540,44 @@ ha-card.small.folded { cursor:pointer; }
 .wholines.daily { margin-top:6px; }
 .wholines.daily small { font-size:var(--nw-fs-label); color:var(--nw-fg2); }
 .sw.gz { background:var(--hc-gaz, color-mix(in oklab, var(--nw-cold) 60%, var(--nw-act))); }
+
+/* 1.2.0b1 · Le bilan : letters A to G (the DPE's colours, never called DPE), the house's note and tiles, the rooms,
+   the tips; the room's small note on its card and its Bilan tab. */
+.lt { display:inline-grid; place-items:center; flex:none; width:26px; height:26px; border-radius:8px; font-weight:800; font-size:13px; color:#1f2430; }
+.lt-A { background:#1a8f4c; color:#fff; } .lt-B { background:#4caf50; } .lt-C { background:#a6c63a; } .lt-D { background:#f2dc2f; }
+.lt-E { background:#f0b429; } .lt-F { background:#e9792f; color:#fff; } .lt-G { background:#d9332c; color:#fff; }
+.lt.big { width:52px; height:52px; border-radius:14px; font-size:28px; }
+.report .nw-label small { font-weight:500; text-transform:none; letter-spacing:0; color:var(--nw-fg2); margin-left:4px; }
+.overall { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:14px; align-items:center; padding:12px 14px; border-radius:14px; background:var(--hc-raised); }
+.overall > div { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.overall .n { font-size:var(--nw-fs-title); font-weight:800; font-variant-numeric:tabular-nums; }
+.overall .n small { font-size:var(--nw-fs-small); font-weight:600; color:var(--nw-fg2); }
+.overall .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.overall.small { padding:8px 12px; }
+.overall.small .lt.big { width:36px; height:36px; font-size:19px; border-radius:10px; }
+.gtiles { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+@container (max-width:380px) { .gtiles { grid-template-columns:minmax(0, 1fr); } }
+.gtile { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:14px; background:var(--hc-raised); min-width:0; }
+.gtile .gh { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+.gtile .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.gtile .gh .k { font-weight:700; text-transform:uppercase; letter-spacing:.06em; font-size:11.5px; }
+.gtile b { font-size:var(--nw-fs-text); font-weight:700; font-variant-numeric:tabular-nums; }
+.grooms { display:flex; flex-direction:column; gap:2px; }
+.groom { display:grid; grid-template-columns:minmax(0, 1fr) minmax(60px, 120px) 56px; gap:10px; align-items:center; padding:6px 2px; border:0; background:none;
+  color:inherit; font:inherit; font-size:var(--nw-fs-text); text-align:left; cursor:pointer; border-radius:8px; }
+.groom:hover { background:var(--hc-raised); }
+.groom .n { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.groom .mini { height:6px; border-radius:3px; background:var(--hc-well); overflow:hidden; }
+.groom .mini i { display:block; height:100%; border-radius:3px; }
+.groom b { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.groom .why { grid-column:1 / -1; font-size:var(--nw-fs-small); font-weight:400; color:var(--nw-fg2); margin-top:-4px; }
+.gtips { display:flex; flex-direction:column; gap:8px; }
+.gtip { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:10px; padding:10px 12px; border-radius:12px; background:var(--hc-raised); }
+.gtip .gain { font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); min-width:74px; }
+.gtip p { margin:0; font-size:var(--nw-fs-small); line-height:1.45; }
+.gnote { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 11px; border:0; border-radius:var(--nw-radius-pill); font:inherit; font-weight:800;
+  font-size:14px; cursor:pointer; box-sizing:border-box; }
+.gnote small { font-size:12px; font-weight:600; opacity:.85; }
+.gnote:focus-visible { outline:2px solid var(--nw-fg); outline-offset:2px; }
+.callout { margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); border:1px dashed var(--nw-line-soft); border-radius:12px; padding:8px 12px; }
+.compact .pills { flex-direction:row; align-items:center; }
