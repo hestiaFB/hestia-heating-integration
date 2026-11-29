@@ -466,13 +466,19 @@ def _badge(srcs, state, burning, stove, watts, window, tone, preset) -> dict:
         return {"texte": "fenêtre ouverte", "ton": ACT}
     if any(s["delestage"] for s in srcs):
         return {"texte": "délestage", "ton": ALERT}
+    # 1.2.0b7 (Frank: « aucun moyen de voir sur quel mode est le thermostat, boost ou pas »): the thermostat's mode
+    # first, then what heats.
+    mode = MODE_BADGES.get(preset) if preset and preset != "none" else None
+    word = mode["texte"] if mode else None
     if burning:
         flame = stove.get("flamme")
-        return {"texte": f"poêle · flamme {flame}" if flame is not None else "poêle", "ton": STOVE}
+        said = " · ".join(x for x in ("poêle", word, f"flamme {flame}" if flame is not None else None) if x)
+        return {"texte": said, "ton": STOVE}
     if stove and stove.get("etat") == "alarme":
         return {"texte": "poêle en alarme", "ton": ALERT}
     if state == "chauffe":
-        return {"texte": f"chauffe · {phrases.power(watts)}" if watts else "chauffe", "ton": HEAT}
+        said = f"{word} · chauffe" if word else f"chauffe · {phrases.power(watts)}" if watts else "chauffe"
+        return {"texte": said, "ton": HEAT}
     if state == "rafraichit":
         return {"texte": "rafraîchit", "ton": COLD}
     if state == "arret":
@@ -480,10 +486,9 @@ def _badge(srcs, state, burning, stove, watts, window, tone, preset) -> dict:
     if state == "inconnu":
         return {"texte": "ne répond pas", "ton": OFF}
     if stove:
-        return {"texte": "poêle", "ton": STOVE}
+        return {"texte": f"poêle · {word}" if word else "poêle", "ton": STOVE}
     # A room that does not heat says its mode, as its card does (1.0.0b8: « au repos » beside a card that says
     # « confort » read as a contradiction): the thermostat's own preset first, else the planning's.
-    mode = MODE_BADGES.get(preset) if preset and preset != "none" else None
     return dict(mode or PLANNING_BADGES.get(tone) or {"texte": "au repos", "ton": CALM})
 
 

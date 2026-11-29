@@ -29,12 +29,12 @@ class House(unittest.TestCase):
         self.assertEqual([r["id"] for r in self.view["pieces"]], ["sejour", "atelier", "bureau", "amis"])
         living = self.rooms["sejour"]
         self.assertTrue(living["poele"])
-        self.assertEqual(living["badge"], {"texte": "poêle · flamme 3", "ton": "stove"})
+        self.assertEqual(living["badge"], {"texte": "poêle · boost · flamme 3", "ton": "stove"})
         self.assertEqual(living["consigne"], 21.0)
         self.assertIn("Électrique en appoint seulement sous 17 °C", living["raison"])
 
     def test_each_room_says_what_it_does(self):
-        self.assertEqual(self.rooms["bureau"]["badge"], {"texte": "chauffe · 0,6 kW", "ton": "heat"})
+        self.assertEqual(self.rooms["bureau"]["badge"], {"texte": "confort · chauffe", "ton": "heat"})
         self.assertEqual(self.rooms["bureau"]["raison"], "Confort jusqu’à 22 h 30, puis éco")
         self.assertEqual(self.rooms["amis"]["badge"]["texte"], "fenêtre ouverte")
         self.assertEqual(self.rooms["amis"]["etat"], "repos")
