@@ -30,7 +30,7 @@ def _coordinator(hass):
 
 def async_setup_websocket(hass) -> None:
     for command in (ws_view, ws_subscribe, ws_day, ws_history, ws_house, ws_settings, ws_set_settings, ws_fire_pot_cleaned,
-                    ws_answer, ws_auto, ws_test_phone):
+                    ws_answer, ws_auto, ws_test_phone, ws_stove_button):
         websocket_api.async_register_command(hass, command)
 
 
@@ -255,3 +255,21 @@ async def ws_answer(hass, connection, msg):
         connection.send_error(msg["id"], "invalid", str(err))
         return
     connection.send_result(msg["id"], {"ok": True})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hestia_heating/poele_bouton",
+                                  vol.Required("geste"): vol.In(("allumer", "eteindre"))})
+@websocket_api.async_response
+async def ws_stove_button(hass, connection, msg):
+    """The stove card's « Allumer » or « Éteindre » (1.2.0b8): the user's press, and what the stove's integration said
+    while it was sent (some log a cloud's refusal and return as if it had passed)."""
+    c = _coordinator(hass)
+    if c is None:
+        connection.send_error(msg["id"], "not_ready", "Hestia Chauffage n'est pas activée.")
+        return
+    try:
+        result = await c.async_stove_button(msg["geste"], connection.context(msg))
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    connection.send_result(msg["id"], result)

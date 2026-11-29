@@ -20,7 +20,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import reader
+from . import reader, stove_errors
 from .house_journal import HouseJournal
 from .energy_share import EnergyShare
 from .const import API_KEY, DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
@@ -689,6 +689,32 @@ class HeatingCoordinator:
         if at_once or time.monotonic() - self._pellets_saved >= PELLETS_SAVE_S:
             self._pellets_saved = time.monotonic()
             self._save_state()
+
+    async def async_stove_button(self, gesture: str, context: Context | None = None) -> dict:
+        """The card's « Allumer » or « Éteindre » (1.2.0b8): the user's press, sent with the user's context, the order
+        rebuilt here from the stove's view (never taken from the browser). What the stove's integration logs while
+        the call runs comes back to the card: some integrations log a cloud's refusal and return as if it had passed.
+        Refused for a stove copied from another house. {"ok": bool, "erreur": text or None}."""
+        stove = self.data.get("poele") or {}
+        if not stove:
+            raise ValueError("Pas de poêle trouvé.")
+        if stove.get("copie"):
+            raise ValueError("Poêle recopié d’une autre maison : rien ne lui est envoyé.")
+        order = (stove.get("boutons") or {}).get(gesture)
+        if not order:
+            raise ValueError(f"Ce poêle n’a pas d’ordre « {gesture} ».")
+        domain, service = order["service"].split(".", 1)
+        profile = (self.found.stove or {}).get("profile") if self.found else None
+        names = stove_errors.loggers_of(getattr(profile, "integration", None))
+        with stove_errors.catch(names) as said:
+            try:
+                await self.hass.services.async_call(
+                    domain, service, {**(order.get("donnees") or {}), "entity_id": order["entity_id"]},
+                    blocking=True, context=context)
+            except Exception as err:  # noqa: BLE001 - whatever the service raised is the answer to the press
+                return {"ok": False, "erreur": f"le poêle n’a pas pris l’ordre : {err}"}
+        why = stove_errors.refusal(said)
+        return {"ok": why is None, "erreur": why}
 
     async def async_fire_pot_cleaned(self) -> None:
         """« J'ai nettoyé » : the fire pot's count starts again now. Written at once. The whole pilot hears it too (its

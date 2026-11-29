@@ -1,5 +1,12 @@
 # Changements
 
+## 1.2.0b8 — Le bouton Allumer dit quand le poêle refuse
+
+### Corrections
+- **« Allumer » ne disait rien quand le poêle refusait l’ordre.** Le cloud du poêle peut refuser un ordre ; certaines intégrations, comme Agua IOT, l’écrivent seulement dans le journal de Home Assistant, et la carte croyait que c’était passé. Maintenant, « Allumer » et « Éteindre » passent par Hestia, qui écoute ce que l’intégration du poêle écrit pendant l’envoi. Un refus s’affiche sous les boutons, avec ses mots : « Ce n’est pas passé : le poêle n’a pas pris l’ordre. Son intégration dit : « … » ».
+- Si le poêle n’a pas changé d’état 2 minutes 30 après l’appui, la carte le dit aussi, et propose de réessayer ou de passer par son application.
+- Rien ne change dans ce qui est envoyé : le même ordre, au nom de la personne qui appuie, jamais à un poêle recopié d’une autre maison.
+
 ## 1.2.0b7 — Une carte maison plus simple
 
 ### Améliorations

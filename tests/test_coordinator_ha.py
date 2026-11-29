@@ -460,6 +460,33 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertNotIn("scheduler", view["planning"])
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_the_card_s_power_button_says_what_the_stove_s_integration_refused(self):
+        """1.2.0b8 (Frank, 29 November): « Allumer » pressed twice, nothing said. The stove's integration logged the
+        cloud's refusal and returned as if the order had passed: the card now hears it."""
+        import logging
+        entry, c = await self._setup()
+        order = c.data["poele"]["boutons"]["allumer"]
+        domain, service = order["service"].split(".", 1)
+        calls = []
+
+        async def refused(call):
+            calls.append(dict(call.data))
+            logging.getLogger("custom_components.aguaiot.climate").error(
+                "Failed to turn on device: Error while request device writing")
+        self.hass.services.async_register(domain, service, refused)
+        result = await c.async_stove_button("allumer")
+        self.assertFalse(result["ok"])
+        self.assertIn("Error while request device writing", result["erreur"])
+        self.assertEqual(calls[0]["entity_id"], order["entity_id"])
+
+        async def taken(call):
+            logging.getLogger("custom_components.other").error("not the stove's")
+        self.hass.services.async_register(domain, service, taken)
+        self.assertEqual(await c.async_stove_button("allumer"), {"ok": True, "erreur": None})
+        with self.assertRaises(ValueError):
+            await c.async_stove_button("demarrer")
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
     async def test_the_card_s_auto_switch(self):
         """0.8: « Gestion auto » off, the pilot only looks and remembers its mode; on again, it takes it back (else the
         flame only, the gentlest mode that acts)."""
@@ -1032,6 +1059,13 @@ class CopiedHouse(SendsThePlanning, SetsTheFlame, DrivesTheStove, HomeAssistantW
         self.assertTrue(c.data["poele"]["copie"])
         self.assertEqual(await c.async_auto(True), "ombre")
         self.assertEqual(c.settings["pilote"], "ombre")
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
+    async def test_a_copied_stove_s_power_button_sends_nothing(self):
+        """1.2.0b8: « Allumer » through Hestia is refused for a copied stove, as the card greys it out."""
+        entry, c = await self._setup()
+        with self.assertRaises(ValueError):
+            await c.async_stove_button("allumer")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
     async def test_a_copied_stove_is_never_driven(self):

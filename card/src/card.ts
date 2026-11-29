@@ -126,6 +126,8 @@ const modeRank=(m:string)=>{const i=ORDER.indexOf(m);return i<0?ORDER.length:i;}
 const PENDING_MS=10_000;
 // A press that cannot be taken back (the stove on or off, « J’ai nettoyé ») asks again, this long.
 const CONFIRM_MS=5_000;
+// A stove that has not changed state this long after « Allumer » or « Éteindre » has not taken the order (1.2.0b8).
+const STOVE_ORDER_MS=150_000;
 // One kilo of pellets gives 4.176 kWh (engine/granules.py): the same heat, bought as electricity.
 const KWH_PER_KG=4.176;
 const HISTORY_MS=600_000;
@@ -152,10 +154,12 @@ const RELAY=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7v10M8 7
 class HestiaHeatingCard extends LitElement {
  static styles=[unsafeCSS(charte),unsafeCSS(heating)];
  static properties={_view:{state:true},_day:{state:true},_hist:{state:true},_error:{state:true},_pending:{state:true},_refused:{state:true},
-  _drawers:{state:true},_tabs:{state:true},_fig:{state:true},_confirm:{state:true},_busy:{state:true},_hover:{state:true},_pin:{state:true}};
+  _drawers:{state:true},_tabs:{state:true},_fig:{state:true},_confirm:{state:true},_busy:{state:true},_sent:{state:true},_hover:{state:true},_pin:{state:true}};
  declare _view?:View;declare _day?:Day;declare _hist?:History;declare _error?:string;declare _fig?:HouseFig;
  /** The mode just pressed, until the thermostat says it; what went wrong with the last press. */
  declare _pending?:{id:string;mode:string;at:number};declare _refused?:string;
+ /** The stove's « Allumer » or « Éteindre » sent (1.2.0b8): lit or not when sent, and when; checked until it changes. */
+ declare _sent?:{lit:boolean;at:number;late?:boolean};
  /** The drawers opened or closed and the tab shown in each (this card only), the press waiting for its second tap,
      the press being sent. */
  declare _drawers:Record<string,boolean>;declare _tabs:Record<string,string>;declare _confirm?:string;declare _busy?:string;
@@ -329,6 +333,28 @@ class HestiaHeatingCard extends LitElement {
  private _service(o:Order){
   const [domain,service]=o.service.split('.');
   return this._hass!.callService(domain,service,{...(o.donnees??{}),entity_id:o.entity_id});
+ }
+ /** « Allumer » or « Éteindre » (1.2.0b8, Frank, 29 November: pressed twice, nothing said, the stove's cloud had
+     refused it). Sent through Hestia, which answers with what the stove's integration said; then checked: a stove that
+     has not changed state after 2 min 30 has not taken it. An older integration: the order straight, as before. */
+ private async _power(s:Stove,lit:boolean,o:Order){
+  let res:{ok:boolean;erreur?:string|null};
+  try{res=await this._hass!.callWS({type:'hestia_heating/poele_bouton',geste:lit?'eteindre':'allumer'});}
+  catch(e){
+   if((e as {code?:string}).code!=='unknown_command')throw e;
+   await this._service(o);res={ok:true};
+  }
+  if(!res.ok){this._sent=undefined;throw new Error(res.erreur??'pas de réponse');}
+  const sent={lit,at:Date.now()};this._sent=sent;
+  window.setTimeout(()=>{if(this._sent===sent&&this._stoveLit()===lit){this._sent={...sent,late:true};}},STOVE_ORDER_MS);
+ }
+ private _stoveLit(){const s=this._view?.poele;return s?!!(s.allume??(s.en_feu||s.etat==='allumage')):undefined;}
+ /** The note under the stove's buttons: the order still not taken, or what went wrong with the last press. */
+ private _powerNote(lit:boolean){
+  const sent=this._sent;
+  if(sent&&sent.lit!==lit)return this._refused??null;
+  if(sent?.late)return `Le poêle n’a pas pris l’ordre « ${sent.lit?'Éteindre':'Allumer'} » : il n’a pas changé d’état. Son cloud ne répond peut-être pas : réessayez, ou essayez depuis son application.`;
+  return this._refused??null;
  }
  private _toSettings(){return html`<button class="link" @click=${()=>this._open('reglages')}>Ouvrir les réglages</button>`;}
 
@@ -795,13 +821,13 @@ class HestiaHeatingCard extends LitElement {
   const locked=!!s.copie,pot=s.conso?.brasier,ask=this._confirm,why=locked?'Poêle recopié d’une autre maison : rien ne lui est envoyé.':'';
   return html`<div class="btns" @click=${(e:Event)=>e.stopPropagation()}>
    ${order?html`<button class=${'btn'+(ask==='power'?' ask':'')} ?disabled=${locked||this._busy==='power'} title=${why}
-     @click=${()=>this._press('power',()=>this._service(order),true)}>${POWER}${ask==='power'?lit?'Vraiment éteindre ?':'Vraiment allumer ?':lit?'Éteindre':'Allumer'}</button>`:nothing}
+     @click=${()=>this._press('power',()=>this._power(s,lit,order),true)}>${POWER}${ask==='power'?lit?'Vraiment éteindre ?':'Vraiment allumer ?':lit?'Éteindre':'Allumer'}</button>`:nothing}
    ${pot?html`<button class=${'btn pot'+(pot.a_nettoyer?' due':pot.bientot?' soon':'')+(ask==='clean'?' ask':'')} ?disabled=${this._busy==='clean'}
      style=${`--fill:${this._potFill(pot)}%`} aria-label=${`${this._potWord(pot)}. J’ai nettoyé le brasier`} title=${pot.texte}
      @click=${()=>this._press('clean',()=>this._hass!.callWS({type:'hestia_heating/brasier_nettoye'}),true)}>${BRUSH}<span class="pot-say"><b>${short?this._potWord(pot,false):this._potWord(pot)}</b>
      <small>${ask==='clean'?'Remettre à zéro ?':short&&this._potWhen(pot)?`J’ai nettoyé · ${this._potWhen(pot).replace('nettoyage ','')}`:'J’ai nettoyé'}</small></span></button>`:nothing}
   </div>
-  ${locked?html`<p class="note">Poêle recopié d’une autre maison : ses boutons sont grisés, rien ne lui est envoyé.</p>`:this._refused?html`<p class="note bad">${this._refused}</p>`:nothing}`;
+  ${locked?html`<p class="note">Poêle recopié d’une autre maison : ses boutons sont grisés, rien ne lui est envoyé.</p>`:this._powerNote(lit)?html`<p class="note bad">${this._powerNote(lit)}</p>`:nothing}`;
  }
  /* The fire pot on the card's face (1.0.0b6): how full it is, and the days left at the pace since its cleaning; the
     button that says it is also « J’ai nettoyé ». */
