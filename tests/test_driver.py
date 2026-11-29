@@ -270,6 +270,14 @@ class Stop(unittest.TestCase):
         p.look(stove("chauffe", 3, **HOT), thermostat("boost"))
         return p
 
+    def test_the_stop_passes_over_the_cap_and_says_so(self):
+        # 1.2.0b10 (Frank, 29 November: « déborder exceptionnellement pour éteindre le poêle, mais il faut l'indiquer »).
+        p = self.burning()
+        orders = p.look(stove("chauffe", 3, ecritures=25, **HOT), thermostat("frost"), timedelta(minutes=1))
+        self.assertEqual(gestures(orders), ["eteindre", "notifier:plafond"])
+        self.assertIn("Hestia éteint le poêle au-delà du plafond : les 25 ordres du jour étaient déjà passés.",
+                      p.events[-1]["texte"])
+
     def test_hors_gel_stops_the_stove_and_checks_25_minutes_later(self):
         p = self.burning()
         orders = p.look(stove("chauffe", 3, **HOT), thermostat("frost"), timedelta(minutes=1))
@@ -331,13 +339,15 @@ class Stop(unittest.TestCase):
         orders = p.look(stove("inconnu", **HOT), thermostat("frost"), timedelta(minutes=2))
         self.assertEqual(gestures(orders), ["eteindre"])
 
-    def test_the_house_warm_enough_puts_hors_gel_then_stops(self):
+    def test_the_house_warm_enough_never_stops_a_burning_stove(self):
+        # 1.2.0b5: no hors gel, no stop, however long the house stays at its set point.
         p = Pilot()
         hot = stove("chauffe", 3, **HOT)
         p.look(hot, thermostat("boost"), house_c=21.5)
         orders = p.look(hot, thermostat("boost"), timedelta(minutes=2), house_c=21.5)
-        self.assertEqual(gestures(orders), ["thermostat:set_preset_mode", "eteindre"])
-        self.assertEqual(orders[0]["donnees"], {"preset_mode": "frost"})
+        orders += p.look(hot, thermostat("boost"), timedelta(hours=2), house_c=22.0)
+        self.assertNotIn("eteindre", gestures(orders))
+        self.assertNotIn("thermostat:set_preset_mode", gestures(orders))
 
     def test_a_stop_given_up_when_the_thermostat_asks_again(self):
         p = self.burning()
@@ -544,6 +554,22 @@ class Restart(unittest.TestCase):
         self.assertEqual(orders, [])
         self.assertNotIn("allumer", gestures(orders))
 
+    def test_the_thermostat_restored_while_the_cloud_is_behind_stops_nothing(self):
+        # 1.2.0b9 (Frank, 29 November, 19 h 42): Versatile Thermostat loads the thermostat off without a preset, then
+        # restores its boost; the stove's cloud answers a few seconds later, still burning. Hestia locked the
+        # thermostat and stopped the stove; now nothing at all.
+        p = Pilot()
+        burning = stove("chauffe", 3, reglages=SETTLED, **HOT)
+        p.look(burning, thermostat("boost"))
+        p.ctx["ha_depuis"] = (p.now + timedelta(minutes=1)).isoformat()
+        orders = p.look(stove("inconnu"), thermostat(None, mode="off"), timedelta(minutes=1))
+        orders += p.look(stove("inconnu"), thermostat("boost"), timedelta(seconds=1))
+        orders += p.look(burning, thermostat("boost"), timedelta(seconds=5))
+        orders += p.look(burning, thermostat("boost"), timedelta(minutes=2))
+        self.assertNotIn("thermostat:turn_off", gestures(orders))
+        self.assertNotIn("eteindre", gestures(orders))
+        self.assertIsNone(p.run.get("verrou"))
+
     def test_the_stove_off_after_a_restart_is_left_alone(self):
         p = Pilot(ha_depuis=NOW.isoformat())
         orders = p.look(stove(), thermostat("boost", mode="off"), timedelta(minutes=4))
@@ -591,14 +617,38 @@ class Fan(unittest.TestCase):
         p.look(stove("extinction", ventilation="2", **self.LEVELS), boost, timedelta(minutes=10))
         self.assertIsNone(p.run.get("ventilation"))
 
+    def test_one_step_more_while_the_house_asks_for_heat(self):
+        # 1.2.0b3: the stove's room warm, the other rooms cold: flame 3 + 1 + 1 pushes the heat to them.
+        p = Pilot(ventilation="flamme")
+        boost = thermostat("boost")
+        p.look(stove(**self.LEVELS), thermostat("eco"))
+        p.look(stove("allumage", ventilation="AUTO", **self.LEVELS), boost, timedelta(minutes=1))
+        pushed = stove("chauffe", 3, ventilation="1", pilote={"pour_maison": {"ecart": 2.5, "pousse": True}}, **HOT,
+                       **self.LEVELS)
+        self.assertEqual(self.fans(p.look(pushed, boost, timedelta(minutes=11))), ["5"])
+        self.assertIn("Hestia met la ventilation à 5 : flamme 3 + 1 + 1 pour pousser la chaleur vers les autres pièces.",
+                      [e["texte"] for e in p.events])
+
     def test_the_fan_already_right_or_few_orders_left_nothing_is_sent(self):
         p = Pilot(ventilation="flamme")
         boost = thermostat("boost")
         p.look(stove(**self.LEVELS), thermostat("eco"))
         self.assertEqual(self.fans(p.look(stove("allumage", ventilation="1", **self.LEVELS), boost,
                                           timedelta(minutes=1))), [])
-        few = stove("chauffe", 3, ventilation="1", ecritures=19, **HOT, **self.LEVELS)   # 6 left
+        few = stove("chauffe", 3, ventilation="1", ecritures=25, **HOT, **self.LEVELS)   # none left
         self.assertEqual(self.fans(p.look(few, boost, timedelta(minutes=20))), [])
+
+    def test_the_fan_follows_a_flame_moved_near_the_end_of_the_orders(self):
+        # 1.2.0b10 (Frank, 29 November: flame 3, fan 5, « il faut que la ventilation suive la flamme »): the fan follows
+        # the flame up to the stove's cap (6 left, then the very last one).
+        p = Pilot(ventilation="flamme")
+        boost = thermostat("boost")
+        p.look(stove(**self.LEVELS), thermostat("eco"))
+        p.look(stove("allumage", ventilation="1", **self.LEVELS), boost, timedelta(minutes=1))
+        late = stove("chauffe", 3, ventilation="5", ecritures=19, **HOT, **self.LEVELS)   # 6 left
+        self.assertEqual(self.fans(p.look(late, boost, timedelta(minutes=20))), ["4"])
+        last = stove("chauffe", 2, ventilation="4", ecritures=24, **HOT, **self.LEVELS)   # the last one
+        self.assertEqual(self.fans(p.look(last, boost, timedelta(minutes=40))), ["3"])
 
     def test_the_flame_set_counts_not_a_dip_of_the_real_one(self):
         # 1.0.0b6: on 24 November the real flame showed 1 a moment while 2 was set, and the fan went to 2, then back to

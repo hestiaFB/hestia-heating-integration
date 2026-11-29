@@ -1,5 +1,95 @@
 # Changements
 
+## 1.2.0b12 — Ma maison, une fiche pour toutes les briques
+
+### Nouveautés
+
+- « Ma maison », dans le menu Hestia-FB, sous « Accueil Hestia-FB » : la maison décrite une seule fois, lue par toutes les briques. Onze questions, une à la fois : le logement, son époque, l'isolation, le vitrage, les murs, le chauffage, l'eau chaude, les habitants, les pièces et la surface chauffée. Chaque question accepte « Je ne sais pas ».
+- Les pièces sont les zones de Home Assistant, avec leur surface, leur hauteur sous plafond, les côtés de leurs fenêtres et une case « Chauffée ». « Ajouter une pièce » peut créer la zone dans Home Assistant. Hestia ne renomme et ne supprime jamais une zone.
+
+### Améliorations
+
+- Le passage de l'ancien nom au nom Hestia est le même dans toutes les briques.
+
+## 1.2.0b11 — La pente de chaque pièce sur la carte maison
+
+### Améliorations
+- **La pente de chaque thermostat sur la carte maison**, sous sa température : « ↗ +0,4 °C/h » quand la pièce monte, « ↘ −0,2 °C/h » quand elle descend, « → stable » entre les deux. C’est la pente que donne Versatile Thermostat : ce que la pièce gagne ou perd en une heure.
+
+### Corrections
+- **« Chaque pièce » ne dit plus « trop chaud » pour la chaleur du poêle.** Une chambre en éco le jour, chauffée par le poêle, passait pour « trop chaude 17 h par jour », et une même pièce pouvait être dite trop froide et trop chaude. Chaque pièce dit maintenant seulement ce qui coûte : « trop froide 25 min par jour, surtout le soir », ou « son radiateur (ou le poêle) a chauffé 2 h par jour alors que la pièce avait déjà 1 °C de trop », sinon « rien à signaler ». La phrase sous la note suit.
+
+## 1.2.0b10 — La flamme et la ventilation jusqu’au plafond, l’arrêt toujours
+
+### Corrections
+- **La ventilation restait à 5 avec une flamme à 3.** Le poêle n’accepte qu’un nombre d’ordres par jour. Hestia arrêtait de régler la ventilation 6 ordres avant la fin, mais changeait encore la flamme jusqu’à 4 ordres de la fin : la flamme bougeait, la ventilation ne suivait plus.
+
+### Améliorations
+- **La flamme et la ventilation vont jusqu’au plafond du poêle.** Plus de réserve : chaque ordre du jour peut servir. Avec la ventilation par Hestia, la flamme garde toujours le dernier pour que la ventilation la suive.
+- **L’arrêt passe toujours, même au-delà du plafond.** Hestia le dit : une ligne dans le journal du poêle et une notification « Poêle éteint au-delà du plafond ». Quand la flamme ne peut plus bouger, sa phrase le dit aussi.
+- Dans Réglages › Avancé, « En garder sous le plafond » vaut 0 par défaut (4 avant). « En garder avant de toucher à la ventilation » disparaît.
+
+## 1.2.0b9 — Le poêle n'est plus coupé au redémarrage
+
+### Corrections
+- **Le poêle en marche était coupé juste après un redémarrage de Home Assistant.** Pendant les quelques secondes où Versatile Thermostat se recharge, son thermostat paraît éteint, puis revient en boost ; le poêle, lui, n'a pas encore répondu à son cloud. Hestia prenait ce retour pour un nouveau passage en boost devant un poêle muet, refusait l'allumage, verrouillait le thermostat et éteignait le poêle. Maintenant, un retour au boost après un redémarrage n'est pas un nouveau passage, et Hestia ne verrouille rien dans les 3 minutes qui suivent le démarrage.
+- **Un poêle muet un moment n'empêche plus un passage en boost.** Hestia attend jusqu'à 10 minutes qu'il réponde avant de décider ; il ne dit « le poêle ne répond pas » qu'après 15 minutes de silence, comme ailleurs.
+
+## 1.2.0b8 — Le bouton Allumer dit quand le poêle refuse
+
+### Corrections
+- **« Allumer » ne disait rien quand le poêle refusait l’ordre.** Le cloud du poêle peut refuser un ordre ; certaines intégrations, comme Agua IOT, l’écrivent seulement dans le journal de Home Assistant, et la carte croyait que c’était passé. Maintenant, « Allumer » et « Éteindre » passent par Hestia, qui écoute ce que l’intégration du poêle écrit pendant l’envoi. Un refus s’affiche sous les boutons, avec ses mots : « Ce n’est pas passé : le poêle n’a pas pris l’ordre. Son intégration dit : « … » ».
+- Si le poêle n’a pas changé d’état 2 minutes 30 après l’appui, la carte le dit aussi, et propose de réessayer ou de passer par son application.
+- Rien ne change dans ce qui est envoyé : le même ordre, au nom de la personne qui appuie, jamais à un poêle recopié d’une autre maison.
+
+## 1.2.0b7 — Une carte maison plus simple
+
+### Améliorations
+- **Le mode du thermostat se voit sur la carte maison.** Chaque pièce dit son mode : « poêle · hors gel », « poêle · boost · flamme 3 », « confort · chauffe », « éco ».
+- **Le bilan de la carte maison en quatre tuiles, chaque chiffre une seule fois** : Énergie, Coût, Murs et fenêtres (ce que la maison perd, et en combien de temps elle perd 1 °C sans chauffage), Chauffe pour rien (les heures au-dessus de la consigne). L’inertie n’est plus répétée plus bas.
+- **Chaque pièce en mots, plus en pourcentage.** Les « 100 % » disaient seulement que la pièce n’était jamais trop froide, même très au-dessus de sa consigne. Chaque pièce dit maintenant « trop froid 1 h par jour, surtout le matin », « trop chaud 10 h par jour » ou « à sa consigne ». Sous la note, une phrase : ce qui va et ce qui ne va pas.
+- **Des conseils plus clairs.** Pour la pièce du poêle trop chaude : le poêle chauffe tant que sa propre sonde n’a pas atteint la température réglée dans le poêle ; la baisser d’un ou deux degrés l’arrête plus tôt.
+- **Le coût du jour dans la troisième tuile** en haut de la carte (et ce que le poêle a fait gagner) ; la section « Aujourd’hui » disparaît. « À froid égal » rejoint « Votre maison en chiffres », repliée.
+- **L’appui court et l’appui long se choisissent**, comme sur la carte de Hestia Weather, sur la carte maison, la carte du poêle et la carte d’une pièce (Fonctionnalités) : déplier la carte, ouvrir la fenêtre du thermostat, ouvrir sa page, passer en Boost et revenir au mode d’avant, ou rien. Par défaut, rien ne change pour l’appui court ; l’appui long ouvre la page dans l’onglet Chauffage.
+
+## 1.2.0b6 — Le poêle apprend ce qu’il chauffe
+
+### Nouveautés
+- **Hestia apprend ce que le poêle apporte à chaque pièce.** Chaque nuit, sur les 7 derniers jours, il compare la courbe de chaque pièce quand le poêle brûle et quand il est éteint, son radiateur arrêté. Il en tire ce que le poêle lui apporte (« beaucoup », « un peu », « pas en ce moment ») et l’écart où elle se tient d’habitude face à la pièce du poêle : la chaleur monte, l’étage se tient plus haut, une pièce loin du poêle plus bas. Une porte fermée se voit en quelques jours. Rien à cocher.
+- **La flamme pour les autres pièces se décide sur ce qu’elles peuvent attendre du poêle** : la consigne du poêle plus leur écart appris, et pas leur propre consigne (souvent en éco le jour). Chaque pièce compte selon ce que le poêle lui apporte, une heure en avance sur sa courbe : une pièce qui monte déjà n’en demande pas plus. En moyenne 0,5 °C de manque : flamme 3 ; 1,5 °C : flamme 4. Une pièce bien chauffée par le poêle qui dépasse de plus de 1 °C ce qu’elle peut attendre arrête la poussée. La pièce du poêle décide toujours en premier, avec son plafond.
+- **Un seul choix, dans Poêle › La flamme et la ventilation : « Le poêle chauffe aussi les autres pièces » : Non, En suggestion, Oui.** « En suggestion » par défaut : Hestia dit dans le journal du poêle ce qu’il ferait, sans toucher à la flamme. Sur « Oui », il le fait, et la ventilation par Hestia monte d’un cran pour pousser la chaleur.
+- La page du poêle montre, pour chaque pièce, ce que le poêle lui apporte.
+
+### Améliorations
+- Les cases par pièce et les trois chiffres de la 1.2.0b3 quittent Poêle › Avancé.
+
+## 1.2.0b5 — Le poêle ne s’arrête plus sur la température de la maison
+
+### Corrections
+- **Le poêle s’arrêtait en plein Boost, sans rien dire.** Hestia l’éteignait dès que la maison atteignait la consigne du Boost (ou s’en approchait à 1 °C dans les autres modes), en passant son thermostat en Hors gel. La carte disait seulement « en hors gel jusqu’au prochain boost », alors que le planning prévoyait encore le Boost. Maintenant, Hestia n’arrête le poêle que dans trois cas : son thermostat passe en Hors gel (le planning, ou vous), il est éteint, ou il se met en sécurité. Le reste du temps, le poêle reste allumé et sa flamme suit la pièce : elle redescend quand la pièce est chaude.
+- La maison déjà chaude au passage en Boost empêche toujours d’allumer, comme avant : Hestia le dit sur la carte.
+- Poêle › Avancé : « Assez chaude depuis » disparaît, et « Éteindre quand la maison est à moins de » devient « Pas d’allumage quand la maison est à moins de ».
+
+## 1.2.0b4 — Le poêle ne surchauffe plus l’étage
+
+### Corrections
+- **La chaleur monte à l’étage, la moyenne le cachait.** Avec la 1.2.0b3, le poêle continuait de chauffer pour la maison parce que la moyenne des chambres restait sous sa consigne, alors que des chambres de l’étage étaient déjà à plus de 23 °C (une chambre fermée tirait la moyenne vers le bas). Maintenant, dès qu’une des pièces que le poêle chauffe atteint sa consigne, il ne pousse plus : la chaleur y arrive déjà. La flamme revient alors à ce que demande la pièce du poêle.
+- Pensez à décocher dans Poêle › Avancé les pièces fermées : le poêle ne les atteint pas.
+
+## 1.2.0b3 — Le poêle chauffe toute la maison
+
+### Améliorations
+- **Le poêle ne baisse plus quand seule sa pièce est chaude.** Sa consigne ne regarde que la pièce où il est : une fois celle-ci à 21,5 °C, la flamme tombait alors que le reste de la maison était encore à 19 °C. Hestia regarde maintenant aussi les autres pièces. Quand elles sont en moyenne à 1 °C sous la consigne du poêle, la flamme reste à 3 au moins ; à 2 °C sous, à 4 au moins. La pièce du poêle peut alors monter jusqu’à sa consigne + 2 °C (« Flamme 1 quand la pièce dépasserait sa consigne de ») : là, la flamme repasse à 1, comme avant.
+- **La ventilation pousse la chaleur vers les autres pièces.** Avec la ventilation par Hestia, elle monte d’un cran de plus tant que la pièce du poêle est à sa consigne et les autres pièces trop froides.
+- **Choisir les pièces que le poêle chauffe** : Poêle › Avancé › « La maison par la pièce du poêle ». Toutes les pièces chauffées par défaut ; décochez celles qu’il n’atteint pas. Une pièce en Hors gel ou éteinte ne compte pas. Les trois écarts s’y règlent aussi (0 pour ne jamais s’en servir).
+- Le seul changement de comportement : la flamme reste plus haute plus longtemps. L’arrêt du poêle ne change pas, toujours sur la température de la maison.
+
+## 1.2.0b2 — La température dehors des jours passés
+
+### Corrections
+- **L’efficacité, l’isolation, le coût et l’inertie du bilan restaient sur « pas encore ».** Les jours passés étaient relus sans leur température dehors : Versatile Thermostat ne l’enregistre pas dans l’historique de Home Assistant. Sans elle, pas de degrés-jours, donc rien à comparer au froid. Hestia la prend maintenant dans les statistiques de la sonde de température de la station de Hestia Weather. La température vue par les thermostats pendant la journée passe en premier, la station remplit les heures qui manquent.
+- Les jours déjà gardés sont relus une fois, à raison d’un jour toutes les 90 secondes : le bilan se remplit dans l’heure qui suit la mise à jour. « Face à hier » et « Besoin de chauffe » de la carte maison en profitent aussi.
+
 ## 1.2.0b1 — Le bilan du chauffage, noté de A à G
 
 ### Nouveautés

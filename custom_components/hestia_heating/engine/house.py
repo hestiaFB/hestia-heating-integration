@@ -9,7 +9,7 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from . import driver, granules, home_planning, mild, phrases, pilot, planning, sources, stove as stove_engine, stove_says, tank
+from . import driver, granules, home_planning, mild, phrases, pilot, planning, reach, sources, stove as stove_engine, stove_says, tank
 from .phrases import degrees, hour
 
 # The tone of each room's chip in the panel and the card (the colours of the charte).
@@ -206,9 +206,18 @@ def build(snap: dict) -> dict:
             stove_line = lines.get(stove_thermostat["id"]) if stove_thermostat else None
             outlook = {"fin": mild.boost_end(stove_line, naive_now, now.tzinfo, planning.BOOST),
                        "heures": snap.get("hourly"), "dehors_c": mild.outdoor_now(snap.get("hourly"), now)}
+            whole = stove_rooms(room_list, snap.get("poele_pieces_exclues") or (), snap.get("poele_apprend"),
+                                snap.get("poele_maison") or "suggestion")
+            # What the stove heats, for its page (1.2.0b6).
+            stove["chauffe"] = {"mode": (whole or {}).get("mode") or snap.get("poele_maison") or "suggestion",
+                                "jours": (snap.get("poele_apprend") or {}).get("jours", 0),
+                                "heures": (snap.get("poele_apprend") or {}).get("heures", 0),
+                                "pieces": [{k: r[k] for k in ("id", "nom", "t", "part", "gain_h", "ecart")}
+                                           for r in (whole or {}).get("pieces") or []]}
             decision, memory, events = pilot.decide(stove, stove_thermostat, snap.get("pilote_memoire"), now, house_c,
                                                     low["nom"] if low and low["on"] else None, snap.get("trop_chaud"),
-                                                    outlook)
+                                                    outlook, whole,
+                                                    (snap.get("conduite") or {}).get("ventilation") == "flamme")
             stove["pilote"].update(decision)
             stove["pilote"].update(maison_c=house_c, thermometre=sensor["nom"] if sensor else None,
                                    thermometre_lu=sensor is None or sensor["c"] is not None,
@@ -280,6 +289,28 @@ def build(snap: dict) -> dict:
         "_pilote": pilot_state,
         "_granules": pellet_memory,
     }
+
+
+HELD_FROM_C = 12.0   # a set point under this is hors gel: a room that asks for nothing
+
+
+def stove_rooms(rooms: list[dict], left_out=(), learned: dict | None = None, mode: str = "suggestion") -> dict | None:
+    """The rooms the stove heats through its own (1.2.0b6): every heated room but the stove's (and those left out by
+    the 1.2.0b3's setting), with a temperature, not set to ask for nothing (hors gel, off), each with what Hestia
+    learned of it (engine/reach.py): {"mode", "pieces": [{id, nom, t, pente, poids, ecart, part, gain_h}]}, or None."""
+    known = (learned or {}).get("pieces") or {}
+    chosen = []
+    for r in rooms:
+        if (r.get("poele") or r["id"] in set(left_out) or not r.get("sources") or r.get("temperature") is None
+                or r.get("etat") == "arret" or (r.get("consigne") is not None and r["consigne"] < HELD_FROM_C)):
+            continue
+        k = known.get(r["id"]) or {}
+        chosen.append({"id": r["id"], "nom": r["nom"], "t": r["temperature"], "pente": r.get("pente"),
+                       "poids": k.get("poids", reach.WEIGHT_FIRST), "ecart": k.get("ecart"), "part": k.get("part"),
+                       "gain_h": k.get("gain_h")})
+    if not chosen:
+        return None
+    return {"mode": mode if mode in pilot.HOUSE_MODES else "suggestion", "pieces": chosen}
 
 
 # What pilot.decide() says Hestia « would » do: in « entier » mode the driver's journal says what it does instead.
@@ -436,13 +467,19 @@ def _badge(srcs, state, burning, stove, watts, window, tone, preset) -> dict:
         return {"texte": "fenêtre ouverte", "ton": ACT}
     if any(s["delestage"] for s in srcs):
         return {"texte": "délestage", "ton": ALERT}
+    # 1.2.0b7 (Frank: « aucun moyen de voir sur quel mode est le thermostat, boost ou pas »): the thermostat's mode
+    # first, then what heats.
+    mode = MODE_BADGES.get(preset) if preset and preset != "none" else None
+    word = mode["texte"] if mode else None
     if burning:
         flame = stove.get("flamme")
-        return {"texte": f"poêle · flamme {flame}" if flame is not None else "poêle", "ton": STOVE}
+        said = " · ".join(x for x in ("poêle", word, f"flamme {flame}" if flame is not None else None) if x)
+        return {"texte": said, "ton": STOVE}
     if stove and stove.get("etat") == "alarme":
         return {"texte": "poêle en alarme", "ton": ALERT}
     if state == "chauffe":
-        return {"texte": f"chauffe · {phrases.power(watts)}" if watts else "chauffe", "ton": HEAT}
+        said = f"{word} · chauffe" if word else f"chauffe · {phrases.power(watts)}" if watts else "chauffe"
+        return {"texte": said, "ton": HEAT}
     if state == "rafraichit":
         return {"texte": "rafraîchit", "ton": COLD}
     if state == "arret":
@@ -450,10 +487,9 @@ def _badge(srcs, state, burning, stove, watts, window, tone, preset) -> dict:
     if state == "inconnu":
         return {"texte": "ne répond pas", "ton": OFF}
     if stove:
-        return {"texte": "poêle", "ton": STOVE}
+        return {"texte": f"poêle · {word}" if word else "poêle", "ton": STOVE}
     # A room that does not heat says its mode, as its card does (1.0.0b8: « au repos » beside a card that says
     # « confort » read as a contradiction): the thermostat's own preset first, else the planning's.
-    mode = MODE_BADGES.get(preset) if preset and preset != "none" else None
     return dict(mode or PLANNING_BADGES.get(tone) or {"texte": "au repos", "ton": CALM})
 
 

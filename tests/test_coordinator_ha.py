@@ -423,6 +423,26 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertAlmostEqual(day["kg"], round(0.75 / tuning.kwh_per_kg(), 3), places=3,
                                msg="no statistics for the kilos: they come back from the stove's energy (26/11)")
         self.assertEqual(api.cout_chauffage(yesterday.date())["electrique_eur"], round(0.75 * len(counters) * 0.25, 2))
+        self.assertEqual(day["lecture"], 2)
+        # 1.2.0b2 (29/11, the house): Versatile Thermostat leaves its outdoor temperature out of the recorder, so the
+        # days read back had none, and no degree-day. Hestia Weather's station gives it; the looks' hours are kept.
+        two = (yesterday - timedelta(days=1)).date().isoformat()
+        j.days[two] = {"jour": two, "dehors": [None] * 12 + [7.0] * 12, "poele_min": [0.0] * 24, "pieces": {},
+                       "source": "historique"}
+        self.assertEqual(j._missing(dt_util.now()), two, "a day without its outdoor temperature is read once more")
+
+        async def past_no_out(hass, start, end, climates, texts):
+            points, words = await past(hass, start, end, climates, texts)
+            return {i: [(at, {**v, "dehors": None}) for at, v in p] for i, p in points.items()}, words
+
+        async def station(hass, place, start):
+            return [3.0] * 24
+        with patch.object(reader, "past_day", side_effect=past_no_out), patch.object(reader, "hourly_rows", side_effect=rows), \
+                patch.object(reader, "outdoor_hours", side_effect=station):
+            await j._learn_day(two)
+        self.assertEqual(j.days[two]["dehors"], [3.0] * 12 + [7.0] * 12)
+        self.assertEqual(j.days[two]["lecture"], 2)
+        self.assertNotEqual(j._missing(dt_util.now()), two, "read once more, not again")
         house = j.house()
         self.assertEqual(set(house), {"maintenant", "aujourdhui", "froid_egal", "maison", "jours", "apprend", "energies", "bilan"})
         self.assertEqual(set(house["bilan"]["maison"]), {"jour", "semaine", "mois"})
@@ -438,6 +458,33 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertNotIn("extensions", view)
         self.assertNotIn("thermostats", view["planning"])
         self.assertNotIn("scheduler", view["planning"])
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
+    async def test_the_card_s_power_button_says_what_the_stove_s_integration_refused(self):
+        """1.2.0b8 (Frank, 29 November): « Allumer » pressed twice, nothing said. The stove's integration logged the
+        cloud's refusal and returned as if the order had passed: the card now hears it."""
+        import logging
+        entry, c = await self._setup()
+        order = c.data["poele"]["boutons"]["allumer"]
+        domain, service = order["service"].split(".", 1)
+        calls = []
+
+        async def refused(call):
+            calls.append(dict(call.data))
+            logging.getLogger("custom_components.aguaiot.climate").error(
+                "Failed to turn on device: Error while request device writing")
+        self.hass.services.async_register(domain, service, refused)
+        result = await c.async_stove_button("allumer")
+        self.assertFalse(result["ok"])
+        self.assertIn("Error while request device writing", result["erreur"])
+        self.assertEqual(calls[0]["entity_id"], order["entity_id"])
+
+        async def taken(call):
+            logging.getLogger("custom_components.other").error("not the stove's")
+        self.hass.services.async_register(domain, service, taken)
+        self.assertEqual(await c.async_stove_button("allumer"), {"ok": True, "erreur": None})
+        with self.assertRaises(ValueError):
+            await c.async_stove_button("demarrer")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
     async def test_the_card_s_auto_switch(self):
@@ -629,12 +676,12 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         from custom_components.hestia_heating.engine import tuning
         entry, c = await self._setup()
         try:
-            for wrong in ({"avance": {"garde": 1}}, {"avance": {"palier_3": 80}}, {"flamme_manuelle": "oui"},
+            for wrong in ({"avance": {"garde": 11}}, {"avance": {"palier_3": 80}}, {"flamme_manuelle": "oui"},
                           {"poele_eco_stop": 1}, {"types": {"climate.vt_bureau": "volcan"}},
                           {"types": {"sensor.x": "clim"}}, {"equipements": ["cheminee"]}):
                 with self.assertRaises(ValueError, msg=wrong):
                     await c.async_set_settings(wrong)
-            self.assertEqual(tuning.get("garde"), 4)
+            self.assertEqual(tuning.get("garde"), 0)
             await c.async_set_settings({"avance": {"garde": 5, "consigne_poele": 22}, "poele_eco_stop": False,
                                         "flamme_manuelle": True, "types": {"climate.vt_bureau": "plancher"},
                                         "equipements": ["radiateur", "poele"]})
@@ -647,7 +694,7 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
                                                      "ventilation": 0, "autres": 0, "total": 0})
             self.assertTrue(c.data["poele"]["lues"])
             await c.async_set_settings({"avance": {}, "types": None})
-            self.assertEqual(tuning.get("garde"), 4)
+            self.assertEqual(tuning.get("garde"), 0)
         finally:
             tuning.set_values(None)
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
@@ -1012,6 +1059,13 @@ class CopiedHouse(SendsThePlanning, SetsTheFlame, DrivesTheStove, HomeAssistantW
         self.assertTrue(c.data["poele"]["copie"])
         self.assertEqual(await c.async_auto(True), "ombre")
         self.assertEqual(c.settings["pilote"], "ombre")
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
+    async def test_a_copied_stove_s_power_button_sends_nothing(self):
+        """1.2.0b8: « Allumer » through Hestia is refused for a copied stove, as the card greys it out."""
+        entry, c = await self._setup()
+        with self.assertRaises(ValueError):
+            await c.async_stove_button("allumer")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
     async def test_a_copied_stove_is_never_driven(self):

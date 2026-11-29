@@ -29,7 +29,8 @@ type FirePot={seuil_kg:number;kg:number|null;nettoye_le:string|null;a_nettoyer:b
 type Conso={debit_kg_h:number;kg_jour:number;correction:number;brasier:FirePot};
 /** One entity of the stove as Hestia reads it (1.0.0b3): its value and when it last said something. */
 type Read={role:string;entite:string;valeur:string|null;unite:string|null;mode_ventilation:string|null;consigne:number|null;vu:string|null};
-type Stove={nom:string;fabricant:string|null;modele:string|null;piece:string|null;profil:string;profil_nom:string;cloud:boolean;etat:string;texte:string|null;
+type Reach={id:string;nom:string;t:number|null;part:string|null;gain_h:number|null;ecart:number|null};
+type Stove={chauffe?:{mode:string;jours:number;heures:number;pieces:Reach[]};nom:string;fabricant:string|null;modele:string|null;piece:string|null;profil:string;profil_nom:string;cloud:boolean;etat:string;texte:string|null;
  a_traduire:boolean;en_feu:boolean;depuis:string|null;flamme:number|null;flamme_reglee:number|null;flamme_min:number;flamme_max:number;fumees:number|null;
  air:number|null;alarme:boolean|null;alarme_texte:string|null;eco_stop:boolean|null;eco_stop_delai?:number|null;consigne_poele?:number|null;bride?:boolean;
  ecritures:number|null;ecritures_max:number|null;ecritures_lues?:boolean;thermostat:string|null;thermostat_nom:string|null;demande_pct:number|null;
@@ -73,11 +74,11 @@ type Found={thermostats:{id:string;nom:string;piece:string}[];coupes:{id:string;
 type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string,boolean>;poele_thermostat:string|null;poele_prise:string|null;weather_place:string|null;planning:Model;pilote:string;pilote_thermometre:string|null;planning_autorises:string[];pilote_flamme_basse:string|null;
   brasier_kg?:number|null;granules_prix_sac?:number|null;granules_poids_sac?:number|null;pilote_notifier?:string|null;poele_prise_switch?:string|null;couper_prise?:boolean;prix_kwh?:number|null;surface_chauffee?:number|null;dju_an?:number|null;
   trop_chaud_ecart?:number|null;pilote_ventilation?:string;pilote_simulateur?:boolean;flamme_manuelle?:boolean;avance?:Record<string,number>;types?:Record<string,string>;
-  poele_eco_stop?:boolean;equipements?:string[]|null};
+  poele_eco_stop?:boolean;equipements?:string[]|null;poele_pieces_exclues?:string[];poele_maison?:string};
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b1';
+const VERSION='1.2.0b12';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -1028,6 +1029,24 @@ export class HestiaHeatingSetup extends LitElement {
   ],(this.val<string>('pilote_ventilation')??'auto') as 'auto'|'flamme'|'manuel',x=>this.set('pilote_ventilation',x));
  }
 
+ /** What the stove heats, room by room (1.2.0b6): learned from the house's journal, nothing to set but one choice. */
+ private reachSection(v:View){
+  const c=v.poele?.chauffe,mode=(this.val<string>('poele_maison')??'suggestion') as 'non'|'suggestion'|'oui';
+  const PART:Record<string,string>={beaucoup:'Beaucoup',un_peu:'Un peu',pas:'Pas en ce moment'};
+  const rows=(c?.pieces??[]).map(r=>listRow({label:r.nom,
+   sub:r.part==null?'Pas encore appris.':`${r.gain_h!=null?`+${num(Math.max(r.gain_h,0),1)}\u00a0°C par heure de poêle`:''}${r.ecart!=null?` · se tient à ${r.ecart>0?'+':''}${num(r.ecart,1)}\u00a0°C de la pièce du poêle`:''}`,
+   value:r.part?PART[r.part]??r.part:'—'}));
+  const learning=c&&c.heures<6?html`<p class="hint">Hestia apprend : ${c.heures} heures de poêle lues sur ${c.jours} jours. Il faut quelques jours de chauffe pour chaque pièce.</p>`:nothing;
+  return html`${listSection('Ce que le poêle chauffe',[
+    this.pick<'non'|'suggestion'|'oui'>('Le poêle chauffe aussi les autres pièces','La consigne du poêle ne regarde que sa pièce. Hestia apprend ce que le poêle apporte à chaque autre pièce, et garde la flamme plus haute quand elles en ont besoin.',[
+     ['non','Non','Seule la pièce du poêle compte, comme avant.'],
+     ['suggestion','En suggestion','Hestia dit dans le journal du poêle ce qu’il ferait pour les autres pièces, sans toucher à la flamme.'],
+     ['oui','Oui','Hestia garde la flamme plus haute pour les pièces que le poêle atteint, et la ventilation monte d’un cran pour y pousser la chaleur.'],
+    ],mode,x=>this.set('poele_maison',x)),
+    ...rows,
+   ],{help:'Appris chaque nuit sur 7 jours : une pièce gagne-t-elle plus vite quand le poêle brûle, son radiateur arrêté ? Une pièce compte autant que ce que le poêle lui apporte, face à la consigne du poêle et à l’écart où elle se tient d’habitude.'})}${learning}`;
+ }
+
  private stoveTab(v:View,s:Settings){
   const f=s.trouve,st=v.poele,locked=!!f.poele_copie||!!st?.copie,p=st?.pilote,week=p?.accord_semaine;
   const thermo=this.val<string|null>('poele_thermostat'),plug=this.val<string|null>('poele_prise'),{auto}=this.modeChoice();
@@ -1070,11 +1089,12 @@ export class HestiaHeatingSetup extends LitElement {
       <p>Sans ÉCO Stop, le poêle ne s’éteint jamais seul : il descend à la flamme 1 et continue de brûler.</p>
       <p class="warn"><b>Sécurité.</b> L’ÉCO Stop et cette température sont la seule sécurité qui marche même sans Home Assistant ni internet. Plus elle est haute, plus la pièce chauffe avant que le poêle ne se bride puis ne s’éteigne. Trop basse, il se bride en pleine chauffe. Montez-la par petits pas, seulement s’il se bride.${temp>30?html` <b>Au-dessus de 30\u00a0°C, il ne réagit plus qu’à une forte surchauffe.</b>`:nothing}${st.eco_stop===false?html` <b>ÉCO Stop coupé : le poêle ne s’éteint jamais seul. Seule la sécurité de Hestia l’arrête (la pièce au-dessus de ${num(this.fig('surchauffe_c'))} °C), et seulement quand Home Assistant tourne.</b>`:nothing}</p></div>`]:[]),
    ])}
+   ${this.reachSection(v)}
    ${listSection('Allumer et éteindre',[this.lightChoice(v,s),
     ...(week?.sur&&p?.mode!=='entier'?[listRow({label:'Ce que Hestia aurait fait',sub:`Pareil que vos automatisations ${week.oui} fois sur ${week.sur} depuis le ${dayOf(week.depuis)}, sans rien envoyer.`,go:()=>this.go('poele')})]:[]),
     ...(this.val<string>('pilote')==='entier'&&!this.val<string|null>('pilote_notifier')?[listRow({label:'Vous prévenir',sub:'Aucun téléphone choisi : Hestia ne pourra pas vous poser ses questions. Choisissez-le dans Réglages.',level:'todo',go:()=>this.go('reglages')})]:[]),
    ])}
-   <p class="hint after" style="margin-top:-8px">La flamme en manuel, la vitesse de la ventilation et l’ÉCO Stop partent au poêle dès que vous les changez, ici ou sur sa carte, comme depuis son application. Chaque changement s’écrit dans la mémoire du poêle, qui en permet ${st?.ecritures_max??20} par jour : Hestia en garde toujours ${this.fig('garde')} pour pouvoir l’éteindre. Les choix Automatique ou Manuel s’enregistrent avec le bouton Enregistrer.</p>`;
+   <p class="hint after" style="margin-top:-8px">La flamme en manuel, la vitesse de la ventilation et l’ÉCO Stop partent au poêle dès que vous les changez, ici ou sur sa carte, comme depuis son application. Chaque changement s’écrit dans la mémoire du poêle, qui en permet ${st?.ecritures_max??20} par jour : Hestia règle la flamme et la ventilation jusqu’à ce plafond, et l’arrêt passe toujours, au-delà s’il le faut (Hestia le dit dans le journal et par une notification). Les choix Automatique ou Manuel s’enregistrent avec le bouton Enregistrer.</p>`;
  }
 
  /* ── Avancé: every figure the stove's pilot follows ── */
@@ -1106,8 +1126,7 @@ export class HestiaHeatingSetup extends LitElement {
    ],{help:'Quand la flamme est sur Automatique : Hestia lit la part du temps où le thermostat du poêle voudrait chauffer, et en tire la flamme.'})}
    ${listSection('Les changements écrits dans le poêle',[
     listRow({label:'Permis par jour',sub:st?.ecritures_lues?'Lu dans les options de l’intégration du poêle.':'Le chiffre du profil du poêle. Il se change dans les options de son intégration.',value:String(st?.ecritures_max??'—')}),
-    fig('garde','En garder pour pouvoir l’éteindre','',`Hestia ne change plus la flamme quand il n’en reste que ce nombre.`),
-    fig('garde_ventil','En garder avant de toucher à la ventilation','','La ventilation passe après : Hestia n’y touche plus quand il n’en reste que ce nombre.'),
+    fig('garde','En garder sous le plafond','',`0 : la flamme et la ventilation vont jusqu’au plafond du poêle. L’arrêt passe toujours, même au-delà.`),
     fig('flamme_max_jour','Changements de flamme par jour, au plus',''  ,'Ceux de Hestia.'),
     fig('verif_min','Vérifier chaque changement après','min','Le poêle a-t-il suivi ?'),
     fig('echecs','Rendre la main après','refus','Le poêle ne suit pas ce nombre de fois dans la journée : Hestia lui laisse la flamme jusqu’au lendemain.'),
@@ -1117,6 +1136,7 @@ export class HestiaHeatingSetup extends LitElement {
     fig('saison_douce_c','Saison douce à partir de','°C','La maison à cette température ou plus : au passage en Boost, Hestia regarde si le poêle sert vraiment. En dessous, il l’allume.',0.5),
     fig('douce_besoin_c','Allumer sans demander sous la consigne de','°C','En saison douce, Hestia prolonge la pièce du poêle jusqu’à la fin du Boost, sans le poêle, d’après les prévisions. Elle finirait à cet écart sous la consigne, ou plus bas : il allume.',0.1),
     fig('douce_sans_besoin_c','Pas besoin du poêle à moins de','°C','Elle finirait à cet écart de la consigne, ou plus près : il n’allume pas, vous le dit, et surveille jusqu’à la fin du Boost. Entre les deux, il vous demande.',0.1),
+    fig('arret_ecart_c','Pas d’allumage quand la maison est à moins de','°C','de sa consigne : assez chaude, au passage en Boost. En Boost, à la consigne. Un poêle qui brûle n’est jamais arrêté sur la température de la maison.',0.1),
     fig('reponse_min','Attendre votre réponse','min','Sans réponse, Hestia garde le Boost et surveille la pièce : il allume le poêle si elle descend trop.'),
     fig('allumage_verif_min','Vérifier l’allumage après','min','Pas pris : l’intégration du poêle est rechargée et l’ordre renvoyé.'),
     fig('recharge_s','Attendre après le rechargement','s','Le temps que l’intégration du poêle revienne.'),
@@ -1124,8 +1144,6 @@ export class HestiaHeatingSetup extends LitElement {
     always('Hestia n’allume jamais le poêle de lui-même : seulement au passage de son thermostat en Boost, ou pendant un Boost qu’il surveille en saison douce. Pas si le thermostat est éteint, le poêle en alarme ou muet, ni pendant le démarrage de Home Assistant.'),
    ],{help:pilote==='entier'?'Hestia allume et éteint le poêle.':'Ces chiffres servent quand Hestia allume et éteint le poêle, et à son essai à blanc.'})}
    ${listSection('L’arrêt',[
-    fig('arret_ecart_c','Éteindre quand la maison est à moins de','°C','de sa consigne : assez chaude. En Boost, à la consigne.',0.1),
-    fig('chaud_min','Assez chaude depuis','min','Le temps qu’elle le reste avant l’arrêt.'),
     fig('arret_ordres','Ordres d’arrêt','','Envoyés à 15 secondes d’écart.'),
     fig('arret_verif_min','Vérifier l’arrêt après','min','Le poêle chauffe encore : l’ordre de nouveau, puis « Couper la prise ? ».'),
     fig('fumees_froides_c','Éteint quand ses fumées sont sous','°C','Ce qui confirme l’arrêt, avec l’état du poêle.'),
@@ -1135,7 +1153,7 @@ export class HestiaHeatingSetup extends LitElement {
      value:toggle('Couper la prise sans réponse',this.val<boolean>('couper_prise')!==false,on=>this.set('couper_prise',on))}),
     listRow({label:'L’interrupteur de sa prise',control:true,sub:cut?'Choisi par vous.':f.coupure?'Trouvé seul, d’après la prise mesurée.':'Aucun trouvé : en dernier recours, Hestia vous dira de couper le poêle vous-même.',
      value:this.entity('Interrupteur de la prise du poêle',cut,(f.coupures??[]).map(x=>[x.id,x.nom]),f.coupure?'Trouvé seul':'Aucun',x=>this.set('poele_prise_switch',x))}),
-    always('Thermostat du poêle qui passe en Hors gel, ou éteint 30 secondes : le poêle s’arrête. Éteint par sa propre sécurité, il compte aussi, sauf pour la sonde dehors seule : flamme au plus bas jusqu’à son retour. Un poêle allumé à la main, son thermostat en Hors gel, n’est pas arrêté : Hestia met son thermostat en Boost. Hestia n’éteint jamais un thermostat, sauf celui du poêle pour un verrou de sécurité.'),
+    always('Thermostat du poêle qui passe en Hors gel, ou éteint 30 secondes : le poêle s’arrête. Jamais sur la température de la maison. Éteint par sa propre sécurité, il compte aussi, sauf pour la sonde dehors seule : flamme au plus bas jusqu’à son retour. Un poêle allumé à la main, son thermostat en Hors gel, n’est pas arrêté : Hestia met son thermostat en Boost. Hestia n’éteint jamais un thermostat, sauf celui du poêle pour un verrou de sécurité.'),
    ])}
    ${listSection('Les sécurités',[
     fig('surchauffe_c','Couper au-dessus de','°C','La pièce du poêle au-dessus de cette température pendant qu’il brûle : Hestia l’éteint.',0.5),

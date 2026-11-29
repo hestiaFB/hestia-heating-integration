@@ -95,6 +95,7 @@ def _iso(value) -> datetime | None:
 WOULD = (("Hestia coupe le poêle", "Hestia couperait le poêle"),
          ("Hestia passe le thermostat", "Hestia passerait le thermostat"),
          ("Hestia vous prévient", "Hestia vous préviendrait"),
+         ("Hestia éteint le poêle au-delà du plafond", "Hestia éteindrait le poêle au-delà du plafond"),
          ("Hestia demande votre accord", "Hestia demanderait votre accord"),
          ("Hestia met la ventilation", "Hestia mettrait la ventilation"),
          ("Hestia règle d’abord", "Hestia réglerait d’abord"),
@@ -234,9 +235,10 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
         _stop_begin(mem, now)
     elif action == "arreter" and before not in ("arreter", "couper"):
         if preset != "frost" and mode != "off":
-            # The house warm enough: hors gel, as the house's own rule does; the stop follows.
+            # A stop with the thermostat still asking for heat (its safety for the outdoor probe, lasting): hors gel,
+            # so that it does not light the stove again; the stop follows.
             run.thermostat("set_preset_mode", preset_mode="frost")
-            run.log("Hestia passe le thermostat du poêle hors gel : la maison est assez chaude.")
+            run.log("Hestia passe le thermostat du poêle hors gel pour arrêter le poêle.")
         _stop_begin(mem, now)
     _stop(run, mem, stove, thermostat, decision, ctx, answers)
     # 2. A silent stove: said once, with its plug.
@@ -266,7 +268,7 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
         if woke:
             run.log("Pendant le boost, la pièce du poêle descend trop : Hestia allume le poêle.", sent=False)
     elif action == "refuser" and (pilot_mem.get("refus") or {}).get("a") == fresh:
-        _refuse(run, mem, decision, mode)
+        _refuse(run, mem, decision, mode, _iso(ctx.get("ha_depuis")))
     elif action == "demander" and pilot_mem.get("demande") == fresh and not mem.get("question"):
         # The simulator only says it: the person answers the house's own question, not Hestia's.
         mem["question"] = None if blank else {"a": fresh, "sujet": "saison"}
@@ -317,7 +319,8 @@ def fan_only(stove: dict, pilot_mem: dict, now: datetime, copy_of: bool) -> tupl
 def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     """« Flamme + 1 » (1.0): while the stove lights or burns, its front fan at its lowest until the smoke reaches 110 °C
     (then it stays warm until the stove stops), then at the flame + 1, 5 at most. One order at most every 10 minutes,
-    and only while more than 6 of the day's orders are left: the start and the stop come first."""
+    up to the stove's daily cap (1.2.0b10, less `garde`, 0 by default): the flame keeps the last order for the fan,
+    and the stop passes over the cap."""
     seq = mem.get("ventilation") or {}
     levels = stove.get("ventilation_niveaux") or []
     state = stove.get("etat")
@@ -336,10 +339,15 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     warm = bool(seq.get("chaud")) or (state == "chauffe" and smoke is not None and smoke >= tuning.get("ventil_fumees_c"))
     seq["chaud"] = warm
     mem["ventilation"] = seq
+    # 1.2.0b3: while the other rooms ask the stove for heat and its own room is warm, a step or two more pushes the
+    # heat to them (Réglages › Avancé, « ventilation en plus pour la maison »; 0: never).
+    house = (stove.get("pilote") or {}).get("pour_maison") or {}
+    more = int(tuning.get("maison_ventil_cran") or 0) if house.get("pousse") else 0
     if warm and flame is not None:
-        top = min(int(flame) + 1, FAN_TOP)
+        top = min(int(flame) + 1 + more, FAN_TOP)
         want = max((x for x in levels if int(x) <= top), key=int, default=levels[0])
-        why = f"flamme {int(flame)} + 1" + (", le poêle se bride lui-même" if held else "")
+        why = (f"flamme {int(flame)} + 1" + (f" + {more} pour pousser la chaleur vers les autres pièces" if more else "")
+               + (", le poêle se bride lui-même" if held else ""))
     else:
         want, why = levels[0], f"au plus bas tant que les fumées sont sous {degrees(tuning.get('ventil_fumees_c'))}"
     current = stove.get("ventilation")
@@ -351,7 +359,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
         run.again(every, last)
         return
     writes, cap = stove.get("ecritures"), stove.get("ecritures_max")
-    if writes is not None and cap and cap - writes <= tuning.get("garde_ventil"):
+    if writes is not None and cap and cap - writes - int(tuning.get("garde")) < 1:
         return
     seq.update(a=run.now.isoformat(), voulu=want)
     run.stove("ventilation", valeur=want)
@@ -490,12 +498,17 @@ def _reason(decision: dict) -> str:
     return text.replace(" : il éteindrait son thermostat", "")
 
 
-def _refuse(run: _Run, mem: dict, decision: dict, mode: str | None) -> None:
+def _refuse(run: _Run, mem: dict, decision: dict, mode: str | None, started: datetime | None = None) -> None:
     """A start refused: the thermostat off when the reason must lock (too hot, the fire pot, an alarm, silence), as
-    the house's start manager does; the house warm enough, or the thermostat off: said only."""
+    the house's start manager does; the house warm enough, or the thermostat off: said only. Never a lock in the
+    first minutes after Home Assistant started (1.2.0b9, Frank, 29 November: the stove's cloud a few seconds behind,
+    Hestia locked its thermostat and stopped a stove that burnt well)."""
     text, reason = decision.get("texte") or "", _reason(decision)
     lock = next((key for key, words in (("brasier", "brasier"), ("surchauffe", "au-dessus de"), ("alarme", "en alarme"),
                                          ("muet", "ne répond pas")) if words in text), None)
+    if lock and started is not None and run.now - started < RESYNC_AFTER:
+        run.log(f"Pas de démarrage : {reason}. Home Assistant vient de démarrer : Hestia ne verrouille rien.", sent=False)
+        return
     title = {"brasier": "Démarrage annulé : brasier à nettoyer", "surchauffe": "Démarrage annulé : pièce trop chaude",
              "alarme": "Démarrage annulé : poêle en alarme", "muet": "Démarrage annulé : poêle injoignable"}.get(
                  lock, "Poêle non lancé" if "thermostat est éteint" in text else
@@ -622,7 +635,16 @@ def _stop(run: _Run, mem: dict, stove: dict, thermostat: dict, decision: dict, c
         seq["essais"] += 1
         seq["depuis"] = now.isoformat()
         run.stove("eteindre")
-        run.log("Hestia éteint le poêle." if seq["essais"] == 1 else f"Hestia renvoie l’ordre d’arrêt ({seq['essais']}/{tries}).")
+        writes, cap = stove.get("ecritures"), stove.get("ecritures_max")
+        if seq["essais"] == 1 and writes is not None and cap and writes >= cap:
+            # 1.2.0b10: the flame and the fan may use every order of the day; the stop passes over the cap, and says so.
+            text = (f"Hestia éteint le poêle au-delà du plafond : les {cap} ordres du jour étaient déjà passés. "
+                    "L’arrêt passe quand même ; plus aucun réglage avant minuit.")
+            run.say("plafond", "Poêle éteint au-delà du plafond", text)
+            run.log(text)
+        else:
+            run.log("Hestia éteint le poêle." if seq["essais"] == 1 else
+                    f"Hestia renvoie l’ordre d’arrêt ({seq['essais']}/{tries}).")
         run.again(HOUSE_STOP if run.blank else STOP_EVERY)
         return
     if seq["phase"] == "verif":

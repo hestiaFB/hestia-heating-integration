@@ -21,8 +21,10 @@ The thermostat of the stove decides how much to heat (its demand, in %); the pil
   minutes after the stove's flame last changed, unless two steps apart. The stove's daily writes keep 4 orders aside,
   to be able to stop it.
 - Stop: the thermostat at hors gel (frost), or off for 30 seconds (switched off from a known state with a preset, not
-  restored off by a restart), or the house warm enough for 2 minutes (no longer 1 °C under the set point, or not under
-  it at all in boost). Checked by the stove's state, its smoke under 60 °C, or its plug under 70 W.
+  restored off by a restart), or in its own safety. Never on the house's temperature (1.2.0b5, Frank, 29 November: the
+  stove stopped at 17 h 02 in a boost planned until 21 h, the house at 21.46 °C for 21.5 °C; « on le coupe uniquement
+  quand on passe en hors gel ou sur sécurité »): a house warm enough only refuses a start, and the flame follows the
+  room. Checked by the stove's state, its smoke under 60 °C, or its plug under 70 W.
 - The thermostat in its own safety (1.0.0b7: Versatile Thermostat without news of a probe switches itself off). For
   the outdoor probe alone: not a stop, the flame at its lowest until the thermostat comes back, the stop only when it
   lasts 2 hours (the room is still watched). For the room's probe, or when the thermostat does not say which: the
@@ -31,6 +33,13 @@ The thermostat of the stove decides how much to heat (its demand, in %); the pil
 - Safety: an alarm that lasts 2 minutes, or the stove's room over 28 °C while it burns: cut (the thermostat off, then
   the stove). A stove silent for 15 minutes: say so, nothing else.
 - A switch chosen in Réglages (« flamme au plus bas », like a switch that forces flame 1) asks for the lowest flame.
+- The house through the stove's room (1.2.0b3, Frank, 29 November: the stove's set point « ne concerne que le salon »,
+  the flame fell while the house was at 19 °C): the mean of the rooms the stove heats (Réglages; every heated room but
+  its own by default) against the stove's set point, as the stop rule weighs the house. 1 °C under: flame 3 at least;
+  2 °C under: flame 4 at least, whatever the stove's room asks. Never while one of them is at the stove's set point
+  or over (1.2.0b4: the heat rises upstairs, the mean hid a bedroom at 23 °C). Their own set points are not the measure: their
+  radiators hold them, and the stove is there to take over from them. The stove's room may then go over its set point
+  up to its ceiling (the « Pièce trop chaude » gap, 2 °C): there the flame goes back to 1 as before.
 
 In « flamme » mode (`steer()`): one order at a time (number.set_value on the stove's flame, as the house's
 modulation does), checked 5 minutes later; again at most every 10 minutes while the flame has not followed; 12 orders
@@ -42,7 +51,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from . import mild as mild_season, tuning
+from . import mild as mild_season, reach, tuning
 from .phrases import degrees, hour, number
 
 # The figures below are the defaults: since 1.0.0b3 each one may be set in Réglages › Avancé (engine/tuning.py, which
@@ -53,10 +62,13 @@ AHEAD_H, OVER_C = 0.25, 2.0     # flame 1 when the room would pass its set point
 OVER_LIMITS = (0.5, 5.0)
 RAISE_EVERY = timedelta(minutes=30)
 WRITES_KEPT, WRITES_DEFAULT = 4, 20
+CEILING_OVER_C = 1.0            # a room the stove heats well, this much over what it can expect from it: no push
+HOUSE_MODES = ("non", "suggestion", "oui")   # « Le poêle chauffe aussi les autres pièces » (1.2.0b6)
 HELD = timedelta(minutes=2)     # an alarm, or a house warm enough, counts once it lasts 2 minutes
 OFF_HELD = timedelta(seconds=30)
 SILENT = timedelta(minutes=15)
 START_SHOWN, ASK_SHOWN = timedelta(minutes=10), timedelta(minutes=15)
+STEP_WAIT = timedelta(minutes=10)  # a step to boost waits this long for a silent stove's state (1.2.0b9)
 OVERHEAT_C = 28.0               # the stove's room
 GAP_C = 1.0                     # the house must be this much under the set point to keep the stove (any gap in boost)
 MILD_ON_C, MILD_OFF_C = 18.0, 19.0
@@ -139,12 +151,15 @@ def warm_enough(house_c: float | None, target_c: float | None, preset: str | Non
 
 def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datetime,
            house_c: float | None = None, low: str | None = None, over_c: float | None = None,
-           outlook: dict | None = None) -> tuple[dict, dict, list[dict]]:
+           outlook: dict | None = None, whole: dict | None = None,
+           fan_follows: bool = False) -> tuple[dict, dict, list[dict]]:
     """(the decision, the new memory, the day's events: what Hestia would do and what the house did). `house_c`: the
     house's temperature (the sensor chosen in Réglages, else the average of its rooms). `low`: the name of the switch
     that asks for the lowest flame, when it is on. `over_c`: how far over its set point the stove's room is too hot
     (Réglages, else 2 °C). `outlook` (1.1.0b8): what the mild season reads ahead, {"fin": when the planning takes
-    the thermostat out of boost, "heures": Hestia Weather's hourly forecast, "dehors_c": outside now}."""
+    the thermostat out of boost, "heures": Hestia Weather's hourly forecast, "dehors_c": outside now}. `whole`
+    (1.2.0b3): the rooms the stove heats, {"c": their mean, "pieces": their names}. `fan_follows` (1.2.0b10): the fan
+    « Automatique, par Hestia » follows the flame, so the flame keeps the day's last order for the fan."""
     mem = {k: v for k, v in (memory or {}).items() if k not in ("jour", "demarrages", "cible", "hausse")}
     events: list[dict] = []
     at = hour(now)
@@ -232,12 +247,10 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
     overheat = room is not None and room > overheat_c
     # The fire pot, counted by Hestia (engine/granules.py): full, the next start waits for « J'ai nettoyé ».
     fire_pot = (stove.get("conso") or {}).get("brasier") or {}
-    # Hors gel's set point asks for no heat: the warm-enough rule is for boost and the other presets. Its count starts
-    # again when the preset changes (a stove adopted in boost is not stopped on the hors gel's old count).
+    # Hors gel's set point asks for no heat: the warm-enough rule is for boost and the other presets. It only refuses a
+    # start (1.2.0b5): a burning stove is never stopped on the house's temperature.
     warm = warm_enough(house_c, target_c, preset) and not lit_in_frost
-    if before_preset is not None and preset != before_preset:
-        mem["assez_chaud"] = None
-    warm_since = _held(mem, "assez_chaud", warm, None, now)
+    mem.pop("assez_chaud", None)
     mild_c = tuning.get("saison_douce_c")
     mild = not (house_c is not None and house_c < (mild_c + 1 if not mem.get("saison_douce", True) else mild_c))
     mem["saison_douce"] = mild
@@ -255,9 +268,25 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
 
     # The step up to boost (or on to heat, in boost), the stove off or lit by the house in the same moment.
     start = None
+    # 1.2.0b9 (Frank, 29 November, 19 h 42): a thermostat Versatile Thermostat restores after a restart (off without a
+    # preset while it loads, then boost) is not a step; nor a step while the stove has not spoken yet (its cloud a few
+    # seconds behind): that step waits for the stove's state, 10 minutes at most, and a stove silent for less than
+    # « poêle muet après » never refuses a start, never locks its thermostat.
     stepped = ((before_preset is not None and before_preset != "boost" and preset == "boost") or (
-        before_mode is not None and before_mode != "heat" and mode == "heat" and preset == "boost")) and not (
-        safety or back_from_safety)
+        before_mode is not None and before_mode != "heat" and before_preset is not None and mode == "heat"
+        and preset == "boost")) and not (safety or back_from_safety)
+    long_silent = bool(silent and silent_since and now - silent_since >= tuning.minutes("muet_min"))
+    waiting = _iso(mem.get("pas_attendu"))
+    if waiting and (now - waiting > STEP_WAIT or preset != "boost" or mode != "heat"):
+        mem["pas_attendu"] = waiting = None
+    if stepped and silent and not long_silent:
+        mem["pas_attendu"] = waiting = waiting or now
+        stepped = False
+    elif waiting and not silent:
+        mem["pas_attendu"] = None
+        stepped = not (safety or back_from_safety)
+    if isinstance(mem.get("pas_attendu"), datetime):
+        mem["pas_attendu"] = mem["pas_attendu"].isoformat()
     # Watching a boost (1.1.0b8): the room carried to its end now says the stove is needed (an evening colder than
     # forecast). Not while the question waits for the person, nor too close to the end of the boost.
     woke = None
@@ -266,7 +295,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         woke = _ahead(room, target_c, now, watch_end, outlook, mem)
         if woke["verdict"] != "allumer":
             woke = None
-    if (stepped or woke) and state != "extinction" and (not burning or before_state in ("eteint", "inconnu", "alarme")):
+    if (stepped or woke) and state != "extinction" and (not burning or known_before in ("eteint", "alarme")):
         if woke:
             mem["veille"] = None    # one start from a watch, whatever comes of it
         refusal = None
@@ -281,7 +310,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         elif alarm:
             refusal = (f"le poêle est en alarme ({stove.get('alarme_texte') or 'alarme'}) : il éteindrait son "
                        "thermostat")
-        elif silent:
+        elif long_silent:
             refusal = "le poêle ne répond pas : il éteindrait son thermostat"
         elif warm:
             refusal = f"{house_text} pour {degrees(target_c)} visés"
@@ -341,10 +370,10 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         decision = _decision("alerter", "Poêle injoignable", f"Le poêle ne répond plus depuis "
                              f"{number(tuning.get('muet_min'), 0)} minutes : le pilote vous préviendrait." + tail,
                              None, stove)
-    # 3. Stop: the thermostat says hors gel or is off, or the house is warm enough. A stove that burnt at the last word
-    #    it said counts as burning (the house's stop waits 2 minutes for its state, then sends anyway).
-    elif (burning or (silent and known_before in BURNING)) and (
-            wants_off or (warm and warm_since and now - warm_since >= tuning.minutes("chaud_min"))):
+    # 3. Stop: the thermostat says hors gel, is off or in its own safety; never the house's temperature (1.2.0b5). A
+    #    stove that burnt at the last word it said counts as burning (the stop waits 2 minutes for its state, then
+    #    sends anyway).
+    elif (burning or (silent and known_before in BURNING)) and wants_off:
         why = ("Le thermostat est passé hors gel." if preset == "frost" and not safety_long
                else f"Le thermostat est en sécurité depuis {_duration(tuning.get('securite_max_min'))} : la sonde "
                     "dehors ne donne plus de nouvelles." if safety_long
@@ -352,9 +381,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
                if wants_off and mem["securite_sonde"] == "piece"
                else "Le thermostat est en sécurité, sans dire quelle sonde ne donne plus de nouvelles : Hestia "
                     "l’arrête par prudence." if wants_off and mem["securite_sonde"] == "inconnue"
-               else "Le thermostat est éteint." if wants_off
-               else f"Assez chaud : {house_text} pour {degrees(target_c)} visés. Le pilote passerait le thermostat "
-                    "hors gel.")
+               else "Le thermostat est éteint.")
         decision = _decision("arreter", "Arrêter le poêle", why + f" Il éteindrait le poêle "
                              f"({number(tuning.get('arret_ordres'), 0)} tentatives au plus), puis vérifierait l’arrêt : "
                              f"son état, ses fumées sous {degrees(tuning.get('fumees_froides_c'))} ou sa prise sous "
@@ -378,7 +405,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
                              "minutes.", flame_set, stove)
     elif burning:
         decision = _flame(stove, now, demand, smooth, target_c, slope, flame_set, flame_since, lo, hi, low,
-                          OVER_C if over_c is None else over_c, mem["securite_sonde"])
+                          OVER_C if over_c is None else over_c, mem["securite_sonde"], whole, fan_follows)
     else:
         decision = _rest(stove, state, preset, wants_off, silent)
 
@@ -392,6 +419,12 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
     if decision["action"] in ACTS and key != before:
         events.insert(0, {"heure": at, "qui": "hestia", "texte": _would(decision), "accord": None})
     mem["dernier"] = key
+    # « En suggestion » (1.2.0b6): what Hestia would do for the other rooms, once each time it changes.
+    hint = decision.get("pour_maison") or {}
+    said = f"{hint.get('flamme')}" if hint.get("suggestion") else None
+    if said and said != mem.get("maison_dit"):
+        events.insert(0, {"heure": at, "qui": "hestia", "texte": hint["texte"], "accord": None})
+    mem["maison_dit"] = said
     # The probe the stove's thermostat is in safety for (1.0.0b7), for the stove's sentence.
     decision["securite"] = mem.get("securite_sonde")
     # The boost Hestia watches without the stove (1.1.0b8), for the stove's sentence and card.
@@ -417,12 +450,51 @@ def _ahead(room, target_c, now: datetime, end: datetime, outlook: dict, mem: dic
     return {"verdict": verdict, "fin_c": end_c, "texte": text}
 
 
+def house_need(whole: dict | None, target_c: float | None) -> dict | None:
+    """What the rooms the stove heats ask of it (1.2.0b6), against what each can expect from the stove: the stove's
+    set point plus its learned gap (engine/reach.py; heat rises, far rooms stay under), never its own set point (eco by
+    day in the bedrooms). Each room's lack, one hour ahead on its slope, counts by how much the stove heats it; their
+    weighted mean gives flame 3 (`maison_ecart_c`) or 4 (`maison_fort_c`). One room the stove heats well, more than
+    1 °C over what it can expect: nothing. {"flamme", "ecart", "texte"} or None."""
+    gap_on = tuning.get("maison_ecart_c")
+    if not whole or not gap_on or target_c is None:
+        return None
+    total = lack_sum = 0.0
+    worst = None
+    for r in whole.get("pieces") or []:
+        w, t = r.get("poids") or 0.0, r.get("t")
+        if w <= 0 or t is None:
+            continue
+        aim = target_c + (r["ecart"] if r.get("ecart") is not None else reach.GAP_FIRST)
+        if w >= 0.5 and t > aim + CEILING_OVER_C:
+            return None
+        lack = max(-CEILING_OVER_C, min(4.0, aim - (t + max(r.get("pente") or 0.0, 0.0))))
+        total += w
+        lack_sum += w * lack
+        if lack > 0 and (worst is None or w * lack > worst[0]):
+            worst = (w * lack, r, aim)
+    if not total or worst is None:
+        return None
+    gap = round(lack_sum / total, 1)
+    if gap < gap_on:
+        return None
+    _, room, aim = worst
+    flame = 4 if gap >= tuning.get("maison_fort_c") else 3
+    return {"flamme": flame, "ecart": gap,
+            "texte": f"{room['nom']} est à {degrees(room['t'])} et peut attendre {degrees(round(aim, 1))} du poêle"}
+
+
 def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo, hi, low=None, over_c=OVER_C,
-           safety=None) -> dict:
+           safety=None, whole=None, fan_follows=False) -> dict:
     """The flame, from the stove's current one: the house's modulation, step by step. `safety`: the probe the stove's
-    thermostat is in safety for (« dehors », « piece », « inconnue »), or None."""
+    thermostat is in safety for (« dehors », « piece », « inconnue »), or None. `whole`: the rooms the stove heats
+    (1.2.0b6): while they are under what they can expect from the stove, the flame stays high enough to heat them
+    through the stove's room, up to its ceiling; only said (`pour_maison.suggestion`) unless their mode is « oui »."""
     current = flame_set
     hot, why = False, ""
+    asked = house_need(whole, target_c) if (whole or {}).get("mode") != "non" else None
+    acting = (whole or {}).get("mode") == "oui"
+    need = asked if acting else None
     if safety == "dehors":
         hot, why = True, ("Le thermostat du poêle est en sécurité : la sonde dehors ne donne plus de nouvelles. La "
                           "pièce reste surveillée : flamme au plus bas jusqu’à son retour ; le poêle s’arrête si ça "
@@ -437,17 +509,24 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
         if projected > target_c + over_c:
             hot, why = True, (f"La pièce serait à {degrees(projected)} dans {number(ahead, 0)} min, plus de {degrees(over_c)} au-dessus "
                               f"de sa consigne ({degrees(target_c)}) : flamme au plus bas.")
-        elif current == lo and room >= target_c:
+        elif current == lo and need is None and room >= target_c:
             hot, why = True, (f"La pièce est à {degrees(room)}, à sa consigne ({degrees(target_c)}) ou au-dessus : "
+                              "la flamme reste au plus bas.")
+        elif current == lo and need is not None and room >= target_c + over_c - 0.5:
+            hot, why = True, (f"La pièce est à {degrees(room)}, près de son plafond ({degrees(target_c + over_c)}) : "
                               "la flamme reste au plus bas.")
     if hot:
         wanted = lo
-    elif demand is None:
+    elif demand is None and need is None:
         return _decision("garder", f"Flamme {flame_set}" if flame_set else "Flamme", "Le thermostat ne donne pas sa "
                          "demande : le pilote garde la flamme.", flame_set, stove)
     else:
-        wanted = flame_for(demand, current)
-        why = f"Le thermostat demande {number(demand, 0)} % : palier {wanted}."
+        wanted = flame_for(demand, current) if demand is not None else None
+        why = f"Le thermostat demande {number(demand, 0)} % : palier {wanted}." if wanted is not None else ""
+        if need is not None and (wanted is None or need["flamme"] > wanted):
+            wanted = need["flamme"]
+            why = (f"La pièce du poêle a presque ce qu’il lui faut, mais {need['texte']} : flamme {wanted} pour "
+                   f"chauffer les autres pièces, la pièce du poêle jusqu’à {degrees(target_c + over_c)} au plus.")
     wanted = max(lo, min(hi, wanted))
     if (current is not None and wanted > current and wanted - current < 2 and flame_since
             and now - flame_since < tuning.minutes("monter_min")):
@@ -456,12 +535,32 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
         wanted, why = current, why + (f" Il monterait dans {wait} min : au plus une hausse toutes les "
                                       f"{number(tuning.get('monter_min'), 0)} min.")
     writes, cap = stove.get("ecritures"), stove.get("ecritures_max") or WRITES_DEFAULT
-    if current is not None and wanted != current and writes is not None and writes >= cap - tuning.get("garde"):
-        wanted, why = current, why + (f" {writes} ordres sur {cap} aujourd’hui : il garde les derniers pour pouvoir "
-                                      "l’éteindre.")
+    # 1.2.0b10 (Frank, 29 November: « il faut que la ventilation suive la flamme sinon cela casse tout… on peut aller
+    # jusqu'à la limite pour la flamme et le ventilo, et déborder exceptionnellement pour éteindre le poêle »): the
+    # flame may use the day's orders up to the stove's cap (less `garde`, 0 by default), but with the fan by Hestia it
+    # keeps one for the fan to follow it. The stop is never held back by the cap.
+    left = None if writes is None else cap - writes - int(tuning.get("garde"))
+    orders_needed = 2 if fan_follows else 1
+    if current is not None and wanted != current and left is not None and left < orders_needed:
+        wanted, why = current, why + (
+            f" Les {cap} ordres du jour sont passés : plus de réglage de la flamme avant minuit. L’arrêt passe quand "
+            "même, au-delà du plafond." if writes >= cap else
+            f" {writes} ordres sur {cap} aujourd’hui : la flamme ne bouge plus, le dernier est pour que la ventilation "
+            "la suive." if fan_follows else
+            f" {writes} ordres sur {cap} aujourd’hui : plus de réglage de la flamme avant minuit. L’arrêt passe quand "
+            "même, au-delà du plafond.")
     action = "garder" if wanted == flame_set else "flamme"
     title = f"Flamme {wanted}" if action == "garder" else f"Flamme {flame_set} → {wanted}" if flame_set else f"Flamme {wanted}"
-    return _decision(action, title, why, wanted, stove)
+    decision = _decision(action, title, why, wanted, stove)
+    # The fan pushes the heat to the other rooms while the house drives the flame and the stove's room is warm.
+    decision["pour_maison"] = ({"ecart": need["ecart"], "pousse": not hot and room is not None and target_c is not None
+                           and room >= target_c} if need else None)
+    if not acting and asked and not hot and wanted is not None and asked["flamme"] > wanted:
+        # « En suggestion »: what Hestia would do for the other rooms, said in the journal, the flame untouched.
+        decision["pour_maison"] = {"suggestion": True, "flamme": asked["flamme"], "ecart": asked["ecart"],
+                                   "texte": f"Pour les autres pièces, Hestia monterait la flamme à {asked['flamme']} : "
+                                            f"{asked['texte']}."}
+    return decision
 
 
 def _rest(stove, state, preset, wants_off, silent) -> dict:

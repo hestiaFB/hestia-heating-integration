@@ -3,20 +3,26 @@ import {LitElement,html,css,nothing} from 'lit';
 /* The card's editor, laid out as the other bricks' (Hestia Énergie's tiles, then one Home Assistant form as Hestia
    Weather's and Hestia Confort's): what the card shows as tiles (an icon, a name, what it shows), then the room, the
    version and the optional title, and the tap in « Fonctionnalités ». Everything else is set in the « Chauffage » tab. */
-type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string};
+type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string;hold_action?:string};
 type Room={id:string;nom:string};
 type Hass={language?:string;callWS?:<T>(msg:Record<string,unknown>)=>Promise<T>};
-type Form={piece?:string;version?:string;name?:string;tap_action?:string};
+type Form={piece?:string;version?:string;name?:string;tap_action?:string;hold_action?:string};
 
-/** A tap on a room's card (the default, its thermostat, is not written). */
-export const TAP_CHOICES:[string,string][]=[['thermostat','Ouvrir le thermostat'],['page','Ouvrir la page de la pièce (onglet Chauffage)'],['none','Rien']];
+/** What a short or a long press does (1.2.0b7, as on Hestia Weather's card): the choices this card can do. The
+    card's own default is not written. */
+export const PRESS_CHOICES:Record<string,[string,string]>={volet:['volet','Déplier ou replier la carte'],thermostat:['thermostat','Ouvrir la fenêtre du thermostat'],
+ page:['page','Ouvrir sa page dans l’onglet Chauffage'],boost:['boost','Passer en Boost, et revenir au mode d’avant'],none:['none','Rien']};
+export const pressChoices=(card:string,small:boolean):[string,string][]=>
+ (card==='maison'?['page','none']:[...(small?['volet']:[]),'thermostat','page','boost','none']).map(k=>PRESS_CHOICES[k]);
+export const pressDefault=(card:string,small:boolean,kind:'tap'|'hold')=>kind==='hold'?'page':small?'volet':card==='piece'?'thermostat':'none';
 /** The versions of the clock cards: the whole clock (the default, not written), a compact one, one line (a room). */
 export const VERSIONS:[string,string][]=[['complete','Complète : l’horloge du jour en grand, sa légende'],
  ['compacte','Compacte : l’horloge en petit, à côté de sa phrase'],['ligne','Une ligne : le nom, la température, le mode']];
-const LABELS:Record<string,string>={piece:'Pièce',version:'Version',name:'Titre facultatif',tap_action:'Appui court'};
+const LABELS:Record<string,string>={piece:'Pièce',version:'Version',name:'Titre facultatif',tap_action:'Appui court',hold_action:'Appui long'};
 const HELPERS:Record<string,string>={name:'Vide : le titre de la carte.',
  version:'La compacte tient environ deux fois moins de hauteur ; les chiffres de chaque heure restent au survol.',
- tap_action:'Sur la carte, ailleurs que sur un bouton ou une heure de l’horloge.'};
+ tap_action:'Sur la carte, ailleurs que sur un bouton ou une heure de l’horloge.',
+ hold_action:'Une demi-seconde sur la carte. Au clavier : Maj + Entrée.'};
 
 export const FORMATS:[string,string,string,string][]=[
  ['maison','mdi:home-thermometer-outline','La maison','qui chauffe, chaque pièce, le froid de la nuit'],
@@ -50,11 +56,18 @@ export class HeatingEditor extends LitElement {
   const next:Config={...this.config!,...change};
   if(!next.name)delete next.name;
   if(next.card==='maison')delete next.card;      // the default card is not written
-  if(next.card!=='piece'){delete next.piece;delete next.court;delete next.tap_action;}
-  if(next.card!=='piece'&&next.card!=='poele')delete next.compacte;
+  const card=next.card??'maison';
+  if(card!=='piece'){delete next.piece;delete next.court;}
+  if(card!=='piece'&&card!=='poele')delete next.compacte;
+  if(card==='planning'){delete next.tap_action;delete next.hold_action;}
   if(!next.court)delete next.court;
   if(!next.compacte||next.court)delete next.compacte;
-  if(next.tap_action==='thermostat')delete next.tap_action;
+  // A press the card does by itself is not written; one it cannot do is dropped.
+  const small=!!next.compacte;
+  for(const [k,kind] of [['tap_action','tap'],['hold_action','hold']] as const){
+   const x=next[k];
+   if(x!=null&&(x===pressDefault(card,small,kind)||!pressChoices(card,small).some(([v])=>v===x)))delete next[k];
+  }
   this.config=next;
   this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));
  }
@@ -67,21 +80,21 @@ export class HeatingEditor extends LitElement {
    ...(card==='piece'&&rooms.length?[select('piece',rooms)]:[]),
    ...(card==='piece'?[select('version',VERSIONS)]:card==='poele'?[select('version',VERSIONS.slice(0,2))]:[]),
    {name:'name',selector:{text:{}}},
-   ...(card==='piece'?[{type:'expandable',name:'',title:'Fonctionnalités',icon:'mdi:tune-variant',flatten:true,expanded:false,
-     schema:[select('tap_action',TAP_CHOICES)]}]:[]),
+   ...(card!=='planning'?[{type:'expandable',name:'',title:'Fonctionnalités',icon:'mdi:tune-variant',flatten:true,expanded:false,
+     schema:[select('tap_action',pressChoices(card,!!this.config?.compacte)),select('hold_action',pressChoices(card,!!this.config?.compacte))]}]:[]),
   ];
  }
  private changed=(e:CustomEvent<{value:Form}>)=>{
   e.stopPropagation();
   const v=e.detail.value;
   this.set({...(v.piece?{piece:v.piece}:{}),name:(v.name??'').trim(),court:v.version==='ligne',compacte:v.version==='compacte',
-   ...(v.tap_action?{tap_action:v.tap_action}:{})});
+   ...(v.tap_action?{tap_action:v.tap_action}:{}),...(v.hold_action?{hold_action:v.hold_action}:{})});
  };
  protected render(){
   if(!this.config)return nothing;
   const c=this.config,card=c.card??'maison';
   const data:Form={piece:c.piece??this.rooms[0]?.id,version:c.court?'ligne':c.compacte?'compacte':'complete',name:c.name??'',
-   tap_action:c.tap_action??'thermostat'};
+   tap_action:c.tap_action??pressDefault(card,!!c.compacte,'tap'),hold_action:c.hold_action??pressDefault(card,!!c.compacte,'hold')};
   return html`<p class="note">Choisissez ce que montre la carte. Les thermostats lus, le poêle et les extensions se règlent dans
     <a href="/hestia/chauffage" @click=${follow}>l’onglet Chauffage</a>.</p>
    <div class="formats" role="radiogroup" aria-label="Format">${FORMATS.map(([value,icon,name,text])=>html`<button type="button" role="radio" aria-checked=${value===card}

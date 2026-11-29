@@ -27,9 +27,9 @@ class Figures(unittest.TestCase):
         self.assertEqual(tuning.clean(None), {})
         self.assertEqual(tuning.clean({"garde": 5, "surchauffe_c": 27.5, "debit_2": None}),
                          {"garde": 5, "surchauffe_c": 27.5})
-        for wrong, said in (({"garde": 1}, "gardés pour l’éteindre : entre 4 et 10, ou vide"),
+        for wrong, said in (({"garde": 11}, "gardés sous le plafond : entre 0 et 10, ou vide"),
                             ({"kwh_kg": 7}, "énergie d’un kilo : entre 3 et 6, ou vide"),
-                            ({"arret_ecart_c": 0.1}, "éteindre à moins de : entre 0,2 et 3, ou vide"),
+                            ({"arret_ecart_c": 0.1}, "pas d’allumage à moins de : entre 0,2 et 3, ou vide"),
                             ({"echecs": True}, "rendre la main après : entre 1 et 3, ou vide"),
                             ({"echecs": "3"}, "rendre la main après : entre 1 et 3, ou vide"),
                             ({"inconnu": 3}, "réglage avancé inconnu : inconnu"),
@@ -43,7 +43,7 @@ class Figures(unittest.TestCase):
         self.assertEqual(set(tuning.WORDS), set(tuning.SPEC))
         for key, (default, low, high) in tuning.SPEC.items():
             self.assertTrue(default is None or low <= default <= high, key)
-        self.assertEqual(tuning.defaults()["garde"], [4, 4, 10])
+        self.assertEqual(tuning.defaults()["garde"], [0, 0, 10])
         # The brick's promises and its safeties may only be made stricter.
         for key in ("flamme_max_jour", "echecs", "demarrages_max", "surchauffe_c", "alarme_min"):
             self.assertEqual(tuning.SPEC[key][0], tuning.SPEC[key][2], key)
@@ -130,7 +130,9 @@ class FanByHestia(unittest.TestCase):
         mem = {"ventilation_seule": {"chaud": True}}
         self.assertEqual(driver.fan_only(burning(), mem, NOW, True), ([], [], None))
         self.assertNotIn("ventilation_seule", mem)
-        self.assertEqual(driver.fan_only(burning(ecritures=19), {}, NOW, False)[0], [])
+        # 1.2.0b10: the fan goes up to the stove's cap.
+        self.assertEqual(driver.fan_only(burning(ecritures=25), {}, NOW, False)[0], [])
+        self.assertEqual(len(driver.fan_only(burning(ecritures=24), {}, NOW, False)[0]), 1)
 
 
 def stove_snapshot(**changes):

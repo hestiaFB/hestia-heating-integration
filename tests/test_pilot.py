@@ -6,7 +6,7 @@ from datetime import timedelta
 import unittest
 
 import maison_fictive as m
-from engine import house, mild, pilot
+from engine import house, mild, pilot, tuning
 
 NOW = m.NOW                                      # Friday 20 November 2026, 21 h 40
 
@@ -40,8 +40,8 @@ def safe(at, piece=None, dehors=None, preset="boost"):
                       sonde_dehors_a=(dehors or NOW - timedelta(minutes=61)).isoformat())
 
 
-def decide(s, t, mem, now=NOW, house_c=HOUSE_C, over_c=None, outlook=None):
-    return pilot.decide(s, t, mem, now, house_c, over_c=over_c, outlook=outlook)
+def decide(s, t, mem, now=NOW, house_c=HOUSE_C, over_c=None, outlook=None, whole=None):
+    return pilot.decide(s, t, mem, now, house_c, over_c=over_c, outlook=outlook, whole=whole)
 
 
 class Flame(unittest.TestCase):
@@ -118,15 +118,33 @@ class Flame(unittest.TestCase):
         decision, _, _ = decide(s, burning, seen(s, burning))
         self.assertEqual(decision["action"], "couper")
 
-    def test_it_keeps_four_orders_to_stop_the_stove(self):
-        s, t = stove("chauffe", 4, ecritures=21), thermostat("boost", demand=50)
+    def test_the_flame_goes_up_to_the_stove_s_cap(self):
+        # 1.2.0b10 (Frank, 29 November: « on peut aller jusqu'à la limite pour la flamme et le ventilo »).
+        t = thermostat("boost", demand=50)
+        s = stove("chauffe", 4, ecritures=24)
+        decision, _, _ = decide(s, t, seen(s, t))
+        self.assertEqual(decision["flamme"], 3)                       # the last order: still moved
+        s = stove("chauffe", 4, ecritures=25)
         decision, _, _ = decide(s, t, seen(s, t))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 4))
-        self.assertIn("21 ordres sur 25", decision["texte"])
+        self.assertIn("Les 25 ordres du jour sont passés", decision["texte"])
+        self.assertIn("L’arrêt passe quand même", decision["texte"])
         # A profile without a daily limit: 20, like the stove's extension.
-        s = stove("chauffe", 4, ecritures=16, ecritures_max=None)
+        s = stove("chauffe", 4, ecritures=20, ecritures_max=None)
         decision, _, _ = decide(s, t, seen(s, t))
-        self.assertIn("16 ordres sur 20", decision["texte"])
+        self.assertIn("Les 20 ordres du jour sont passés", decision["texte"])
+
+    def test_with_the_fan_by_hestia_the_flame_keeps_the_last_order_for_it(self):
+        # 1.2.0b10: a flame moved is always followed by the fan.
+        s, t = stove("chauffe", 3, ecritures=24), thermostat("boost", demand=80)
+        decision, _, _ = decide(s, t, seen(s, t))
+        self.assertEqual(decision["flamme"], 4)                       # without the fan by Hestia: still raised
+        decision, _, _ = pilot.decide(s, t, seen(s, t), NOW, HOUSE_C, fan_follows=True)
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 3))
+        self.assertIn("le dernier est pour que la ventilation la suive", decision["texte"])
+        s = stove("chauffe", 3, ecritures=23)
+        decision, _, _ = pilot.decide(s, t, seen(s, t), NOW, HOUSE_C, fan_follows=True)
+        self.assertEqual(decision["flamme"], 4)
 
     def test_the_house_moves_the_flame(self):
         s, t = stove("chauffe", 3), thermostat("boost", demand=80)
@@ -135,6 +153,115 @@ class Flame(unittest.TestCase):
         self.assertEqual([(e["texte"], e["accord"]) for e in events], [("La maison a mis la flamme à 4.", True)])
         _, _, events = decide(stove("chauffe", 2), t, mem, NOW + timedelta(minutes=1))
         self.assertEqual([(e["texte"], e["accord"]) for e in events][-1], ("La maison a mis la flamme à 2.", False))
+
+
+def room(nom, t, poids=1.0, ecart=0.0, pente=0.0):
+    return {"id": nom.lower(), "nom": nom, "t": t, "poids": poids, "ecart": ecart, "pente": pente}
+
+
+class TheHouseThroughTheStovesRoom(unittest.TestCase):
+    """1.2.0b6 (Frank, 29 November): the stove heats the other rooms by what each can expect from it (its set point
+    plus the room's learned gap), not by their own set points (eco by day in the bedrooms); by their weighted mean,
+    one hour ahead on their slopes; said only, unless « oui »."""
+
+    def whole(self, *rooms, mode="oui"):
+        return {"mode": mode, "pieces": list(rooms)}
+
+    def test_the_rooms_it_reaches_under_what_they_can_expect_flame_three_then_four(self):
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        # Upstairs expects the stove's set point (gap 0), the far room 3 °C under it.
+        cold = self.whole(room("Chambre", 20.6), room("Bureau", 20.2), room("Loin", 18.0, poids=0.3, ecart=-3.0))
+        decision, _, _ = decide(s, t, seen(s, t), whole=cold)
+        self.assertEqual((decision["action"], decision["flamme"]), ("flamme", 3))
+        self.assertIn("Bureau est à 20,2 °C et peut attendre 21,5 °C du poêle : flamme 3", decision["texte"])
+        self.assertTrue(decision["pour_maison"]["pousse"])
+        colder = self.whole(room("Chambre", 19.6), room("Bureau", 19.8))
+        decision, _, _ = decide(s, t, seen(s, t), whole=colder)
+        self.assertEqual(decision["flamme"], 4)
+        # The far room alone, at what it can expect: nothing.
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Loin", 18.5, poids=0.3, ecart=-3.0)))
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
+        self.assertIsNone(decision["pour_maison"])
+
+    def test_a_room_on_its_way_asks_nothing_more(self):
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 20.4, pente=1.2)))
+        self.assertEqual(decision["flamme"], 2)
+
+    def test_upstairs_over_what_it_can_expect_stops_the_push(self):
+        # 29 November: the bedrooms at 23,3 and 21,7 °C, a closed one at 18,1, a far one at 18,2.
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        house = self.whole(room("M", 23.3), room("A", 21.7), room("AL", 18.1, poids=0.0), room("P", 18.2, poids=0.3,
+                                                                                               ecart=-3.0))
+        decision, _, _ = decide(s, t, seen(s, t), whole=house)
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
+        self.assertIsNone(decision["pour_maison"])
+        # A room it heats only a little does not stop it; it only weighs a little on the mean.
+        weak = self.whole(room("Chambre", 19.5), room("Loin", 23.0, poids=0.3))
+        decision, _, _ = decide(s, t, seen(s, t), whole=weak)
+        self.assertEqual(decision["flamme"], 3)
+
+    def test_the_demand_wins_when_it_asks_more(self):
+        s = stove("chauffe", 5)
+        t = thermostat("boost", demand=90, room=20.0, target=21.5)
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.0)))
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 5))
+        self.assertFalse(decision["pour_maison"]["pousse"])
+
+    def test_the_stove_s_room_ceiling_brings_the_flame_back_to_one(self):
+        s = stove("chauffe", 4)
+        t = thermostat("boost", demand=0, room=23.4, slope=0.8, target=21.5)
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.0)))
+        self.assertEqual(decision["flamme"], 1)
+        s = stove("chauffe", 1)
+        decision, _, _ = decide(s, thermostat("boost", demand=0, room=23.1, target=21.5), seen(s, t),
+                                whole=self.whole(room("Chambre", 19.0)))
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 1))
+        decision, _, _ = decide(s, thermostat("boost", demand=0, room=22.8, target=21.5), seen(s, t),
+                                whole=self.whole(room("Chambre", 19.0)))
+        self.assertEqual(decision["flamme"], 4)
+
+    def test_in_suggestion_it_only_says_it_once(self):
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        cold = self.whole(room("Chambre", 19.6), mode="suggestion")
+        decision, mem, events = decide(s, t, seen(s, t), whole=cold)
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
+        self.assertEqual(decision["pour_maison"]["flamme"], 4)
+        self.assertTrue(decision["pour_maison"]["suggestion"])
+        self.assertEqual(events[0]["texte"], "Pour les autres pièces, Hestia monterait la flamme à 4 : Chambre est à "
+                                             "19,6 °C et peut attendre 21,5 °C du poêle.")
+        _, _, events = decide(s, t, mem, NOW + timedelta(minutes=1), whole=cold)
+        self.assertFalse([e for e in events if "autres pièces" in e["texte"]])
+        decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.6), mode="non"))
+        self.assertIsNone(decision["pour_maison"])
+
+    def test_off_in_advanced_settings_the_old_way(self):
+        s = stove("chauffe", 2)
+        t = thermostat("boost", demand=20, room=21.6, target=21.5)
+        tuning.set_values({"maison_ecart_c": 0})
+        try:
+            decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.0)))
+        finally:
+            tuning.set_values(None)
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 2))
+
+    def test_the_rooms_the_stove_heats(self):
+        rooms = [{"id": "salon", "nom": "Salon", "poele": True, "sources": [1], "temperature": 21.6, "consigne": 21.5},
+                 {"id": "chambre", "nom": "Chambre", "sources": [1], "temperature": 19.0, "consigne": 19.0, "pente": 0.3},
+                 {"id": "bureau", "nom": "Bureau", "sources": [1], "temperature": 18.0, "consigne": 18.0},
+                 {"id": "cellier", "nom": "Cellier", "sources": [1], "temperature": 12.0, "consigne": 7.0},
+                 {"id": "garage", "nom": "Garage", "sources": [], "temperature": 9.0}]
+        learned = {"pieces": {"chambre": {"poids": 1.0, "ecart": 0.8, "part": "beaucoup", "gain_h": 0.9}}}
+        whole = house.stove_rooms(rooms, (), learned, "oui")
+        self.assertEqual(whole["mode"], "oui")
+        self.assertEqual([(r["nom"], r["poids"], r["ecart"], r["pente"]) for r in whole["pieces"]],
+                         [("Chambre", 1.0, 0.8, 0.3), ("Bureau", 0.5, None, None)])
+        self.assertEqual(house.stove_rooms(rooms, ["bureau"])["mode"], "suggestion")
+        self.assertIsNone(house.stove_rooms(rooms, ["bureau", "chambre"]))
 
 
 class StartAndStop(unittest.TestCase):
@@ -165,13 +292,38 @@ class StartAndStop(unittest.TestCase):
     def test_refused_when_the_stove_or_its_room_is_not_safe(self):
         s, before = stove(), seen(stove(), thermostat("eco"))
         for case, text in ((dict(stove=stove(alarme=True, alarme_texte="Pellet")), "en alarme (Pellet)"),
-                           (dict(stove=stove("inconnu")), "le poêle ne répond pas"),
                            (dict(room=28.5), "la pièce du poêle est à 28,5 °C"),
                            (dict(mode="off"), "le thermostat est éteint")):
             decision, _, _ = decide(case.get("stove", s), thermostat("boost", room=case.get("room", 19.0),
                                                                      mode=case.get("mode", "heat")), before)
             self.assertEqual(decision["action"], "refuser", text)
             self.assertIn(text, decision["texte"])
+
+    def test_a_restart_is_not_a_step_nor_a_silent_stove(self):
+        # 1.2.0b9 (Frank, 29 November, 19 h 42): after a restart, Versatile Thermostat loads the stove's thermostat off
+        # without a preset, then restores its boost; the stove's cloud answers a few seconds later. Hestia locked the
+        # thermostat (« le poêle ne répond pas ») and stopped a stove that burnt well.
+        burning = stove("chauffe", 3)
+        loading = thermostat(None, mode="off")
+        _, mem, _ = decide(stove("inconnu"), loading, seen(burning, thermostat("boost"), etat_connu="chauffe"))
+        decision, mem, _ = decide(stove("inconnu"), thermostat("boost"), mem, NOW + timedelta(seconds=1))
+        self.assertNotIn(decision["action"], ("refuser", "demarrer", "arreter", "couper"))
+        decision, mem, _ = decide(burning, thermostat("boost", demand=60), mem, NOW + timedelta(seconds=6))
+        self.assertNotIn(decision["action"], ("refuser", "demarrer", "arreter", "couper"))
+
+    def test_a_step_waits_for_a_stove_silent_a_moment(self):
+        # A real step to boost while the cloud is a moment behind: no refusal, the start once the stove speaks.
+        off, eco = stove(), thermostat("eco")
+        decision, mem, _ = decide(stove("inconnu"), thermostat("boost"), seen(off, eco))
+        self.assertNotEqual(decision["action"], "refuser")
+        decision, mem, _ = decide(off, thermostat("boost"), mem, NOW + timedelta(seconds=20))
+        self.assertEqual(decision["action"], "demarrer")
+        # Silent for longer than « poêle muet après » (15 min): no start, the silent stove said.
+        long_ago = (NOW - timedelta(minutes=20)).isoformat()
+        decision, mem, _ = decide(stove("inconnu", depuis=long_ago), thermostat("boost"),
+                                  seen(stove("inconnu"), eco, muet=long_ago))
+        self.assertEqual(decision["action"], "alerter")
+        self.assertIn("le poêle ne répond pas", mem["refus"]["texte"])
 
     def test_the_mild_season_asks_first(self):
         s = stove()
@@ -374,16 +526,22 @@ class StartAndStop(unittest.TestCase):
         finally:
             tuning.set_values({})
 
-    def test_a_warm_house_stops_it_after_two_minutes(self):
+    def test_a_warm_house_never_stops_it(self):
+        # 1.2.0b5 (Frank, 29 November: stopped at 17 h 02 in a boost planned until 21 h, the house at 21.46 °C for
+        # 21.5 °C): only hors gel, the thermostat off or its safety stop a burning stove, never the house's temperature.
         s, t = stove("chauffe", 2), thermostat("comfort", demand=20, target=20.0)
         decision, mem, _ = decide(s, t, seen(s, t), house_c=19.5)
         self.assertEqual(decision["action"], "garder")
-        decision, _, _ = decide(s, t, mem, NOW + timedelta(minutes=2), house_c=19.5)
+        decision, _, _ = decide(s, t, mem, NOW + timedelta(hours=3), house_c=22.0)
+        self.assertNotIn(decision["action"], ("arreter", "couper"))
+        b = thermostat("boost", demand=0, target=21.5)
+        decision, mem, _ = decide(s, b, seen(s, b), house_c=21.5)
+        decision, _, _ = decide(s, b, mem, NOW + timedelta(minutes=30), house_c=21.6)
+        self.assertNotIn(decision["action"], ("arreter", "couper"))
+        # Hors gel still stops it.
+        decision, _, _ = decide(s, thermostat("frost", demand=0, target=14.0), mem, NOW + timedelta(minutes=31),
+                                house_c=21.6)
         self.assertEqual(decision["action"], "arreter")
-        self.assertIn("Assez chaud : la maison est à 19,5 °C pour 20 °C visés", decision["texte"])
-        # 1 °C under the set point, it keeps heating.
-        decision, _, _ = decide(s, t, mem, NOW + timedelta(minutes=2), house_c=18.9)
-        self.assertEqual(decision["action"], "garder")
 
     def test_a_stove_lit_by_hand_in_hors_gel_is_not_stopped(self):
         # 1.0.0b5: the thermostat left in hors gel since the afternoon (the stove off), the stove lit by hand: hors gel

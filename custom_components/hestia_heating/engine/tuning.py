@@ -22,9 +22,15 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "avance_min": (15, 5, 60),            # the room carried this far ahead to see it pass its set point
     "ventil_fumees_c": (110, 60, 200),    # the fan by Hestia: at its lowest while the smoke is under this
     "ventil_rythme_min": (10, 10, 60),     # the fan by Hestia: one change at most every this many minutes
+    # The house heated through the stove's room (1.2.0b3, Frank, 29 November: « la consigne du poêle ne concerne que le
+    # salon… le poêle baisse alors que la maison est toujours à 19 degrés »).
+    "maison_ecart_c": (0.5, 0, 3),        # the stove's rooms this far under what they can expect: flame 3 (0: never)
+    "maison_fort_c": (1.5, 1, 5),         # this far: flame 4 at least
+    "maison_ventil_cran": (1, 0, 2),      # the fan by Hestia this many steps higher then (0: never)
     # The changes written into the stove (its memory allows so many a day).
-    "garde": (4, 4, 10),                  # kept to be able to stop it: the flame stops there
-    "garde_ventil": (6, 6, 15),           # kept before the fan: the fan by Hestia stops there
+    # 1.2.0b10 (Frank, 29 November): the flame and the fan go up to the cap; the stop passes over it, and says so.
+    "garde": (0, 0, 10),                  # kept under the cap: the flame and the fan stop there (4 before 1.2.0b10)
+    "garde_ventil": (6, 6, 15),           # unused since 1.2.0b10, kept so that saved settings still load
     "flamme_max_jour": (12, 1, 12),       # flame orders from Hestia a day
     "verif_min": (5, 2, 15),              # each flame order checked after this
     "echecs": (3, 1, 3),                 # orders not followed in a day before Hestia lets go of the flame
@@ -42,8 +48,8 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     # 1.0.0b9: reached in 40 minutes at flame 5 in a house, the room at 21 °C).
     "consigne_poele": (28, 15, 35),
     # Stopping.
-    "arret_ecart_c": (1, 0.2, 3),         # the house no more than this under the set point: warm enough
-    "chaud_min": (2, 1, 30),              # warm enough for this long
+    "arret_ecart_c": (1, 0.2, 3),         # the house no more than this under the set point: warm enough, no start
+    "chaud_min": (2, 1, 30),              # unused since 1.2.0b5 (no stop on the house): kept so saved settings load
     "arret_ordres": (3, 1, 5),            # stop orders, 15 s apart
     "arret_verif_min": (25, 10, 60),      # the stop checked after this
     "fumees_froides_c": (60, 30, 100),    # the stove is out with its smoke under this
@@ -76,7 +82,9 @@ WORDS = {
     "palier_5": "flamme 5 dès", "palier_4": "flamme 4 dès", "palier_3": "flamme 3 dès", "marge": "marge entre paliers",
     "monter_min": "monter la flamme au plus toutes les", "avance_min": "regarder la pièce en avance de",
     "ventil_fumees_c": "ventilation au plus bas sous", "ventil_rythme_min": "changer la ventilation au plus toutes les",
-    "garde": "gardés pour l’éteindre", "garde_ventil": "gardés avant la ventilation",
+    "maison_ecart_c": "chauffer la maison dès", "maison_fort_c": "chauffer fort la maison dès",
+    "maison_ventil_cran": "ventilation en plus pour la maison",
+    "garde": "gardés sous le plafond", "garde_ventil": "gardés avant la ventilation (plus utilisé)",
     "flamme_max_jour": "changements de flamme par jour", "verif_min": "vérifier chaque changement après",
     "echecs": "rendre la main après", "saison_douce_c": "saison douce à partir de",
     "douce_besoin_c": "allumer sans demander sous la consigne de",
@@ -85,7 +93,7 @@ WORDS = {
     "recharge_s": "attendre après le rechargement", "demarrages_max": "allumages par jour",
     "consigne_poele": "température réglée dans le poêle",
     "reservoir_ecart_c": "fumées sous leur niveau habituel de", "reservoir_chute_c": "ou fumées tombées en 10 min de",
-    "reservoir_stable_min": "flamme inchangée depuis", "arret_ecart_c": "éteindre à moins de",
+    "reservoir_stable_min": "flamme inchangée depuis", "arret_ecart_c": "pas d’allumage à moins de",
     "chaud_min": "maison assez chaude depuis", "arret_ordres": "ordres d’arrêt",
     "arret_verif_min": "vérifier l’arrêt après", "fumees_froides_c": "fumées froides sous",
     "prise_repos_w": "prise au repos sous", "prise_reponse_min": "attendre avant de couper la prise",

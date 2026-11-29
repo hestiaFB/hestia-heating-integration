@@ -157,6 +157,23 @@ def from_history(day: str, rooms: dict[str, list[dict]], stove: list[float] | No
     return close(day)
 
 
+# A past day read again once to find its outdoor temperature (1.2.0b2): the days read before had none.
+READING = 2
+
+
+def outdoor_gaps(day: dict) -> bool:
+    """Whether some hour of a closed day has no outdoor temperature."""
+    have = day.get("dehors") or ()
+    return len(have) < HOURS or any(v is None for v in have)
+
+
+def fill_outdoor(day: dict, hours: list) -> None:
+    """Fills the hours of a closed day that have no outdoor temperature with `hours` (24 values or None)."""
+    have = list(day.get("dehors") or [None] * HOURS)
+    have += [None] * (HOURS - len(have))
+    day["dehors"] = [have[h] if have[h] is not None else (hours[h] if h < len(hours) else None) for h in range(HOURS)]
+
+
 def known_hours(day: dict) -> int:
     """How many hours of a closed day have a temperature in some room: a day nothing was seen in is worth nothing."""
     return sum(1 for h in range(HOURS) if any((r.get("t") or [None] * HOURS)[h] is not None

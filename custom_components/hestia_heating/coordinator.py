@@ -20,7 +20,7 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import reader
+from . import reader, stove_errors
 from .house_journal import HouseJournal
 from .energy_share import EnergyShare
 from .const import API_KEY, DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
@@ -54,7 +54,9 @@ DEFAULTS = {"sources": {}, "extensions": {}, "poele_thermostat": None, "poele_pr
             "flamme_manuelle": False, "avance": {}, "types": {}, "poele_eco_stop": True, "equipements": None,
             # 1.2.0b1, the report card: the heated surface (m²) until the socle's « Ma maison » gives it, and the
             # degree-days of a normal year here (None: France's mean).
-            "surface_chauffee": None, "dju_an": None}
+            "surface_chauffee": None, "dju_an": None,
+            # 1.2.0b3: the rooms left out of those the stove heats through its own (all the others by default).
+            "poele_pieces_exclues": [], "poele_maison": "suggestion"}
 # What heats a house, as the guide asks it (1.0.0b3).
 EQUIPMENT = ("radiateur", "poele", "clim", "plancher")
 # What the pellets settings may be (Réglages): the fire pot's threshold, a bag's price and weight.
@@ -295,6 +297,9 @@ class HeatingCoordinator:
                         flamme_manuelle=self.settings.get("flamme_manuelle") is True,
                         types=self.settings.get("types") or {},
                         trop_chaud=self.settings.get("trop_chaud_ecart"),
+                        poele_pieces_exclues=self.settings.get("poele_pieces_exclues") or [],
+                        poele_maison=self.settings.get("poele_maison") or "suggestion",
+                        poele_apprend=self.house_journal.stove_reach(),
                         simulateur=self.settings.get("pilote_simulateur") is True,
                         autorises=self.settings.get("planning_autorises") or [],
                         granules_memoire=self.pellets_memory, granules_reglages=self._pellet_settings(),
@@ -685,6 +690,32 @@ class HeatingCoordinator:
             self._pellets_saved = time.monotonic()
             self._save_state()
 
+    async def async_stove_button(self, gesture: str, context: Context | None = None) -> dict:
+        """The card's « Allumer » or « Éteindre » (1.2.0b8): the user's press, sent with the user's context, the order
+        rebuilt here from the stove's view (never taken from the browser). What the stove's integration logs while
+        the call runs comes back to the card: some integrations log a cloud's refusal and return as if it had passed.
+        Refused for a stove copied from another house. {"ok": bool, "erreur": text or None}."""
+        stove = self.data.get("poele") or {}
+        if not stove:
+            raise ValueError("Pas de poêle trouvé.")
+        if stove.get("copie"):
+            raise ValueError("Poêle recopié d’une autre maison : rien ne lui est envoyé.")
+        order = (stove.get("boutons") or {}).get(gesture)
+        if not order:
+            raise ValueError(f"Ce poêle n’a pas d’ordre « {gesture} ».")
+        domain, service = order["service"].split(".", 1)
+        profile = (self.found.stove or {}).get("profile") if self.found else None
+        names = stove_errors.loggers_of(getattr(profile, "integration", None))
+        with stove_errors.catch(names) as said:
+            try:
+                await self.hass.services.async_call(
+                    domain, service, {**(order.get("donnees") or {}), "entity_id": order["entity_id"]},
+                    blocking=True, context=context)
+            except Exception as err:  # noqa: BLE001 - whatever the service raised is the answer to the press
+                return {"ok": False, "erreur": f"le poêle n’a pas pris l’ordre : {err}"}
+        why = stove_errors.refusal(said)
+        return {"ok": why is None, "erreur": why}
+
     async def async_fire_pot_cleaned(self) -> None:
         """« J'ai nettoyé » : the fire pot's count starts again now. Written at once. The whole pilot hears it too (its
         lock of the fire pot is lifted)."""
@@ -816,6 +847,11 @@ class HeatingCoordinator:
         allowed = changes.get("planning_autorises", [])
         if not isinstance(allowed, list) or not all(isinstance(t, str) and t.startswith("climate.") for t in allowed):
             raise ValueError("thermostats autorisés illisibles")
+        left_out = changes.get("poele_pieces_exclues", [])
+        if not isinstance(left_out, list) or not all(isinstance(r, str) for r in left_out):
+            raise ValueError("pièces chauffées par le poêle illisibles")
+        if changes.get("poele_maison", "suggestion") not in ("non", "suggestion", "oui"):
+            raise ValueError("« le poêle chauffe aussi les autres pièces » illisible")
         low = changes.get("pilote_flamme_basse")
         if low is not None and not (isinstance(low, str) and low.startswith("input_boolean.")):
             raise ValueError("interrupteur « flamme au plus bas » illisible")

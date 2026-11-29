@@ -672,6 +672,46 @@ async def past_day(hass: HomeAssistant, start: datetime, end: datetime, climates
         return {}, {}
 
 
+async def outdoor_hours(hass: HomeAssistant, place: str | None, start: datetime) -> list[float | None]:
+    """A past day's outdoor temperature, hour by hour (24 values, None where unknown), from the long-term statistics
+    (their hourly mean) of the temperature sensor of Hestia Weather's station (1.2.0b2). Versatile Thermostat leaves its
+    outdoor temperature out of the recorder, so a past day read from its thermostats has none. Only the sensor Hestia
+    Weather's interface names is read, never its settings. All None without it."""
+    out: list[float | None] = [None] * 24
+    api = weather_api(hass)
+    if api is None:
+        return out
+    try:
+        sensor = ((api.station(place) or {}).get("sensors") or {}).get("temperature")
+    except Exception as err:  # noqa: BLE001 - another brick's trouble never stops this one
+        _LOGGER.debug("Hestia Weather's station unavailable: %s", err)
+        return out
+    if not sensor:
+        return out
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.components.recorder.statistics import statistics_during_period
+
+    end = start + timedelta(days=1)
+
+    def read():
+        return statistics_during_period(hass, start, end, {sensor}, "hour", {"temperature": "°C"}, {"mean"})
+
+    try:
+        rows = (await get_instance(hass).async_add_executor_job(read)).get(sensor) or []
+    except Exception as err:  # noqa: BLE001 - no recorder, or a database hiccup: nothing known
+        _LOGGER.debug("Statistics unavailable for %s: %s", sensor, err)
+        return out
+    for row in rows:
+        begin, mean = row.get("start"), row.get("mean")
+        if mean is None:
+            continue
+        when = (dt_util.as_local(dt_util.utc_from_timestamp(begin)) if isinstance(begin, (int, float))
+                else dt_util.as_local(begin))
+        if when.date() == start.date():
+            out[when.hour] = round(float(mean), 2)
+    return out
+
+
 async def hourly_rows(hass: HomeAssistant, stat: str, unit: str, start: datetime,
                       end: datetime) -> list[tuple[datetime, float]]:
     """A counter's hourly statistics between `start` and `end` (a past day): no « since the last statistic »."""
