@@ -48,7 +48,7 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "consigne_poele": (28, 15, 35),
     # Stopping.
     "arret_ecart_c": (1, 0.2, 3),         # the house no more than this under the set point: warm enough, no start
-    "chaud_min": (2, 1, 30),              # unused since 1.2.0b6 (no stop on the house): kept so saved settings load
+    "chaud_min": (2, 1, 30),              # unused since 1.2.0b5 (no stop on the house): kept so saved settings load
     "arret_ordres": (3, 1, 5),            # stop orders, 15 s apart
     "arret_verif_min": (25, 10, 60),      # the stop checked after this
     "fumees_froides_c": (60, 30, 100),    # the stove is out with its smoke under this

@@ -255,7 +255,7 @@ L’escalier est **une seule fonction**, appelée par le pilote et par l’affic
 
 - le préréglage qui passe en hors gel ;
 - le thermostat éteint **depuis 30 s**, et seulement s’il était avant dans un état connu, avec un préréglage (pas un retour de redémarrage) ; éteint par sa propre sécurité, il compte aussi, sauf pour la sonde dehors seule (voir « Les sécurités ») ;
-- **jamais la température de la maison** (1.2.0b6). Elle ne fait que refuser un démarrage au passage en boost ; un poêle qui brûle garde sa flamme, qui suit la pièce. *Pourquoi : le 29 novembre, Hestia a arrêté le poêle à 17 h 02 en plein boost prévu jusqu’à 21 h, la maison à 21,46 °C pour 21,5 °C, sans que rien ne le dise sur la carte. Choix de Frank : « on le coupe uniquement quand on passe en hors gel ou sur sécurité ».*
+- **jamais la température de la maison** (1.2.0b5). Elle ne fait que refuser un démarrage au passage en boost ; un poêle qui brûle garde sa flamme, qui suit la pièce. *Pourquoi : le 29 novembre, Hestia a arrêté le poêle à 17 h 02 en plein boost prévu jusqu’à 21 h, la maison à 21,46 °C pour 21,5 °C, sans que rien ne le dise sur la carte. Choix de Frank : « on le coupe uniquement quand on passe en hors gel ou sur sécurité ».*
 
 Un thermostat **déjà** éteint ne déclenche rien : les sécurités et le bouton Éteindre lancent alors l’arrêt eux-mêmes.
 

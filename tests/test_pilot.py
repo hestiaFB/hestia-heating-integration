@@ -451,7 +451,7 @@ class StartAndStop(unittest.TestCase):
             tuning.set_values({})
 
     def test_a_warm_house_never_stops_it(self):
-        # 1.2.0b6 (Frank, 29 November: stopped at 17 h 02 in a boost planned until 21 h, the house at 21.46 °C for
+        # 1.2.0b5 (Frank, 29 November: stopped at 17 h 02 in a boost planned until 21 h, the house at 21.46 °C for
         # 21.5 °C): only hors gel, the thermostat off or its safety stop a burning stove, never the house's temperature.
         s, t = stove("chauffe", 2), thermostat("comfort", demand=20, target=20.0)
         decision, mem, _ = decide(s, t, seen(s, t), house_c=19.5)

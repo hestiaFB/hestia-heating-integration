@@ -332,7 +332,7 @@ class Stop(unittest.TestCase):
         self.assertEqual(gestures(orders), ["eteindre"])
 
     def test_the_house_warm_enough_never_stops_a_burning_stove(self):
-        # 1.2.0b6: no hors gel, no stop, however long the house stays at its set point.
+        # 1.2.0b5: no hors gel, no stop, however long the house stays at its set point.
         p = Pilot()
         hot = stove("chauffe", 3, **HOT)
         p.look(hot, thermostat("boost"), house_c=21.5)

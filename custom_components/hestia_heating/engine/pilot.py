@@ -21,7 +21,7 @@ The thermostat of the stove decides how much to heat (its demand, in %); the pil
   minutes after the stove's flame last changed, unless two steps apart. The stove's daily writes keep 4 orders aside,
   to be able to stop it.
 - Stop: the thermostat at hors gel (frost), or off for 30 seconds (switched off from a known state with a preset, not
-  restored off by a restart), or in its own safety. Never on the house's temperature (1.2.0b6, Frank, 29 November: the
+  restored off by a restart), or in its own safety. Never on the house's temperature (1.2.0b5, Frank, 29 November: the
   stove stopped at 17 h 02 in a boost planned until 21 h, the house at 21.46 °C for 21.5 °C; « on le coupe uniquement
   quand on passe en hors gel ou sur sécurité »): a house warm enough only refuses a start, and the flame follows the
   room. Checked by the stove's state, its smoke under 60 °C, or its plug under 70 W.
@@ -243,7 +243,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
     # The fire pot, counted by Hestia (engine/granules.py): full, the next start waits for « J'ai nettoyé ».
     fire_pot = (stove.get("conso") or {}).get("brasier") or {}
     # Hors gel's set point asks for no heat: the warm-enough rule is for boost and the other presets. It only refuses a
-    # start (1.2.0b6): a burning stove is never stopped on the house's temperature.
+    # start (1.2.0b5): a burning stove is never stopped on the house's temperature.
     warm = warm_enough(house_c, target_c, preset) and not lit_in_frost
     mem.pop("assez_chaud", None)
     mild_c = tuning.get("saison_douce_c")
@@ -349,7 +349,7 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         decision = _decision("alerter", "Poêle injoignable", f"Le poêle ne répond plus depuis "
                              f"{number(tuning.get('muet_min'), 0)} minutes : le pilote vous préviendrait." + tail,
                              None, stove)
-    # 3. Stop: the thermostat says hors gel, is off or in its own safety; never the house's temperature (1.2.0b6). A
+    # 3. Stop: the thermostat says hors gel, is off or in its own safety; never the house's temperature (1.2.0b5). A
     #    stove that burnt at the last word it said counts as burning (the stop waits 2 minutes for its state, then
     #    sends anyway).
     elif (burning or (silent and known_before in BURNING)) and wants_off:
