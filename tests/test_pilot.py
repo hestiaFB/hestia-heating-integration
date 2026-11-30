@@ -55,7 +55,9 @@ class Flame(unittest.TestCase):
         self.assertEqual(pilot.flame_for(60, 1), 3)        # flame 1 is never held by the margin
         self.assertIsNone(pilot.flame_for(None, 3))
 
-    def test_down_at_once_up_thirty_minutes_after_the_last_change(self):
+    def test_down_at_once_when_set_so_up_thirty_minutes_after_the_last_change(self):
+        tuning.set_values({"baisser_min": 0})
+        self.addCleanup(tuning.set_values, None)
         s, t = stove("chauffe", 4), thermostat("boost", demand=50)
         decision, mem, events = decide(s, t, seen(s, t))
         self.assertEqual((decision["action"], decision["flamme"], decision["titre"]), ("flamme", 3, "Flamme 4 → 3"))
@@ -80,27 +82,72 @@ class Flame(unittest.TestCase):
         decision, _, _ = decide(s, t, seen(s, t))
         self.assertEqual((decision["action"], decision["flamme"]), ("flamme", 5))
 
-    def test_flame_one_before_the_room_passes_its_set_point_and_while_it_is_there(self):
+    def test_too_hot_gives_flame_two_and_flame_one_only_once_accepted(self):
         # 1.0: too hot at 2 °C over the set point (Frank: 0.5 °C was too little), unless Réglages say otherwise.
+        # 1.2.0b14 (Frank, 30 November: 18 writes a day): the lowest flame is 2; flame 1 once accepted.
         s, t = stove("chauffe", 3), thermostat("boost", demand=90, room=22.9, slope=0.8)
         decision, _, _ = decide(s, t, seen(s, t))
-        self.assertEqual(decision["flamme"], 1)
+        self.assertEqual(decision["flamme"], 2)
         self.assertIn("23,1 °C dans 15 min, plus de 2 °C au-dessus", decision["texte"])
+        self.assertNotIn("question_flamme1", decision)          # the house is cold: no question
+        decision, _, _ = decide(s, t, seen(s, t, flamme1={"etat": "oui", "a": NOW.isoformat()}))
+        self.assertEqual(decision["flamme"], 1)
         mild = thermostat("boost", demand=90, room=21.4, slope=0.8)
         decision, _, _ = decide(s, mild, seen(s, mild))
         self.assertEqual(decision["flamme"], 5)
         decision, _, _ = decide(s, mild, seen(s, mild), over_c=0.5)
-        self.assertEqual(decision["flamme"], 1)
+        self.assertEqual(decision["flamme"], 2)
         self.assertIn("21,6 °C dans 15 min, plus de 0,5 °C au-dessus", decision["texte"])
         # A falling slope does not count: the demand's step again.
         decision, _, _ = decide(s, thermostat("boost", demand=60, room=21.4, slope=-2), seen(s, t))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 3))
-        # At 1, it stays there while the room is at its set point; under it, back to the demand's step.
-        s = stove("chauffe", 1)
-        decision, _, _ = decide(s, thermostat("boost", demand=50, room=21.0), seen(s, t))
+        # Accepted, at 1, it stays there while the room is at its set point; under it, back to the demand's step.
+        s, ok = stove("chauffe", 1), {"flamme1": {"etat": "oui", "a": NOW.isoformat()}}
+        decision, _, _ = decide(s, thermostat("boost", demand=50, room=21.0), seen(s, t, **ok))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 1))
-        decision, _, _ = decide(s, thermostat("boost", demand=50, room=20.8), seen(s, t))
+        decision, _, _ = decide(s, thermostat("boost", demand=50, room=20.8), seen(s, t, **ok))
         self.assertEqual(decision["flamme"], 3)
+        # Not accepted: up to 2.
+        decision, _, _ = decide(s, thermostat("boost", demand=50, room=21.0), seen(s, t))
+        self.assertEqual(decision["flamme"], 2)
+
+    def test_flame_one_is_asked_once_with_the_house_at_its_set_point(self):
+        s, t = stove("chauffe", 2), thermostat("boost", demand=0, room=23.4, slope=0.8, target=21.5)
+        decision, mem, _ = decide(s, t, seen(s, t), house_c=21.3)
+        self.assertEqual(decision["flamme"], 2)
+        self.assertIn("la maison est à 21,3 °C", decision["question_flamme1"])
+        self.assertEqual(mem["flamme1"]["etat"], "demande")
+        decision, mem, _ = decide(s, t, mem, now=NOW + timedelta(minutes=1), house_c=21.3)
+        self.assertNotIn("question_flamme1", decision)
+        self.assertIn("attend votre réponse", decision["texte"])
+        # The answer holds for one burn.
+        _, mem, _ = decide(stove("eteint"), thermostat("frost"), {**mem, "flamme1": {"etat": "non"}})
+        self.assertIsNone(mem["flamme1"])
+
+    def test_flame_one_without_asking_four_degrees_over(self):
+        s = stove("chauffe", 3)
+        t = thermostat("boost", demand=0, room=25.6, target=21.5)
+        decision, _, _ = decide(s, t, seen(s, t))
+        self.assertEqual(decision["flamme"], 1)
+        self.assertIn("4 °C au-dessus de sa consigne", decision["texte"])
+
+    def test_down_once_the_demand_stays_low_twenty_minutes_straight_to_the_step(self):
+        # 1.2.0b14: on 30 November 5 → 4 → 3 → 2 in 24 minutes, six writes with the fan.
+        s = stove("chauffe", 5)
+        t = thermostat("boost", demand=0, room=21.5, target=21.5)
+        decision, mem, _ = decide(s, t, seen(s, t))
+        self.assertEqual((decision["action"], decision["flamme"]), ("garder", 5))
+        self.assertIn("Elle baisserait à 2 dans 21 min", decision["texte"])
+        decision, mem, _ = decide(s, t, mem, now=NOW + timedelta(minutes=20))
+        self.assertEqual(decision["flamme"], 2)
+        # The demand back up in between: the wait starts again.
+        decision, mem, _ = decide(s, t, seen(s, t))
+        up = thermostat("boost", demand=95, room=21.0, target=21.5)
+        decision, mem, _ = decide(s, up, mem, now=NOW + timedelta(minutes=10))
+        self.assertIsNone(mem["baisse_depuis"])
+        # A room too hot goes down at once.
+        hot = thermostat("boost", demand=0, room=23.4, slope=1.0, target=21.5)
+        self.assertEqual(decide(s, hot, seen(s, hot))[0]["flamme"], 2)
 
     def test_flame_one_reads_the_smoothed_temperature_not_a_puff_on_the_probe(self):
         # A puff of hot air from the stove: the live temperature jumps, the slope with it; the smoothed one does not.
@@ -108,10 +155,10 @@ class Flame(unittest.TestCase):
         puff = thermostat("boost", demand=95, room=20.3, slope=8.0, target=21.5, temperature_lissee=19.7)
         decision, _, _ = decide(s, puff, seen(s, puff))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 5))
-        # The smoothed temperature itself on its way past the set point: flame 1, and the text says it.
+        # The smoothed temperature itself on its way past the set point: the lowest flame allowed, and the text says it.
         hot = thermostat("boost", demand=95, room=23.4, slope=2.0, target=21.5, temperature_lissee=23.1)
         decision, _, _ = decide(s, hot, seen(s, hot))
-        self.assertEqual(decision["flamme"], 1)
+        self.assertEqual(decision["flamme"], 2)
         self.assertIn("23,6 °C dans 15 min", decision["texte"])
         # Over 28 °C, the safety reads the live temperature.
         burning = thermostat("boost", demand=95, room=28.5, slope=0.0, target=21.5, temperature_lissee=27.5)
@@ -119,6 +166,8 @@ class Flame(unittest.TestCase):
         self.assertEqual(decision["action"], "couper")
 
     def test_the_flame_goes_up_to_the_stove_s_cap(self):
+        tuning.set_values({"baisser_min": 0})
+        self.addCleanup(tuning.set_values, None)
         # 1.2.0b10 (Frank, 29 November: « on peut aller jusqu'à la limite pour la flamme et le ventilo »).
         t = thermostat("boost", demand=50)
         s = stove("chauffe", 4, ecritures=24)
@@ -211,16 +260,16 @@ class TheHouseThroughTheStovesRoom(unittest.TestCase):
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 5))
         self.assertFalse(decision["pour_maison"]["pousse"])
 
-    def test_the_stove_s_room_ceiling_brings_the_flame_back_to_one(self):
+    def test_the_stove_s_room_ceiling_brings_the_flame_back_to_the_lowest(self):
         s = stove("chauffe", 4)
         t = thermostat("boost", demand=0, room=23.4, slope=0.8, target=21.5)
         decision, _, _ = decide(s, t, seen(s, t), whole=self.whole(room("Chambre", 19.0)))
-        self.assertEqual(decision["flamme"], 1)
-        s = stove("chauffe", 1)
-        decision, _, _ = decide(s, thermostat("boost", demand=0, room=23.1, target=21.5), seen(s, t),
+        self.assertEqual(decision["flamme"], 2)
+        s, ok = stove("chauffe", 1), {"flamme1": {"etat": "oui", "a": NOW.isoformat()}}
+        decision, _, _ = decide(s, thermostat("boost", demand=0, room=23.1, target=21.5), seen(s, t, **ok),
                                 whole=self.whole(room("Chambre", 19.0)))
         self.assertEqual((decision["action"], decision["flamme"]), ("garder", 1))
-        decision, _, _ = decide(s, thermostat("boost", demand=0, room=22.8, target=21.5), seen(s, t),
+        decision, _, _ = decide(s, thermostat("boost", demand=0, room=22.8, target=21.5), seen(s, t, **ok),
                                 whole=self.whole(room("Chambre", 19.0)))
         self.assertEqual(decision["flamme"], 4)
 
@@ -632,7 +681,17 @@ def steer(s, t, mem, now=NOW, copy=False):
     return order, status, mem, events, decision
 
 
-class FlameMode(unittest.TestCase):
+class AtOnce(unittest.TestCase):
+    """The flame down at once (Réglages › Avancé, « baisser la flamme au plus toutes les » at 0), as before 1.2.0b14."""
+
+    def setUp(self):
+        tuning.set_values({"baisser_min": 0})
+
+    def tearDown(self):
+        tuning.set_values(None)
+
+
+class FlameMode(AtOnce):
     """« Flamme » (0.5): Hestia sets the flame itself, one order at a time, and lets go when someone else sets it."""
 
     def test_it_sends_the_flame_once_then_checks_it(self):
@@ -795,3 +854,35 @@ class TheHouseView(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheEveningOf30November(unittest.TestCase):
+    """1.2.0b14: the evening that cost Frank 10 writes, replayed minute by minute. Before: 5 → 4 → 3 → 2 → 1, four
+    flame changes (and as many for the fan)."""
+
+    def test_two_flame_changes_instead_of_four(self):
+        start = NOW.replace(hour=17, minute=13)
+        flame, since, changes, mem = 5, start, [], {}
+
+        def at(minute):
+            # (demand, room, slope) as the house read them on 30 November.
+            if minute < 80:
+                return 100, 19.0 + minute * 0.03, 1.5
+            if minute < 95:
+                return 75, 21.2, 0.8
+            if minute < 104:
+                return 56, 21.4, 0.6
+            if minute < 126:
+                return 0, 21.6, 0.5
+            return 0, 22.1 + (minute - 126) * 0.03, 6.3 if minute < 134 else 1.0
+        for minute in range(0, 197):
+            now = start + timedelta(minutes=minute)
+            demand, room, slope = at(minute)
+            s = stove("chauffe", flame, flamme_depuis=since.isoformat())
+            t = thermostat("boost", demand=demand, room=room, slope=slope, target=21.5)
+            decision, mem, _ = decide(s, t, {**mem, **seen(s, t)}, now=now, house_c=19.5)
+            if decision["flamme"] != flame:
+                changes.append((minute, decision["flamme"]))
+                flame, since = decision["flamme"], now
+        self.assertLessEqual(len(changes), 2, changes)
+        self.assertNotIn(1, [f for _, f in changes])

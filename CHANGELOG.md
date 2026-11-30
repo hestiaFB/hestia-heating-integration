@@ -1,5 +1,13 @@
 # Changements
 
+## 1.2.0b14 — Le poêle écrit moins dans sa mémoire
+
+### Améliorations
+- **La flamme la plus basse est 2.** La flamme 1 encrasse plus et coûte deux écritures (la flamme et la ventilation). Quand la pièce du poêle devient trop chaude et que la maison est à sa consigne, Hestia vous demande « Passer le poêle en flamme 1 ? », une fois par chauffe, avec Oui et Non (sur le téléphone, la carte et la page du poêle). Sans réponse, ou Non : flamme 2. Flamme 1 sans question seulement à 4 °C au-dessus de la consigne, avec l’interrupteur « flamme au plus bas » ou le thermostat en sécurité.
+- **La flamme baisse en une fois.** Elle attend que la demande du thermostat reste basse 20 minutes, puis va droit au palier demandé. Le 30 novembre, elle était passée de 5 à 4, 3, 2 puis 1 en moins d’une heure : quatre changements, rejoués aujourd’hui en deux. Une pièce trop chaude baisse toujours tout de suite.
+- **La ventilation attend que la flamme se pose** (15 minutes) avant de baisser.
+- Les trois réglages sont dans Poêle › Avancé.
+
 ## 1.2.0b13 — La carte maison refaite, le halo qui dit si ça chauffe
 
 ### Améliorations

@@ -19,6 +19,11 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "palier_3": (45, 10, 90),
     "marge": (7, 0, 20),                  # points of demand around the current step
     "monter_min": (30, 5, 120),           # the flame goes up at most every this many minutes
+    # 1.2.0b14 (Frank, 30 November: « 18 écritures par jour… enlever le palier 1, le mettre à la demande »).
+    "baisser_min": (20, 0, 60),           # the flame goes down at most every this many minutes (0: at once)
+    "flamme1_maison_c": (0.3, 0, 2),      # flame 1 asked only with the house this close to the stove's set point
+    "flamme1_auto_c": (4, 2, 8),          # the stove's room this far over its set point: flame 1 without asking
+    "ventil_pose_min": (15, 0, 60),       # the fan by Hestia follows a flame unchanged for this long (0: at once)
     "avance_min": (15, 5, 60),            # the room carried this far ahead to see it pass its set point
     "ventil_fumees_c": (110, 60, 200),    # the fan by Hestia: at its lowest while the smoke is under this
     "ventil_rythme_min": (10, 10, 60),     # the fan by Hestia: one change at most every this many minutes
@@ -80,7 +85,10 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
 # What each figure is called when a value is refused (Réglages says why).
 WORDS = {
     "palier_5": "flamme 5 dès", "palier_4": "flamme 4 dès", "palier_3": "flamme 3 dès", "marge": "marge entre paliers",
-    "monter_min": "monter la flamme au plus toutes les", "avance_min": "regarder la pièce en avance de",
+    "monter_min": "monter la flamme au plus toutes les", "baisser_min": "baisser la flamme au plus toutes les",
+    "flamme1_maison_c": "demander la flamme 1 avec la maison à moins de",
+    "flamme1_auto_c": "flamme 1 sans demander au-dessus de la consigne de",
+    "ventil_pose_min": "ventilation après une flamme posée depuis", "avance_min": "regarder la pièce en avance de",
     "ventil_fumees_c": "ventilation au plus bas sous", "ventil_rythme_min": "changer la ventilation au plus toutes les",
     "maison_ecart_c": "chauffer la maison dès", "maison_fort_c": "chauffer fort la maison dès",
     "maison_ventil_cran": "ventilation en plus pour la maison",

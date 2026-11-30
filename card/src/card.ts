@@ -756,16 +756,18 @@ class HestiaHeatingCard extends LitElement {
      le poêle ? », with its buttons, for as long as Hestia waits. In the compact card, one line in place of its sentence. */
  private _ask(s:Stove,line=false){
   const q=s.pilote?.mode==='entier'?s.pilote.conduite?.question:null;
-  if(!q||q.sujet!=='saison')return null;
+  if(!q||(q.sujet!=='saison'&&q.sujet!=='flamme1'))return null;
+  // 1.2.0b14: flame 1 on request (Frank: « le mettre à la demande, message avec oui non »).
+  const low=q.sujet==='flamme1',title=low?'Passer en flamme 1 ?':'Allumer le poêle ?';
   const busy=this._busy==='oui'||this._busy==='non',locked=!!s.copie;
   const answer=(r:string)=>()=>void this._press(r,()=>this._hass!.callWS({type:'hestia_heating/repondre',reponse:r}));
   const buttons=html`<span class="ask-btns" @click=${(e:Event)=>e.stopPropagation()}>
-   <button class="btn yes" ?disabled=${busy||locked} @click=${answer('oui')}>${line?'Oui':'Oui, allumer'}</button>
+   <button class="btn yes" ?disabled=${busy||locked} @click=${answer('oui')}>${line?'Oui':low?'Oui, flamme 1':'Oui, allumer'}</button>
    <button class="btn" ?disabled=${busy||locked} @click=${answer('non')}>Non</button></span>`;
-  if(line)return html`<span class="ask line"><b>Allumer le poêle ?</b>${buttons}</span>`;
-  return html`<div class="annonces act ask"><b>Allumer le poêle ? Hestia vous demande</b>
-   <p>${q.texte}</p>
-   ${q.reste_min!=null?html`<small>Sans réponse dans ${q.reste_min} min, Hestia garde le boost et surveille la pièce.</small>`:nothing}
+  if(line)return html`<span class="ask line"><b>${title}</b>${buttons}</span>`;
+  return html`<div class="annonces act ask"><b>${title} Hestia vous demande</b>
+   <p>${low?(s.pilote?.texte??''):q.texte}</p>
+   ${q.reste_min!=null?html`<small>${low?`Sans réponse dans ${q.reste_min} min, le poêle reste en flamme 2.`:`Sans réponse dans ${q.reste_min} min, Hestia garde le boost et surveille la pièce.`}</small>`:nothing}
    ${buttons}</div>`;
  }
  private _ticker(s:Stove,line=false){

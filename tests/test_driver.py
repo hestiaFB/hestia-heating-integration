@@ -794,3 +794,51 @@ class Never(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FlameOne(unittest.TestCase):
+    """1.2.0b14 (Frank, 30 November: « enlever le palier 1, le mettre à la demande (message avec oui non) »)."""
+    HOT_ROOM = {"demand": 0, "room": 23.4, "target": 21.5, "pente": 0.8}
+
+    def hot(self, p, after=timedelta(minutes=1), **ctx):
+        t = thermostat("boost", **{k: v for k, v in self.HOT_ROOM.items() if k != "pente"})
+        t["pente"] = self.HOT_ROOM["pente"]
+        return p.look(stove("chauffe", 2, reglages=SETTLED, **HOT), t, after, house_c=21.3, **ctx)
+
+    def test_asked_once_then_oui_lets_the_flame_go_to_one(self):
+        p = Pilot()
+        orders = self.hot(p)
+        self.assertEqual(gestures(orders), ["notifier:flamme1"])
+        ask = next(o for o in orders if o["geste"] == "notifier")
+        self.assertEqual(ask["titre"], "Passer le poêle en flamme 1 ?")
+        self.assertTrue(ask["texte"].endswith("Sans réponse, il reste en flamme 2."))
+        self.assertEqual(p.status["question"]["sujet"], "flamme1")
+        self.assertEqual(p.decision["flamme"], 2)
+        self.assertEqual(gestures(self.hot(p)), [])                          # asked once
+        orders = self.hot(p, reponses={"oui": NOW.isoformat()})
+        self.assertEqual(gestures(orders), ["effacer:flamme1"])
+        self.assertEqual(p.mem["flamme1"]["etat"], "oui")
+        self.hot(p)
+        self.assertEqual(p.decision["flamme"], 1)
+
+    def test_no_answer_keeps_flame_two_for_the_burn(self):
+        p = Pilot()
+        self.hot(p)
+        orders = self.hot(p, timedelta(minutes=16))
+        self.assertEqual(gestures(orders), ["effacer:flamme1"])
+        self.assertEqual(p.mem["flamme1"]["etat"], "sans")
+        self.assertIn("Pas de réponse en 15 minutes : le poêle reste en flamme 2.", [e["texte"] for e in p.events])
+        self.assertEqual(gestures(self.hot(p)), [])
+        self.assertEqual(p.decision["flamme"], 2)
+
+    def test_the_fan_waits_for_the_flame_to_settle_before_going_down(self):
+        p = Pilot(ventilation="flamme")
+        levels = {"ventilation_niveaux": ["1", "2", "3", "4", "5"]}
+        boost = thermostat("boost", demand=60)
+        p.look(stove("allumage", ventilation="1", **levels), boost)
+        p.look(stove("chauffe", 3, ventilation="4", **HOT, **levels), boost, timedelta(minutes=20))
+        just = (p.now + timedelta(minutes=20)).isoformat()
+        down = stove("chauffe", 2, ventilation="4", flamme_depuis=just, **HOT, **levels)
+        self.assertEqual([o for o in p.look(down, boost, timedelta(minutes=25)) if o["geste"] == "ventilation"], [])
+        later = [o["valeur"] for o in p.look(down, boost, timedelta(minutes=15)) if o["geste"] == "ventilation"]
+        self.assertEqual(later, ["3"])

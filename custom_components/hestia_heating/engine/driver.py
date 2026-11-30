@@ -275,6 +275,7 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
         run.say("saison", "Saison douce : allumer le poêle ?", decision.get("texte") or "", ("oui", "non"), lasting=True)
         run.log("Hestia demande votre accord pour démarrer le poêle (saison douce).", sent=False)
     _question(run, mem, stove, thermostat, answers, pilot_mem)
+    _low_flame(run, decision, stove, answers, pilot_mem, fresh, blank)
     fan = ctx.get("ventilation") if ctx.get("ventilation") in FAN_MODES else "auto"
     # The fan's AUTO goes before a start only when the stove leads it; the ÉCO Stop and the stove's own set point as
     # chosen in Réglages (ctx « reglages_poele »).
@@ -290,7 +291,7 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
                 sent=False)
     elif not fire_pot.get("a_nettoyer"):
         mem["brasier_dit"] = None
-    status.update(_status(mem, stove, now, blank))
+    status.update(_status(mem, stove, now, blank, pilot_mem))
     status["demarrages"] = mem.get("demarrages", 0)
     return ([] if blank else run.orders), run.events, status, run.wake
 
@@ -352,6 +353,14 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
         want, why = levels[0], f"au plus bas tant que les fumées sont sous {degrees(tuning.get('ventil_fumees_c'))}"
     current = stove.get("ventilation")
     if current is None or str(current).casefold() == want.casefold() or (run.blank and seq.get("voulu") == want):
+        return
+    # 1.2.0b14 (Frank, 30 November: 18 writes a day): the fan follows a flame that has settled, not each step of a
+    # flame going down (one change instead of three). Up at once when the smoke is hot and the fan too low.
+    settle = tuning.minutes("ventil_pose_min")
+    since = _iso(stove.get("flamme_depuis"))
+    lower = levels.index(want) < levels.index(current) if current in levels and want in levels else False
+    if warm and flame is not None and settle and since and run.now - since < settle and lower:
+        run.again(settle, since)
         return
     last = _iso(seq.get("a"))
     every = tuning.minutes("ventil_rythme_min")
@@ -576,6 +585,43 @@ def _question(run: _Run, mem: dict, stove: dict, thermostat: dict, answers: dict
             f"la pièce du poêle jusqu’à {hour(end)} ; il allumera le poêle si elle descend trop.", sent=False)
 
 
+def _low_flame(run: _Run, decision: dict, stove: dict, answers: dict, pilot_mem: dict, fresh: str, blank: bool) -> None:
+    """Flame 1 on request (1.2.0b14, Frank, 30 November: « enlever le palier 1, le mettre à la demande (message avec
+    oui non) »): pilot.decide asks once a burn; Oui lets the flame go to 1 for this burn, Non or no answer in
+    `reponse_min` keeps it at 2. The simulator only says it."""
+    low = pilot_mem.get("flamme1") or {}
+    if decision.get("question_flamme1") and low.get("a") == fresh:
+        if blank:
+            run.log("Hestia demande votre accord pour passer le poêle en flamme 1.", sent=False)
+            return
+        run.say("flamme1", "Passer le poêle en flamme 1 ?", decision["question_flamme1"] + " Sans réponse, il reste "
+                "en flamme 2.", ("oui", "non"))
+        run.log("Hestia demande votre accord pour passer le poêle en flamme 1.", sent=False)
+        run.again(tuning.minutes("reponse_min"))
+        return
+    if low.get("etat") != "demande" or blank:
+        return
+    asked = _iso(low.get("a")) or run.now
+    if stove.get("etat") not in BURNING:
+        return
+    if answers.get("oui") and not answers.get("non"):
+        pilot_mem["flamme1"] = {**low, "etat": "oui"}
+        run.clear("flamme1")
+        run.log("Vous avez dit oui : la flamme peut descendre à 1 pendant cette chauffe.", sent=False)
+        run.again(timedelta(seconds=2))
+    elif answers.get("non"):
+        pilot_mem["flamme1"] = {**low, "etat": "non"}
+        run.clear("flamme1")
+        run.log("Vous avez dit non : le poêle reste en flamme 2 pendant cette chauffe.", sent=False)
+    elif run.now - asked >= tuning.minutes("reponse_min"):
+        pilot_mem["flamme1"] = {**low, "etat": "sans"}
+        run.clear("flamme1")
+        run.log(f"Pas de réponse en {number(tuning.get('reponse_min'), 0)} minutes : le poêle reste en flamme 2.",
+                sent=False)
+    else:
+        run.again(tuning.minutes("reponse_min"), asked)
+
+
 # --- stop ----------------------------------------------------------------------------------------------------------
 
 def _stop_begin(mem: dict, now: datetime) -> None:
@@ -776,7 +822,7 @@ def _cleaned(run: _Run, mem: dict, thermostat: dict, answers: dict) -> None:
 
 # --- what the page says --------------------------------------------------------------------------------------------
 
-def _status(mem: dict, stove: dict, now: datetime, blank: bool = False) -> dict:
+def _status(mem: dict, stove: dict, now: datetime, blank: bool = False, pilot_mem: dict | None = None) -> dict:
     start, stop, q = mem.get("allumage") or {}, mem.get("arret") or {}, mem.get("question")
     if blank:
         # The simulator: what Hestia would be doing now, if anything.
@@ -797,6 +843,12 @@ def _status(mem: dict, stove: dict, now: datetime, blank: bool = False) -> dict:
         out["question"] = {"sujet": q["sujet"], "texte": "Saison douce : allumer le poêle ?",
                            "reste_min": left, "reponses": ["oui", "non"]}
         out["texte"] = f"Saison douce : Hestia attend votre accord pour allumer le poêle, encore {left} min."
+    low = (pilot_mem or {}).get("flamme1") or {}
+    if low.get("etat") == "demande" and stove.get("etat") in BURNING and _iso(low.get("a")):
+        left = max(0, int((tuning.minutes("reponse_min") - (now - _iso(low["a"]))).total_seconds() // 60))
+        out["question"] = {"sujet": "flamme1", "texte": "Passer le poêle en flamme 1 ?", "reste_min": left,
+                           "reponses": ["oui", "non"]}
+        out["texte"] = f"Hestia attend votre accord pour la flamme 1, encore {left} min ; d’ici là, flamme 2."
     if stop.get("phase") == "prise" and not stop.get("fin"):
         out["question"] = {"sujet": "prise", "texte": "Le poêle chauffe toujours : couper sa prise ?",
                            "reponses": ["couper", "ignorer"]}

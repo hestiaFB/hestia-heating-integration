@@ -78,7 +78,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b13';
+const VERSION='1.2.0b14';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -612,7 +612,7 @@ export class HestiaHeatingSetup extends LitElement {
   return html`${p?.commande?.lache?noteBox('Flamme laissée',p.commande.lache):nothing}
    ${s.copie?noteBox('Recopié','Ce poêle est recopié d’une autre maison : Hestia ne lui envoie jamais rien, ni ordre ni notification.'):nothing}
    ${q?listSection('Hestia vous demande',[listRow({label:html`<b>${q.texte}</b>`,control:true,
-     sub:q.sujet==='saison'?`Sans réponse${q.reste_min!=null?` dans ${q.reste_min} min`:''}, Hestia garde le boost et surveille la pièce : il allumera le poêle si elle descend trop.`:'La même question est sur votre téléphone.',
+     sub:q.sujet==='saison'?`Sans réponse${q.reste_min!=null?` dans ${q.reste_min} min`:''}, Hestia garde le boost et surveille la pièce : il allumera le poêle si elle descend trop.`:q.sujet==='flamme1'?`Sans réponse${q.reste_min!=null?` dans ${q.reste_min} min`:''}, le poêle reste en flamme 2. La même question est sur votre téléphone.`:'La même question est sur votre téléphone.',
      value:html`<span class="pot-ask">${q.reponses.map((r,i)=>html`<button type="button" class=${i===0?'primary':''} ?disabled=${this.answering} @click=${()=>answer(r)}>${ANSWER[r]??r}</button>`)}</span>`})]):nothing}
    ${listSection('Ce que Hestia lit',[
     ...[...reads].sort(byRole).map(r=>listRow({label:ROLE_NAME[r.role]??r.role,sub:html`<span class="eid">${r.entite}</span>`,
@@ -1115,7 +1115,10 @@ export class HestiaHeatingSetup extends LitElement {
     fig('palier_4','Flamme 4 dès','%','Et la flamme 4 à partir de celle-ci.'),
     fig('palier_3','Flamme 3 dès','%','La flamme 3 à partir de celle-ci ; en dessous, la flamme 2.'),
     fig('marge','Marge entre paliers','points','La flamme ne change pas tant que la demande reste à moins de cet écart de son palier : elle ne fait pas le yoyo.'),
-    fig('monter_min','Monter la flamme au plus toutes les','min','Elle baisse tout de suite ; elle monte seulement après ce délai depuis le dernier changement, sauf deux paliers d’écart.'),
+    fig('monter_min','Monter la flamme au plus toutes les','min','Elle monte seulement après ce délai depuis le dernier changement, sauf deux paliers d’écart.'),
+    fig('baisser_min','Baisser la flamme au plus toutes les','min','Puis droit au palier demandé : chaque changement coûte une écriture dans la mémoire du poêle. 0 : tout de suite. Une pièce trop chaude baisse tout de suite.'),
+    fig('flamme1_maison_c','Demander la flamme 1 avec la maison à moins de','°C','de la consigne du poêle. La flamme la plus basse est 2 : la flamme 1 encrasse plus. Hestia vous la demande une fois par chauffe, Oui ou Non.',0.1),
+    fig('flamme1_auto_c','Flamme 1 sans demander au-dessus de la consigne de','°C','La pièce du poêle aussi chaude : flamme 1 sans question.',0.5),
     listRow({label:'Flamme 1 quand la pièce dépasserait sa consigne de',control:true,sub:'La pièce du poêle va dépasser sa consigne de cet écart : la flamme passe à 1, et y reste tant que la pièce est à sa consigne.',
      value:numberField({label:'Écart avant la flamme 1',value:over,unit:'°C',dflt:2,step:0.5,min:0.5,max:5,set:x=>this.set('trop_chaud_ecart',x===undefined||x===2?null:x)})}),
     fig('avance_min','Regarder la pièce en avance de','min','Hestia prolonge la courbe de la pièce de ce temps, pour la voir dépasser sa consigne avant que ça arrive.'),
@@ -1123,6 +1126,7 @@ export class HestiaHeatingSetup extends LitElement {
      value:this.entity('Flamme au plus bas',low,(f.interrupteurs??[]).map(t=>[t.id,t.nom]),'Aucun',x=>this.set('pilote_flamme_basse',x))}),
     fig('ventil_fumees_c','Ventilation au plus bas sous','°C','Avec la ventilation par Hestia : au plus bas tant que les fumées sont sous cette température, pour ne pas souffler d’air froid.'),
     fig('ventil_rythme_min','Changer la ventilation au plus toutes les','min','Chaque changement coûte une écriture dans la mémoire du poêle.'),
+    fig('ventil_pose_min','Baisser la ventilation après une flamme posée depuis','min','Quand la flamme descend, la ventilation attend qu’elle se pose : un seul changement au lieu de plusieurs. 0 : tout de suite.'),
    ],{help:'Quand la flamme est sur Automatique : Hestia lit la part du temps où le thermostat du poêle voudrait chauffer, et en tire la flamme.'})}
    ${listSection('Les changements écrits dans le poêle',[
     listRow({label:'Permis par jour',sub:st?.ecritures_lues?'Lu dans les options de l’intégration du poêle.':'Le chiffre du profil du poêle. Il se change dans les options de son intégration.',value:String(st?.ecritures_max??'—')}),

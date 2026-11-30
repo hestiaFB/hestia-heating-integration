@@ -17,8 +17,10 @@ The thermostat of the stove decides how much to heat (its demand, in %); the pil
 - Flame, in every burning state: the demand gives the flame (85 % → 5, 65 % → 4, 45 % → 3, else 2); the stove's
   current flame holds while it stays within the steps of the demand ± 7 points. Flame 1 when the room, carried 15
   minutes ahead on its rising slope, would pass its set point by 2 °C (Réglages, « Pièce trop chaude », 1.0; the
-  house's own rule said 0.5 °C), and it stays at 1 while the room is at its set point: on the thermostat's smoothed temperature (`ema_temp`), as the house does. Down at once; up only 30
-  minutes after the stove's flame last changed, unless two steps apart. The stove's daily writes keep 4 orders aside,
+  house's own rule said 0.5 °C), and it stays at 1 while the room is at its set point: on the thermostat's smoothed temperature (`ema_temp`), as the house does. Since 1.2.0b14
+  (Frank, 30 November: 18 writes a day) flame 1 is asked (Oui / Non, once a burn, only with the house at the stove's
+  set point), else flame 2; without asking only 4 °C over, on the switch or in safety. Down at most every 20 minutes,
+  straight to the step asked; up only 30 minutes after the stove's flame last changed, unless two steps apart. The stove's daily writes keep 4 orders aside,
   to be able to stop it.
 - Stop: the thermostat at hors gel (frost), or off for 30 seconds (switched off from a known state with a preset, not
   restored off by a restart), or in its own safety. Never on the house's temperature (1.2.0b5, Frank, 29 November: the
@@ -181,6 +183,8 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
     if before_flame is not None and flame_set is not None and flame_set != before_flame:
         mem["reglee_a"] = now.isoformat()
     mem.update(etat=state, reglee=flame_set)
+    if state not in BURNING and state != "inconnu":
+        mem["flamme1"] = mem["baisse_depuis"] = None   # the answer about flame 1 holds for one burn
     if state != "inconnu":
         mem["etat_connu"] = state
     flame_since = _iso(stove.get("flamme_depuis")) or _iso(mem.get("reglee_a"))
@@ -405,7 +409,11 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
                              "minutes.", flame_set, stove)
     elif burning:
         decision = _flame(stove, now, demand, smooth, target_c, slope, flame_set, flame_since, lo, hi, low,
-                          OVER_C if over_c is None else over_c, mem["securite_sonde"], whole, fan_follows)
+                          OVER_C if over_c is None else over_c, mem["securite_sonde"], whole, fan_follows,
+                          house_c, mem.get("flamme1"), _iso(mem.get("baisse_depuis")))
+        mem["baisse_depuis"] = decision.pop("baisse_depuis", None)
+        if decision.get("question_flamme1"):
+            mem["flamme1"] = {"etat": "demande", "a": now.isoformat()}
     else:
         decision = _rest(stove, state, preset, wants_off, silent)
 
@@ -485,37 +493,63 @@ def house_need(whole: dict | None, target_c: float | None) -> dict | None:
 
 
 def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo, hi, low=None, over_c=OVER_C,
-           safety=None, whole=None, fan_follows=False) -> dict:
+           safety=None, whole=None, fan_follows=False, house_c=None, low_answer=None, down_since=None) -> dict:
     """The flame, from the stove's current one: the house's modulation, step by step. `safety`: the probe the stove's
     thermostat is in safety for (« dehors », « piece », « inconnue »), or None. `whole`: the rooms the stove heats
     (1.2.0b6): while they are under what they can expect from the stove, the flame stays high enough to heat them
-    through the stove's room, up to its ceiling; only said (`pour_maison.suggestion`) unless their mode is « oui »."""
+    through the stove's room, up to its ceiling; only said (`pour_maison.suggestion`) unless their mode is « oui ».
+
+    Flame 1 on request (1.2.0b14, Frank, 30 November: « on est à 18 écritures par jour… enlever le palier 1, le mettre
+    à la demande, avec oui non »): the lowest flame is 2. The stove's room too hot asks « Passer en flamme 1 ? », only
+    with the house at its set point (`flamme1_maison_c`), once a burn (`low_answer`: the answer, kept by decide); no
+    answer or Non: flame 2. Flame 1 without asking: the switch « flamme au plus bas », the thermostat in safety, or
+    the room `flamme1_auto_c` over its set point. Down at most every `baisser_min`, straight to the step asked."""
     current = flame_set
-    hot, why = False, ""
+    hot, forced, why = False, False, ""
     asked = house_need(whole, target_c) if (whole or {}).get("mode") != "non" else None
     acting = (whole or {}).get("mode") == "oui"
     need = asked if acting else None
+    floor = min(max(lo, 2), hi)
+    answer = (low_answer or {}).get("etat")
     if safety == "dehors":
-        hot, why = True, ("Le thermostat du poêle est en sécurité : la sonde dehors ne donne plus de nouvelles. La "
-                          "pièce reste surveillée : flamme au plus bas jusqu’à son retour ; le poêle s’arrête si ça "
-                          f"dure {_duration(tuning.get('securite_max_min'))}.")
+        hot, forced, why = True, True, ("Le thermostat du poêle est en sécurité : la sonde dehors ne donne plus de "
+                                        "nouvelles. La pièce reste surveillée : flamme au plus bas jusqu’à son retour ; "
+                                        f"le poêle s’arrête si ça dure {_duration(tuning.get('securite_max_min'))}.")
     elif safety:
-        hot, why = True, "Le thermostat du poêle est en sécurité : flamme au plus bas."
+        hot, forced, why = True, True, "Le thermostat du poêle est en sécurité : flamme au plus bas."
     elif low:
-        hot, why = True, f"« {low} » demande la flamme au plus bas."
+        hot, forced, why = True, True, f"« {low} » demande la flamme au plus bas."
     elif room is not None and room > 0 and target_c is not None:
         ahead = tuning.get("avance_min")
         projected = room + max(slope or 0, 0) * ahead / 60
-        if projected > target_c + over_c:
+        auto = tuning.get("flamme1_auto_c")
+        if room >= target_c + auto:
+            hot, forced, why = True, True, (f"La pièce est à {degrees(room)}, {degrees(auto)} au-dessus de sa consigne "
+                                            f"({degrees(target_c)}) : flamme au plus bas.")
+        elif projected > target_c + over_c:
             hot, why = True, (f"La pièce serait à {degrees(projected)} dans {number(ahead, 0)} min, plus de {degrees(over_c)} au-dessus "
-                              f"de sa consigne ({degrees(target_c)}) : flamme au plus bas.")
-        elif current == lo and need is None and room >= target_c:
-            hot, why = True, (f"La pièce est à {degrees(room)}, à sa consigne ({degrees(target_c)}) ou au-dessus : "
-                              "la flamme reste au plus bas.")
-        elif current == lo and need is not None and room >= target_c + over_c - 0.5:
-            hot, why = True, (f"La pièce est à {degrees(room)}, près de son plafond ({degrees(target_c + over_c)}) : "
-                              "la flamme reste au plus bas.")
-    if hot:
+                              f"de sa consigne ({degrees(target_c)})")
+        elif current == lo and lo < floor and need is None and room >= target_c:
+            hot, why = True, (f"La pièce est à {degrees(room)}, à sa consigne ({degrees(target_c)}) ou au-dessus")
+        elif current == lo and lo < floor and need is not None and room >= target_c + over_c - 0.5:
+            hot, why = True, (f"La pièce est à {degrees(room)}, près de son plafond ({degrees(target_c + over_c)})")
+    question = False
+    if hot and not forced:
+        if answer == "oui":
+            wanted, why = lo, why + " : flamme au plus bas, comme vous l’avez accepté."
+        else:
+            wanted = floor
+            near = house_c is not None and house_c >= target_c - tuning.get("flamme1_maison_c")
+            if answer is None and near and lo < floor:
+                question = True
+                why += f" et la maison est à {degrees(house_c)} : Hestia vous demande s’il peut passer en flamme 1 ; d’ici là, flamme {floor}."
+            elif answer == "demande":
+                why += f" : Hestia attend votre réponse pour la flamme 1 ; d’ici là, flamme {floor}."
+            elif answer in ("non", "sans"):
+                why += f" : flamme {floor}, la flamme 1 n’a pas été acceptée pour cette chauffe."
+            else:
+                why += f" : flamme {floor}, la flamme 1 seulement quand la maison est à sa consigne."
+    elif hot:
         wanted = lo
     elif demand is None and need is None:
         return _decision("garder", f"Flamme {flame_set}" if flame_set else "Flamme", "Le thermostat ne donne pas sa "
@@ -527,7 +561,21 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
             wanted = need["flamme"]
             why = (f"La pièce du poêle a presque ce qu’il lui faut, mais {need['texte']} : flamme {wanted} pour "
                    f"chauffer les autres pièces, la pièce du poêle jusqu’à {degrees(target_c + over_c)} au plus.")
+        if wanted is not None:
+            wanted = max(wanted, floor)
     wanted = max(lo, min(hi, wanted))
+    # 1.2.0b14: a lower flame waits until the demand has asked for less during `baisser_min`, then goes straight to the
+    # step asked then (on 30 November 5 → 4 → 3 → 2 in 24 minutes: three changes, six writes with the fan).
+    down_every, pending = tuning.minutes("baisser_min"), None
+    if current is not None and wanted < current and not hot and down_every:
+        pending = down_since or now
+        if now - pending < down_every:
+            wait = int((down_every - (now - pending)).total_seconds() // 60) + 1
+            why += (f" Elle baisserait à {wanted} dans {wait} min, si la demande reste basse : au plus une baisse "
+                    f"toutes les {number(tuning.get('baisser_min'), 0)} min, droit au palier demandé.")
+            wanted = current
+        else:
+            pending = None
     if (current is not None and wanted > current and wanted - current < 2 and flame_since
             and now - flame_since < tuning.minutes("monter_min")):
         every = tuning.minutes("monter_min")
@@ -552,6 +600,9 @@ def _flame(stove, now, demand, room, target_c, slope, flame_set, flame_since, lo
     action = "garder" if wanted == flame_set else "flamme"
     title = f"Flamme {wanted}" if action == "garder" else f"Flamme {flame_set} → {wanted}" if flame_set else f"Flamme {wanted}"
     decision = _decision(action, title, why, wanted, stove)
+    decision["baisse_depuis"] = pending.isoformat() if pending else None
+    if question:
+        decision["question_flamme1"] = why.split(" : Hestia vous demande", 1)[0] + "."
     # The fan pushes the heat to the other rooms while the house drives the flame and the stove's room is warm.
     decision["pour_maison"] = ({"ecart": need["ecart"], "pousse": not hot and room is not None and target_c is not None
                            and room >= target_c} if need else None)
