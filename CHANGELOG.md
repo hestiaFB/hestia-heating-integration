@@ -3,7 +3,7 @@
 ## 1.2.0b16 — La carte du poêle ne se dit plus « recopiée »
 
 ### Corrections
-- **Avec le brasier à nettoyer, la carte du poêle disait « Poêle recopié d’une autre maison : ses boutons sont grisés ».** C’était faux (la 1.2.0b15 grisait « Allumer » et reprenait cette phrase), et elle débordait sur la légende. Seul le bouton dit maintenant « Nettoyer avant d’allumer ».
+- **Avec le brasier à nettoyer, la carte du poêle disait « Poêle recopié d’une autre maison : ses boutons sont grisés ».** C’était faux (la 1.2.0b15 grisait « Allumer » et reprenait cette phrase), et elle débordait sur la légende. Seul le bouton dit maintenant « Nettoyer avant d’allumer ». La phrase « Poêle recopié » de la carte est retirée pour de bon : les boutons grisés et leur info-bulle suffisent.
 
 ## 1.2.0b15 — « Allumer » attend le brasier nettoyé
 
