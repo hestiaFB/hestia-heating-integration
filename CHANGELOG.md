@@ -1,5 +1,10 @@
 # Changements
 
+## 1.2.0b13 — Le halo des cartes : orange en chauffe, bleu sinon
+
+### Améliorations
+- **Le halo derrière les cartes à horloge dit si ça chauffe** : orange quand la pièce chauffe (ou quand le poêle brûle), bleu sinon, rouge sur une alerte. Avant, il suivait le mode du thermostat : une pièce en confort restait orange même sans chauffer.
+
 ## 1.2.0b12 — Ma maison, une fiche pour toutes les briques
 
 ### Nouveautés

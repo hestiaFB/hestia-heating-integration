@@ -297,14 +297,14 @@ class HestiaHeatingCard extends LitElement {
  }
  /** The light at the top of a card, in the colour of what it does now, as on Confort's cards. */
  private _glow(tone:string){return html`<div class="glow" style=${`--c:var(${tone})`} aria-hidden="true"></div>`;}
+ /** The halo behind a clock card (1.2.0b13, Frank: « orange quand le chauffage est en chauffe, et bleu non »): orange
+     while it heats (the stove's orange for its room), red on an alert, blue otherwise. */
  private _roomTone(r:Room){
   if(r.badge.ton==='alert')return '--nw-alert';
   if(r.etat==='chauffe')return r.poele?'--hc-stove':'--nw-heat';
-  if(r.etat==='rafraichit')return '--nw-cold';
-  const t=r.preset&&r.preset!=='none'?MODE_TONE[r.preset]:null;
-  return t==='cold'?'--nw-cold':t==='act'?'--nw-act':t==='heat'?'--nw-heat':'--hc-off';
+  return '--nw-cold';
  }
- private _stoveTone(s:Stove){return s.etat==='alarme'?'--nw-alert':s.en_feu?'--hc-stove':'--hc-off';}
+ private _stoveTone(s:Stove){return s.etat==='alarme'?'--nw-alert':s.en_feu?'--hc-stove':'--nw-cold';}
  private _drawer(key:string,title:string,say:string,byDefault:boolean,body:()=>unknown,cls=''){
   const open=this._drawers[key]??byDefault;
   // A press in a drawer is never a tap on the card.
