@@ -519,9 +519,9 @@ ha-card.small.folded { cursor:pointer; }
   .rooms .room:has(.day) { grid-template-columns:minmax(0, 1fr) auto 50px 76px; gap:6px; }
   .room:has(.day) .t { font-size:var(--nw-fs-small); }
 }
-.rhead { display:grid; grid-template-columns:minmax(0, 1fr) 72px 88px; gap:10px; padding:0 2px 2px; font-size:var(--nw-fs-label); color:var(--nw-fg2); white-space:nowrap; }
+.rhead { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:10px; padding:0 2px 2px; font-size:var(--nw-fs-label); color:var(--nw-fg2); white-space:nowrap; }
 .rhead span:not(:first-child) { text-align:right; }
-@container (max-width:420px) { .rhead { grid-template-columns:minmax(0, 1fr) 50px 76px; gap:6px; font-size:10px; } }
+
 
 /* The announcements (1.1.0b6): Hestia Weather's bubble, under the stove's buttons, framed in the tone of the most urgent. */
 .annonces { padding:12px 14px; border-radius:14px; background:color-mix(in oklab, var(--c) 10%, transparent);
@@ -589,3 +589,20 @@ ha-card.small.folded { cursor:pointer; }
 .gnote:focus-visible { outline:2px solid var(--nw-fg); outline-offset:2px; }
 .callout { margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); border:1px dashed var(--nw-line-soft); border-radius:12px; padding:8px 12px; }
 .compact .pills { flex-direction:row; align-items:center; }
+
+/* 1.2.0b13 · La carte maison refaite : what it costs, what to do, the house in three sentences. */
+.cost .today { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
+.cost .today b { font-size:var(--nw-fs-title); font-weight:800; font-variant-numeric:tabular-nums; order:2; }
+.cost .today .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.cost .today .k:first-child { flex-basis:100%; }
+.cost .today .k:last-child:not(:first-child) { order:3; }
+.cost .vs { margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.cost .vs b { color:var(--nw-fg); }
+.cost .vs b.good { color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); }
+.cost .vs b.bad { color:color-mix(in oklab, var(--nw-alert) 70%, var(--nw-fg)); }
+.todo .fine { margin:0; font-size:var(--nw-fs-text); color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); font-weight:650; }
+.report .overall { margin:4px 0; }
+.report .tabs { margin-bottom:4px; }
+.house-says { display:flex; flex-direction:column; gap:8px; }
+.house-says p { margin:0; color:var(--nw-fg); font-size:var(--nw-fs-small); line-height:1.5; }
+.house-says .lt { width:20px; height:20px; font-size:11px; border-radius:6px; vertical-align:-4px; }

@@ -79,7 +79,8 @@ type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string
 /** The report card (1.2.0b1): the house and each room graded over a day, a week, a month, and the tips. */
 type Tile={valeur:number|null;lettre:string|null;sur?:number;manque?:string;[k:string]:unknown};
 type Note={note:number;lettre:string;mot:string};
-type Graded={jours:number;tuiles:Record<string,Tile>;note:Note|null;pourquoi?:string|null};
+type Graded={jours:number;tuiles:Record<string,Tile>;note:Note|null;pourquoi?:string|null;
+ qui?:{poele_h:number|null;radiateurs_h:number;pieces:{id:string;nom:string;h:number}[]}};
 type Tip={id:string;piece:string|null;gain_mois:number|null;titre:string;texte:string};
 type Report={surface:number|null;dju:number;jours:number;maison:Record<string,Graded>;pieces:Record<string,Record<string,Graded>>;conseils:Record<string,Tip[]>};
 /** The heating found in the gas and the electricity Hestia Énergie counts, against the cold (1.1.0b7). */
@@ -140,7 +141,7 @@ const kwhFrom=(v:View,price:number)=>v.prix_energie?.kwh!=null?`Prix de Hestia �
 /** Hestia Énergie's periods, in the order the bars stack them, and their words. */
 const PERIODS=['hc','hp','base'] as const;
 /** The report card's periods (1.2.0b1, Frank: « jour semaine mois », as Confort's). */
-const SPANS:[string,string][]=[['jour','Jour'],['semaine','Semaine'],['mois','Mois']];
+const SPANS:[string,string][]=[['jour','Hier'],['semaine','7 jours'],['mois','30 jours']];
 const SPAN_WORD:Record<string,string>={jour:'hier',semaine:'sur 7 jours',mois:'sur 30 jours'};
 const PERIOD_WORD:Record<string,string>={hc:'heures creuses',hp:'heures pleines',base:'tarif unique'};
 
@@ -440,58 +441,56 @@ class HestiaHeatingCard extends LitElement {
   catch(e){this._pending=undefined;this._refused=`Le thermostat n’a pas pris « ${MODE_WORD[mode]??mode} » : ${(e as {message?:string}).message??'pas de réponse'}.`;}
  }
 
- /* 1 · La maison (1.1.0b1, Frank: « pas assez carte complète », the old « Poêle et appoint » card as model): now in
-    three figures, who heats, each room with its heating of the day, what today cost, the day at equal cold, then two
-    folds, the house over 14 days (inertia, heat needed, warming up, heating time, the season) and the last 30 days. */
+ /* 1 · La maison, refaite de A à Z (1.2.0b13, Frank: « trop abstrait, trop d’infos… revoir la carte de A à Z »): three
+    questions on its face, is the house well (a sentence, then each room with its mode, its temperature and its
+    slope), what it costs (today, against yesterday at equal cold), is there something to do (two tips at most, else
+    « Rien à faire »); then three folds: the last 30 days, the Bilan, the house. */
  private _house(v:View){
   const h=v.maison,out=v.dehors,next=v.planning.prochains,now=new Date(),f=this._fig;
-  const line=html`${out?.nuit_min!=null?html`Cette nuit <b>${deg(out.nuit_min)}</b> dehors. `:nothing}${next.length?html`Ensuite : ${next.slice(0,2).map(n=>`${n.texte} ${when(n.a)}`).join(', ')}.`:nothing}`;
+  const line=[h.temperature!=null?`La maison est à ${deg(h.temperature)}.`:'',out?.nuit_min!=null?`${deg(out.nuit_min)} cette nuit.`:'',
+   next.length?`${cap(next.slice(0,2).map(n=>`${n.texte} ${when(n.a)}`).join(', '))}.`:''].filter(Boolean).join(' ');
   return html`<div class="head"><h2 class="nw-title">${this._config.name||'Chauffage'}</h2>${this._info('','Ouvrir l’onglet Chauffage')}</div>
    <div class=${'nw-band nw-glass band '+h.etat}><div class="nw-band-text"><p class="nw-band-kicker">Maintenant <i>${hm(now)}</i></p>
-    <p class="nw-band-title">${h.titre}</p>${line.values.some(x=>x!==nothing)?html`<p class="nw-band-line">${line}</p>`:nothing}</div></div>
-   ${this._houseNow(v,f)}${this._whoHeats(v,f)}
-   ${f?html`<div class="rhead" aria-hidden="true"><span>Pièce et mode du thermostat</span><span>a chauffé</span><span>temp. / consigne</span></div>`:nothing}
-   <div class="rooms" role="list">${v.pieces.map(r=>this._houseRoom(r,f))}</div>
-   ${f?html`${this._report(v,f)}${this._houseFold(f)}${this._monthFold(f)}`:nothing}`;
+    <p class="nw-band-title">${h.titre}</p>${line?html`<p class="nw-band-line">${line}</p>`:nothing}</div></div>
+   <div class="rhead" aria-hidden="true"><span>Pièce et mode</span><span>temp. / consigne</span></div>
+   <div class="rooms" role="list">${v.pieces.map(r=>this._houseRoom(r))}</div>
+   ${f?html`${this._cost(v,f)}${this._todo(f)}${this._monthFold(f)}${this._report(v,f)}${this._houseFold(v,f)}`:nothing}`;
  }
- private _houseNow(v:View,f?:HouseFig){
-  const h=v.maison,out=v.dehors,n=f?.maintenant,soon=[out?.nuit_min!=null?`${num(out.nuit_min)} cette nuit`:'',out?.demain_max!=null?`${num(out.demain_max)} demain`:''].filter(Boolean).join(' · ');
-  const tile=(k:string,value:string,sub:string)=>html`<div class="tile"><span class="k">${k}</span><b class="v">${value}</b><span class="k">${sub}</span></div>`;
-  // 1.2.0b7: today's cost in the third tile (the « Aujourd’hui » section went: its figures were said twice).
-  const t=f?.aujourdhui,m=t?.argent??{},euros=m.electrique!=null||m.granules!=null,total=(m.electrique??0)+(v.poele?m.granules??0:0);
-  const price=t?tile('Aujourd’hui',euros?eur(total):t.kwh!=null?`${num(t.kwh)} kWh`:'—',
-    !euros?'prix du kWh à donner dans Réglages':v.poele&&m.gagne!=null&&m.gagne>0?`${eur(m.gagne)} gagnés`:[m.electrique?`${eur(m.electrique)} électrique`:'',v.poele&&m.granules?`${eur(m.granules)} granulés`:''].filter(Boolean).join(' · ')||'rien encore')
-   :tile('Électrique',watts(h.electrique_w),`${h.en_chauffe} pièce${h.en_chauffe>1?'s':''} sur ${h.pieces} en chauffe`);
-  return html`<div class="tiles house-now">
-   ${tile('Maison, en moyenne',deg(h.temperature),n?.consigne_moyenne!=null?`consigne ${num(n.consigne_moyenne)}`:`${h.pieces} pièces`)}
-   ${tile('Dehors',deg(n?.dehors??null),soon||'—')}${price}</div>`;
+ /** 2 · Combien ça coûte ? Today so far, the stove and the electricity, then against yesterday at equal cold. */
+ private _cost(v:View,f:HouseFig){
+  const t=f.aujourdhui,m=t.argent??{},euros=m.electrique!=null||m.granules!=null,stove=!!v.poele&&(m.granules??0)>0;
+  const total=(m.electrique??0)+(v.poele?m.granules??0:0);
+  const value=euros?eur(total):t.kwh!=null?`${num(t.kwh)} kWh`:'—';
+  const split=!euros?'prix du kWh à donner dans Réglages':stove?`poêle ${eur(m.granules!)} · électrique ${eur(m.electrique??0)}`:'';
+  const c=f.froid_egal,x=c?.vs_hier;
+  const out=c?.dehors_vs_hier!=null&&Math.abs(c.dehors_vs_hier)>=0.3?` (il fait ${num(Math.abs(c.dehors_vs_hier))} °C de ${c.dehors_vs_hier>0?'plus':'moins'})`:'';
+  const vs=x==null?nothing:html`<p class="vs">${x===0?html`<b>Comme hier</b> à froid égal`:html`<b class=${x<0?'good':'bad'}>${Math.abs(x)} % de ${x<0?'moins':'plus'}</b> qu’hier à froid égal`}${out}</p>`;
+  return html`<section class="hsec cost"><span class="nw-label">Combien ça coûte</span>
+   <div class="today"><span class="k">Aujourd’hui, jusqu’à ${t.jusqua.replace(':',' h ')}</span><b>${value}</b>${split?html`<span class="k">${split}</span>`:nothing}</div>
+   ${vs}${this._dailyEnergies(f)}</section>`;
  }
- /** Who heats now: the stove's kW (its kilos an hour as heat) and the electricity's, as one bar and two lines. */
- private _whoHeats(v:View,f?:HouseFig){
-  const st=f?.maintenant.poele_kw??0,el=f?.maintenant.electrique_kw??v.maison.electrique_w/1000,total=st+el;
-  const daily=this._dailyEnergies(f);
-  if(total<=0.05)return html`<p class="who quiet">Rien ne chauffe en ce moment.</p>${daily}`;
-  const sp=Math.round(st/total*100),heating=v.pieces.filter(r=>r.etat==='chauffe'&&!r.poele&&r.puissance_w>0).map(r=>r.nom);
-  return html`<div class="who" role="img" aria-label=${`Poêle ${sp} %, électrique ${100-sp} %`}>
-   <div class="whobar">${st>0?html`<i class="st" style=${`flex:${st}`}></i>`:nothing}${el>0?html`<i class="el" style=${`flex:${el}`}></i>`:nothing}</div>
-   <div class="wholines">${st>0?html`<span><i class="sw st"></i><b>Poêle ${sp} %</b> · ${num(st)} kW</span>`:nothing}
-    ${el>0?html`<span><i class="sw el"></i><b>Électrique ${100-sp} %</b> · ${num(el)} kW${heating.length?` · ${heating.slice(0,3).join(', ')}`:''}</span>`:nothing}</div></div>${daily}`;
+ /** 3 · Quelque chose à faire ? Two tips at most, from the last 7 days, only when there is really something to do. */
+ private _todo(f:HouseFig){
+  const b=f.bilan;
+  if(!b)return nothing;
+  const tips=(b.conseils.semaine??[]).slice(0,2);
+  return html`<section class="hsec todo"><span class="nw-label">Quelque chose à faire ?</span>
+   ${tips.length?tips.map(x=>html`<div class="gtip"><span class="gain">${x.gain_mois!=null?`≈ ${eur(x.gain_mois)}/mois`:'confort'}</span>
+    <p><b>${x.titre}.</b> ${x.texte}</p></div>`):html`<p class="fine">Rien à faire, tout va bien.</p>`}</section>`;
  }
  /** The gas and the electricity Hestia does not see live (1.1.0b7): what the cold made them heat, a day on average
      over the last 7 days, estimated from Hestia Énergie's days. */
  private _dailyEnergies(f?:HouseFig){
   const e=f?.energies;
   if(!e)return nothing;
-  const line=(p:EnergyPart,cls:string,word:string)=>p.etat==='pret'&&p.semaine&&p.semaine.jours?html`<span><i class=${'sw '+cls}></i><b>${word}</b> · environ ${num(p.semaine.kwh/p.semaine.jours,0)} kWh par jour pour chauffer</span>`:nothing;
+  const line=(p:EnergyPart,cls:string,word:string)=>p.etat==='pret'&&p.semaine&&p.semaine.jours?html`<span><i class=${'sw '+cls}></i><b>${word}</b> · environ ${num(p.semaine.kwh/p.semaine.jours,0)} kWh par jour pour chauffer (estimé)</span>`:nothing;
   const gas=line(e.gaz,'gz','Gaz'),elec=line(e.electricite,'el','Électricité due au froid');
   if(gas===nothing&&elec===nothing)return nothing;
-  return html`<div class="wholines daily">${gas}${elec}<small>Ces 7 derniers jours, estimé d’après le froid (Hestia Énergie et Hestia Weather).</small></div>`;
+  return html`<div class="wholines daily">${gas}${elec}</div>`;
  }
- private _houseRoom(r:Room,f?:HouseFig){
-  const mins=f?.aujourdhui.pieces?.[r.id];
+ private _houseRoom(r:Room){
   return html`<button class="room" role="listitem" @click=${()=>this._open('pieces/'+r.id)}><span class="n">${r.nom}</span>
    ${this._chip(r.badge)}
-   ${f?html`<span class="day" title="Temps de chauffe aujourd’hui">${mins!=null?dur(mins):'—'}</span>`:nothing}
    <span class="t">${r.temperature!=null?num(r.temperature):'—'}${r.consigne!=null?html` <small>/ ${num(r.consigne)}</small>`:nothing}${this._slope(r)}</span></button>`;
  }
  /** The thermostat's slope under its temperature (1.2.0b11, Frank: « le slope sur la carte globale »): °C an hour,
@@ -502,59 +501,36 @@ class HestiaHeatingCard extends LitElement {
   const flat=Math.abs(p)<0.05,tone=flat?'':p>0?'up':'down';
   return html`<span class=${'slope '+tone} title="Pente du thermostat : ce que la pièce gagne ou perd en une heure">${flat?'→ stable':`${p>0?'↗ +':'↘ −'}${num(Math.abs(p),1)} °C/h`}</span>`;
  }
- /* The report card (1.2.0b1, Frank: « connaître sa maison… une note comme Confort »): the house's note, six graded
-    tiles, its rooms, then at most three tips with what they save. Jour (yesterday), Semaine, Mois; efficiency,
-    insulation and inertia always over 14 days. */
+ /* The Bilan, folded (1.2.0b13, Frank: « le bilan doit être rétractable… les 4 pavés ne reflètent pas l’onglet »): the
+    note, then four tiles that all follow Hier / 7 jours / 30 jours: what it cost, who heated, too cold, radiators for
+    nothing. The stove's room is left out of the last two (the stove runs on its own probe). */
  private _report(v:View,f:HouseFig){
   const b=f.bilan;
   if(!b)return nothing;
-  const span=this._tab('bilan',SPANS),g=b.maison[span],tips=b.conseils[span]??[];
+  const span=this._tab('bilan',SPANS),g=b.maison[span];
   if(!g)return nothing;
-  const t=g.tuiles,n=g.note;
-  const m2=(x:Tile)=>x.manque==='surface';
-  const tile=(key:string,label:string,value:string|null,sub:string)=>{const x=t[key];
-   return html`<div class="gtile"><div class="gh"><span class="k">${label}</span>${x?.lettre?html`<span class=${'lt lt-'+x.lettre}>${x.lettre}</span>`:nothing}</div>
-    <b>${value??'pas encore'}</b><span class="k">${sub}</span></div>`;};
-  const e=t.efficacite,i=t.isolation,r=t.inertie,c=t.confort,co=t.cout,s=t.reglages,days=Math.max(1,g.jours);
-  // 1.2.0b7 (Frank: « incompréhensible… à quoi correspond les 100 % des pièces ?… des doublons, l’inertie 2 fois »):
-  // four tiles, each figure once (the walls and the inertia together), each room in words, not in per cent.
-  const perDay=(h:number)=>{const m=Math.round(h*60/days/5)*5;return `${m>=60?dur(Math.round(m/60)*60):`${m} min`}${days>1?' par jour':''}`;};
-  // 1.2.0b11 (Frank: « complètement inutiles… elle se contredit »): a room is never « too hot » against its own set
-  // point (a bedroom in éco by day is warmed by the stove, that is wanted). Only what costs: too cold, and its own
-  // heating running while it already had a degree too many.
-  const words=v.pieces.map(p=>({p,g:b.pieces[p.id]?.[span]})).filter(o=>o.g?.tuiles.confort.valeur!=null).map(({p,g})=>{
-   const c=g!.tuiles.confort,cold=(c.froid_h as number|undefined)??0,hot=(g!.tuiles.reglages?.trop_h as number|undefined)??0,enough=days*0.25;
-   const parts=[cold>=enough?html`<b class="cold">trop froide ${perDay(cold)}</b>${c.froid?`, surtout ${c.froid}`:''}`:null,
-    hot>=enough?html`<b class="hot">${p.poele?'le poêle':'son radiateur'} a chauffé ${perDay(hot)}</b> alors que la pièce avait déjà 1 °C de trop`:null].filter(Boolean);
-   return {p,cold,hot,say:parts.length?html`${parts.map((q,k)=>html`${k?' ; ':''}${q}`)}`:html`rien à signaler`};})
-   .sort((a,z)=>(z.hot+z.cold)-(a.hot+a.cold));
-  const hot=words.filter(w=>w.hot>=days*0.25).map(w=>w.p.nom),cold=words.filter(w=>w.cold>=days*0.25).map(w=>w.p.nom);
-  const both=(xs:string[])=>xs.length>1?`${xs.slice(0,-1).join(', ')} et ${xs[xs.length-1]}`:xs[0];
-  const summary=[cold.length?`${both(cold)} ${cold.length>1?'restent':'reste'} parfois sous ${cold.length>1?'leur':'sa'} consigne.`:'',
-   hot.length?`Chauffé pour rien : ${both(hot)}.`:''].filter(Boolean).join(' ')||(words.length?'Rien à signaler : chaque pièce a sa chaleur, sans chauffe pour rien.':'');
-  const walls=i.w_par_degre!=null?`perd ${num(i.w_par_degre as number,0)} W par degré`:i.valeur!=null?`${num(i.valeur,2)} W/m²·°C`:null;
-  return html`<section class="hsec report"><div class="hsech"><span class="nw-label">Bilan <small>${SPAN_WORD[span]}</small></span></div>
-   ${this._tabbar('bilan',SPANS,'Période du bilan')}
-   ${n?html`<div class="overall"><span class=${'lt big lt-'+n.lettre}>${n.lettre}</span><div><b class="n">${n.note}<small> / 100 · ${n.mot}</small></b>
-    <span class="k">${summary}</span></div></div>`
+  const t=g.tuiles,n=g.note,q=g.qui;
+  const co=t.cout,c=t.confort,s=t.reglages;
+  const rooms=(xs:unknown)=>((xs as {nom:string;h:number}[]|undefined)??[]).slice(0,3).map(x=>`${x.nom} ${dur(x.h*60)}`).join(', ');
+  const tile=(label:string,x:Tile|null,value:string,sub:string)=>html`<div class="gtile"><div class="gh"><span class="k">${label}</span>${x?.lettre?html`<span class=${'lt lt-'+x.lettre}>${x.lettre}</span>`:nothing}</div>
+    <b>${value}</b><span class="k">${sub}</span></div>`;
+  const before={jour:'la veille',semaine:'la semaine d’avant',mois:'les 30 jours d’avant'}[span]??'avant';
+  const vs=co.vs_avant as number|null|undefined;
+  const coldH=(c.froid_h as number|undefined)??0,overH=(s.trop_h as number|undefined)??0,win=(s.fenetre_min as number|undefined)??0;
+  const stoveH=q?.poele_h,radH=q?.radiateurs_h??0;
+  const say=[n?`${n.lettre} · ${n.note}/100`:'',SPAN_WORD[span],co.eur!=null?eur(co.eur as number):'',coldH?'':'aucune pièce trop froide'].filter(Boolean).join(' · ');
+  return this._drawer('bilan','Bilan',say,false,()=>html`${this._tabbar('bilan',SPANS,'Période du bilan')}
+   ${n?html`<div class="overall"><span class=${'lt big lt-'+n.lettre}>${n.lettre}</span><b class="n">${n.note}<small> / 100 · ${n.mot}</small></b></div>`
    :html`<p class="note">${b.jours<7?`La note vient après une semaine de chauffe (${b.jours} jour${b.jours>1?'s':''} connu${b.jours>1?'s':''}).`:'Pas encore assez de chiffres pour noter la maison.'}</p>`}
    <div class="gtiles">
-    ${tile('efficacite','Énergie',e.valeur!=null?`${num(e.valeur,0)} kWh/m² par an`:e.an_kwh!=null?`${num(e.an_kwh as number,0)} kWh par an`:null,
-      'pour chauffer, sur une année de froid normale'+(m2(e)?' ; la lettre vient avec la surface chauffée (Réglages).':'.'))}
-    ${tile('cout','Coût',co.an_eur!=null?`environ ${eur(co.an_eur as number)} par an`:co.eur_dj!=null?`${num(co.eur_dj as number,2)} € par degré-jour`:null,
-      co.an_eur!=null?`sur une année de froid normale${co.eur_dj!=null?`, ${num(co.eur_dj as number,2)} € par degré-jour`:''}.`:'les euros du chauffage ramenés au froid.')}
-    ${tile('isolation','Murs et fenêtres',walls,
-      r.valeur!=null?`et 1 °C de perdu en ${dur((r.valeur as number)*60)} sans chauffage, 15 °C plus froid dehors.`
-      :f.maison.inertie?`et ${num(f.maison.inertie.a_15)} °C de perdu par heure sans chauffage, 15 °C plus froid dehors.`:'ce que la maison perd par degré d’écart avec dehors.')}
-    ${tile('reglages','Chauffe pour rien',s.valeur!=null?(s.trop_h?perDay(s.trop_h as number):'rien'):null,
-      s.valeur!=null?[s.trop_h?'à plus de 1 °C au-dessus de la consigne, pièces additionnées':'',s.fenetre_min?`${dur(s.fenetre_min as number)} fenêtre ouverte`:''].filter(Boolean).join(' ; ')||'ni trop chaud, ni fenêtre ouverte.':'trop chaud, fenêtre ouverte.')}
-   </div>
-   ${words.length?html`<div class="grooms" role="list"><span class="nw-label">Chaque pièce</span>${words.map(({p,say})=>html`<button class="groom" role="listitem" @click=${()=>this._open('pieces/'+p.id)}>
-    <span class="n">${p.nom}</span><span class="say">${say}</span></button>`)}
-    <small class="k">Trop froide : plus de 0,5 °C sous sa consigne. La chaleur que le poêle apporte aux autres pièces n’est jamais comptée comme un défaut.</small></div>`:nothing}
-   ${tips.length?html`<div class="gtips"><span class="nw-label">Conseils</span>${tips.map(x=>html`<div class="gtip"><span class="gain">${x.gain_mois!=null?`− ${eur(x.gain_mois)}/mois`:'confort'}</span>
-    <p><b>${x.titre}.</b> ${x.texte}</p></div>`)}</div>`:nothing}
-   </section>`;
+    ${tile('Ce que ça a coûté',co,co.eur!=null?eur(co.eur as number):'pas encore',
+      vs!=null?(vs===0?`comme ${before}, à froid égal.`:`${Math.abs(vs)} % de ${vs<0?'moins':'plus'} que ${before}, à froid égal.`):co.eur!=null?'':'prix du kWh à donner dans Réglages.')}
+    ${q?tile('Qui a chauffé',null,stoveH!=null?`poêle ${dur(stoveH*60)}`:`${dur(radH*60)}`,
+      stoveH!=null?`radiateurs ${dur(radH*60)}, pièces additionnées.`:rooms(q.pieces)||'aucun radiateur.'):nothing}
+    ${tile('Trop froid',c,c.valeur==null?'pas encore':coldH?dur(coldH*60):'jamais',coldH?rooms(c.pieces):'aucune pièce à plus de 0,5 °C sous sa consigne.')}
+    ${tile(v.poele?'Radiateurs pour rien':'Chauffé pour rien',s,s.valeur==null?'pas encore':overH?dur(overH*60):'jamais',
+      [overH?`${rooms(s.pieces)}, déjà à 1 °C de trop`:'',win?`${dur(win)} fenêtre ouverte`:''].filter(Boolean).join(' ; ')||'aucune pièce chauffée au-dessus de sa consigne.')}
+   </div>`,'hfold report');
  }
  /** A room's note on its card (1.2.0b1, Frank: « une petite note »): its letter and its note over the week; a press
      opens the card on its Bilan. */
@@ -586,35 +562,20 @@ class HestiaHeatingCard extends LitElement {
    ${g.pourquoi?html`<p class="note left"><b>Ce qui coûte des points :</b> ${g.pourquoi}</p>`:nothing}
    ${tips?html`<p class="callout">${tips} conseil${tips>1?'s':''} pour cette pièce sur la carte maison.</p>`:nothing}`;
  }
- /** The day's cost (or its heat) for each degree-day, against yesterday and the week before. */
- private _equalCold(f:HouseFig){
-  const c=f.froid_egal,pct=(x:number|null)=>x==null?'pas encore':x===0?'pareil':`${x<0?'−':'+'} ${Math.abs(x)} %`;
-  const tone=(x:number|null)=>x==null?'':x<0?'good':x>0?'bad':'';
-  const what=c?.base==='kwh'?'La chaleur':'Le coût';
-  return html`<section class="hsec"><div class="hsech"><span class="nw-label">À froid égal</span></div>
-   ${c?html`<div class="cmp">
-    <span>Face à hier${c.dehors_vs_hier!=null&&Math.abs(c.dehors_vs_hier)>=0.3?` (${num(Math.abs(c.dehors_vs_hier))} °C de ${c.dehors_vs_hier>0?'plus':'moins'} dehors)`:''}</span><b class=${tone(c.vs_hier)}>${pct(c.vs_hier)}</b>
-    <span>Face à la semaine passée</span><b class=${tone(c.vs_semaine)}>${pct(c.vs_semaine)}</b>
-    <span>Face au même jour l’an dernier</span><b class="later">pas encore</b></div>
-    <p class="note">${what} de chaque jour ramené au froid du jour (les degrés-jours) : un jour plus froid n’est pas compté comme une dépense de plus.</p>`
-   :html`<p class="note">${f.apprend?'Hestia relit les jours passés de la maison : les comparaisons arrivent dans quelques minutes.':'Pas encore assez de jours froids pour comparer.'}</p>`}</section>`;
- }
- /** « Votre maison, sur 14 jours » (folded, Frank: « oui replier »): what the house is, learnt from its days. */
- private _houseFold(f:HouseFig){
-  const m=f.maison,b=m.besoin,t=m.temps,s=m.saison;
-  // 1.2.0b7: « Votre maison en chiffres », each figure once: the inertia is in the Bilan (« Murs et fenêtres »), the
-  // comparisons at equal cold come in here.
-  const say=[b?`${num(b.kwh_dj)} kWh par degré-jour`:'',s?`poêle ${s.pct_poele} % de la saison`:''].filter(Boolean).join(' · ')
-   ||(f.apprend?'Hestia relit les jours passés…':`${m.jours} jour${m.jours>1?'s':''} connu${m.jours>1?'s':''}`);
-  const stat=(k:string,value:string|null,sub:string)=>html`<div class="stat"><span class="k">${k}</span><b>${value??'pas encore'}</b><span class="k">${sub}</span></div>`;
-  const best=m.montee[0],others=m.montee.slice(1,3);
-  const trend=b?.avant!=null?` ${num(b.avant)} la quinzaine d’avant : ${b.kwh_dj<b.avant*0.97?'mieux':b.kwh_dj>b.avant*1.03?'moins bien':'pareil'}.`:'';
-  return this._drawer('maison','Votre maison en chiffres',say,false,()=>html`${this._equalCold(f)}<div class="stats">
-   ${stat('Besoin de chauffe',b?`${num(b.kwh_dj)} kWh par degré-jour`:null,b?`poêle compté en chaleur.${trend}`:'la chaleur du jour pour chaque degré de froid.')}
-   ${stat('Montée en température',best?`+ 1 °C en ${dur(best.min_par_degre)}`:null,best?`${best.nom}${best.poele?', poêle allumé':''}.${others.map(o=>` ${o.nom} : + 1 °C en ${dur(o.min_par_degre)}.`).join('')}`:'les heures de pleine chauffe.')}
-   ${stat('Temps de chauffe',t?`${dur(t.poele_min+t.autres_min)} par jour`:null,t?`${t.poele_min?`poêle ${dur(t.poele_min)}, `:''}radiateurs ${dur(t.autres_min)} en tout.`:'en moyenne, pièces additionnées.')}
-   ${s?stat(s.gaz_kwh&&!s.poele_kwh?'Part du gaz':'Part du poêle',`${s.gaz_kwh&&!s.poele_kwh?s.pct_gaz:s.pct_poele} %`,`de la chaleur de la saison${s.saison?` ${s.saison.replace('-','–')}`:''} : ${[s.poele_kwh?`${num(s.poele_kwh,0)} kWh de granulés`:'',`${num(s.electrique_kwh,0)} kWh d’électricité`,s.gaz_kwh?`${num(s.gaz_kwh,0)} kWh de gaz (estimé)`:''].filter(Boolean).join(', ')}.`):nothing}
-   ${m.creuses?stat('Heures creuses',`${m.creuses.pct} %`,`de l’électricité du chauffage, sur ${num(m.creuses.kwh,0)} kWh (prix de Hestia Énergie).`):nothing}</div>`,'hfold');
+ /** « Votre maison » (folded): what does not change from one day to the next, in three sentences: how it keeps its
+     heat, the stove's share of the season, its walls. */
+ private _houseFold(v:View,f:HouseFig){
+  const m=f.maison,s=m.saison,w=f.bilan?.maison.semaine?.tuiles,i=w?.isolation,r=w?.inertie;
+  const hours=r?.valeur!=null?(r.valeur as number):m.inertie&&m.inertie.a_15>0?1/m.inertie.a_15:null;
+  const keeps=hours==null?null:html`<p>${hours>=6?'Elle garde bien sa chaleur.':hours>=3?'Elle garde sa chaleur moyennement.':'Elle perd vite sa chaleur.'}
+   Sans chauffage, elle perd 1 °C en <b>${dur(hours*60)}</b>.${hours>=3?' Couper 2 ou 3 heures en journée ne se sent presque pas.':''}</p>`;
+  const gas=!!s?.gaz_kwh&&!s?.poele_kwh;
+  const share=!s||(!v.poele&&!gas)?null:html`<p>${gas?'Le gaz':'Le poêle'} fait <b>${gas?s.pct_gaz:s.pct_poele} %</b> de la chaleur depuis le début de la saison, ${gas?'l’électricité':'les radiateurs'} le reste.</p>`;
+  const wd=i?.w_par_degre as number|undefined;
+  const walls=wd==null?null:html`<p>Ses murs et fenêtres${i?.lettre?html` : <span class=${'lt lt-'+i.lettre}>${i.lettre}</span>`:''}. Elle perd <b>${num(wd,0)} W</b> par degré d’écart avec dehors.</p>`;
+  const lines=[keeps,share,walls].filter(Boolean);
+  return this._drawer('maison','Votre maison','ce qui ne change pas d’un jour à l’autre',false,()=>lines.length?html`<div class="house-says">${lines}</div>`
+   :html`<p class="note">${f.apprend?'Hestia relit les jours passés de la maison…':'Il faut encore quelques jours de chauffe pour la connaître.'}</p>`,'hfold');
  }
  /** « 30 derniers jours » (folded): each day's electricity and pellets, the cold outside as a dotted line. */
  private _monthFold(f:HouseFig){

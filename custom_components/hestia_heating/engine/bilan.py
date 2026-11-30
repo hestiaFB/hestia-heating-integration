@@ -35,8 +35,9 @@ BANDS = {
     "reglages": ((95, 90, 80, 70, 60, 50), False),            # / 100
     "montee": ((30, 45, 60, 80, 100, 130), True),             # minutes to gain 1 °C
 }
-# Efficiency and cost count double: they say whether the house heats well.
-WEIGHTS = {"efficacite": 2, "isolation": 1, "inertie": 1, "confort": 1, "cout": 2, "reglages": 1}
+# 1.2.0b13 (Frank: « trop abstrait… revoir la carte de A à Z »): the note counts only what the card shows, the cost
+# (double), too cold, radiators for nothing and the walls. Efficiency and inertia are still computed, not noted.
+WEIGHTS = {"cout": 2, "confort": 1, "reglages": 1, "isolation": 1}
 ROOM_WEIGHTS = {"confort": 2, "montee": 1, "reglages": 1}
 PRIMARY_ELEC = 1.9
 PRIMARY_PELLETS = 1.0
@@ -46,8 +47,8 @@ MORNING = range(5, 10)
 DEGREE_SAVES = 0.07      # one degree less on a room: about this share of its heat
 SETTINGS_SCALE = 3.0     # a tenth of the heating spent for nothing costs 30 points
 MIN_HEAT_HOURS = 6
-TIPS_MAX = 3
-HOUSE_LEAST = 3        # the house is noted once three of its tiles have a letter
+TIPS_MAX = 2            # 1.2.0b13: at most two, only when there is really something to do
+HOUSE_LEAST = 2        # the house is noted once two of its tiles have a letter
 NOTE_DAYS = 7          # and once a week of its days is known (a room too)
 
 
@@ -240,31 +241,69 @@ def _cost(days: list[dict], surface: float | None, dju: float) -> dict:
     return _tile("cout", round(per_dj * dju / surface, 1), **out)
 
 
+def _vs_before(days: list[dict], n: int) -> int | None:
+    """The last `n` days' euros (or heat) for each degree-day against the `n` days before, in per cent."""
+    if len(days) < 2 * n:
+        return None
+
+    def per_dj(part):
+        val = dj = 0.0
+        for d in part:
+            c, g = hs.cost(d), hs.degree_days(d)
+            if c is None or g is None or g < hs.DJ_MIN:
+                continue
+            val, dj = val + c, dj + g
+        return val / dj if dj and val else None
+
+    now, before = per_dj(days[-n:]), per_dj(days[-2 * n:-n])
+    if now is None or before is None:
+        return None
+    return round(100 * (now - before) / before)
+
+
+def _rooms_hours(rooms: dict[str, dict], names: dict[str, str], key: str) -> list[dict]:
+    """The rooms with some hours of `key`, the most first: [{id, nom, h}]."""
+    found = [{"id": rid, "nom": names.get(rid, rid), "h": r[key]} for rid, r in rooms.items() if r[key] > 0]
+    return sorted(found, key=lambda x: -x["h"])
+
+
 def house_period(days: list[dict], period: str, names: dict[str, str], stove_room: str | None, surface: float | None,
                  dju: float, kwh_per_kg: float, kwh_kg_raw: float) -> dict:
-    """The house's tiles and note over a period (the last 1, 7 or 30 closed days)."""
+    """The house's tiles and note over a period (the last 1, 7 or 30 closed days).
+
+    1.2.0b13 (Frank: « les 4 pavés ne reflètent pas l'onglet… le poêle du Salon n'est pas représentatif »): the four
+    tiles the card shows follow the period: what it cost (against the period before, at equal cold), who heated
+    (hours), too cold and radiators for nothing. The stove's room is left out of the last two: the stove runs on its
+    own probe, comparing it with the room's said nothing."""
     part = _period(days, period)
-    rooms = {rid: _room_hours(part, rid, stove_room) for rid in names}
+    rooms = {rid: _room_hours(part, rid, stove_room) for rid in names if rid != stove_room}
     held = sum(r["tenues"] for r in rooms.values())
     known = sum(r["connues"] for r in rooms.values())
-    confort = _tile("confort", round(100 * held / known) if known >= 24 else None)
-    ranked = sorted(((rid, round(100 * r["tenues"] / r["connues"])) for rid, r in rooms.items() if r["connues"] >= 12),
-                    key=lambda x: -x[1])
-    if ranked:
-        confort.update(mieux={"id": ranked[0][0], "nom": names.get(ranked[0][0]), "pct": ranked[0][1]},
-                       moins={"id": ranked[-1][0], "nom": names.get(ranked[-1][0]), "pct": ranked[-1][1]})
+    for r in rooms.values():
+        r["froid_h"] = r["connues"] - r["tenues"]
+    confort = _tile("confort", round(100 * held / known) if known >= 24 else None,
+                    froid_h=known - held, pieces=_rooms_hours(rooms, names, "froid_h"))
     heated = sum(r["chauffe_h"] for r in rooms.values())
     over = sum(r["trop_h"] for r in rooms.values())
     window = sum(r["fenetre_min"] for r in rooms.values())
     score = _wasted_score({"chauffe_h": heated, "trop_h": over, "fenetre_min": window})
-    reglages = _tile("reglages", score, trop_h=over, fenetre_min=window)
+    reglages = _tile("reglages", score, trop_h=over, fenetre_min=window, pieces=_rooms_hours(rooms, names, "trop_h"))
+    cout = _cost(part, surface, dju)
+    cout["vs_avant"] = _vs_before(days, len(part)) if part else None
+    stove_h = sum(sum(d.get("poele_min") or []) for d in part) / 60
+    by_room = {rid: sum(sum(((d.get("pieces") or {}).get(rid) or {}).get("min") or []) for d in part) / 60
+               for rid in names if rid != stove_room}
+    qui = {"poele_h": round(stove_h, 1) if stove_room else None,
+           "radiateurs_h": round(sum(by_room.values()), 1),
+           "pieces": [{"id": rid, "nom": names.get(rid, rid), "h": round(h, 1)}
+                      for rid, h in sorted(by_room.items(), key=lambda x: -x[1]) if h >= 0.1]}
     tiles = {"efficacite": _efficiency(days, surface, dju, kwh_kg_raw),
              "isolation": _insulation(days, surface, kwh_per_kg),
              "inertie": _inertia(days),
              "confort": confort,
-             "cout": _cost(part, surface, dju),
+             "cout": cout,
              "reglages": reglages}
-    return {"jours": len(part), "tuiles": tiles, "note": note(tiles, WEIGHTS, HOUSE_LEAST)}
+    return {"jours": len(part), "tuiles": tiles, "qui": qui, "note": note(tiles, WEIGHTS, HOUSE_LEAST)}
 
 
 def room_period(days: list[dict], period: str, rid: str, stove_room: str | None, warming: dict[str, int]) -> dict:
@@ -314,6 +353,9 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
     money = _room_money(part, stove_room)
     found: list[dict] = []
     for rid, name in names.items():
+        # 1.2.0b13: never the stove's room: the stove runs on its own probe, not on the room's.
+        if rid == stove_room:
+            continue
         r = _room_hours(part, rid, stove_room)
         m = money.get(rid)
         eur = m["eur"] if m and m["prix"] else None
@@ -325,12 +367,8 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
             a_day = _hours_a_day(r["trop_h"], len(part))
             found.append({"id": f"trop_chaud/{rid}", "piece": rid, "gain_mois": gain,
                           "titre": f"{name} dépasse sa consigne {a_day}",
-                          "texte": ("Le poêle continue de chauffer tant que sa propre sonde n’a pas atteint la "
-                                    "température réglée dans le poêle. Baissez cette température d’un ou deux degrés "
-                                    "(Réglages, page du poêle) : il s’arrêtera plus tôt." if rid == stove_room else
-                                    "Son radiateur chauffe alors qu’elle a déjà plus d’un degré de trop. Baissez sa "
-                                    "consigne d’un degré, ou vérifiez que la sonde de son thermostat n’est pas au "
-                                    "froid (près d’une fenêtre, d’une porte).")})
+                          "texte": ("Son radiateur chauffe alors qu’elle a déjà plus d’un degré de trop. Baissez sa "
+                                    "consigne d’un degré.")})
         # Heated with its window open.
         if r["fenetre_min"] >= 30 and r["chauffe_h"]:
             gain = None if eur is None else round(eur * (r["fenetre_min"] / 60) / r["chauffe_h"] * per_month, 1)
@@ -346,20 +384,6 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
                           "titre": f"{name} démarre trop tard le matin",
                           "texte": f"Elle met {_duration(warming[rid])} pour gagner 1 °C et n’est pas à sa consigne "
                                    f"le matin. La lancer {_duration(warming[rid])} plus tôt dans son planning."})
-    # The stove against the radiators: the same heat, cheaper by pellets.
-    elec_kwh = sum(d.get("kwh") or 0.0 for d in part)
-    elec_eur = sum((d.get("argent") or {}).get("electrique") or 0.0 for d in part)
-    kg = sum(d.get("kg") or 0.0 for d in part)
-    if stove_room and kg > 0 and kg_price and elec_kwh >= 5 and elec_eur:
-        elec_price, stove_price = elec_eur / elec_kwh, kg_price / kwh_per_kg
-        heat_total = elec_kwh + kg * kwh_per_kg
-        if elec_price > 1.5 * stove_price and elec_kwh / heat_total > 0.3:
-            gain = round(elec_kwh * 0.25 * (elec_price - stove_price) * per_month, 1)
-            found.append({"id": "poele", "piece": stove_room, "gain_mois": gain,
-                          "titre": "Laisser le poêle faire plus",
-                          "texte": f"Les radiateurs font {round(100 * elec_kwh / heat_total)} % de la chaleur à "
-                                   f"{_price(elec_price)} le kWh ; le poêle la fait pour {_price(stove_price)}. "
-                                   "Un quart de cette chaleur passée au poêle."})
     found.sort(key=lambda t: (t["gain_mois"] is None, -(t["gain_mois"] or 0)))
     return [t for t in found if t["gain_mois"] is None or t["gain_mois"] >= 0.5][:TIPS_MAX]
 
@@ -370,10 +394,6 @@ def _hours_a_day(hours: float, days: int) -> str:
         return f"{round(hours)} h" if hours >= 1 else f"{round(hours * 60)} min"
     m = round(hours * 60 / days)
     return f"{round(m / 60)} h par jour" if m >= 60 else f"{m} min par jour"
-
-
-def _price(v: float) -> str:
-    return f"{v:.2f} €".replace(".", ",")
 
 
 def report(days: list[dict], names: dict[str, str], stove_room: str | None, surface: float | None, dju: float | None,

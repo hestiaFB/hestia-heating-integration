@@ -51,11 +51,12 @@ class Letters(unittest.TestCase):
         self.assertEqual(bilan.letter("confort", 10), "G")
         self.assertIsNone(bilan.letter("cout", None))
 
-    def test_the_note_weighs_efficiency_and_cost_double_and_skips_tiles_without_letter(self):
-        tiles = {"efficacite": {"lettre": "C"}, "cout": {"lettre": "C"}, "confort": {"lettre": "A"},
-                 "isolation": {"lettre": None}}
+    def test_the_note_counts_what_the_card_shows_cost_double_and_skips_tiles_without_letter(self):
+        # 1.2.0b13: cost (double), too cold, radiators for nothing, walls; efficiency is no longer noted.
+        tiles = {"efficacite": {"lettre": "G"}, "cout": {"lettre": "C"}, "confort": {"lettre": "A"},
+                 "reglages": {"lettre": "C"}, "isolation": {"lettre": None}}
         n = bilan.note(tiles, bilan.WEIGHTS)
-        self.assertEqual(n["note"], round((70 * 2 + 70 * 2 + 100) / 5))
+        self.assertEqual(n["note"], round((70 * 2 + 100 + 70) / 4))
         self.assertEqual((n["lettre"], n["mot"]), ("B", "Bien"))
         self.assertIsNone(bilan.note(tiles, bilan.WEIGHTS, least=4))
 
@@ -97,12 +98,44 @@ class TheHouse(unittest.TestCase):
         self.assertEqual(tiles["reglages"]["trop_h"], 7 * 24)
         self.assertEqual(tiles["reglages"]["fenetre_min"], 7 * 24 * 10)
 
-    def test_the_best_and_worst_heated_rooms(self):
+    def test_the_rooms_too_cold_with_their_hours(self):
         cold = [day(n, chambre=(17.0, 19.0, 60.0, 0.0)) for n in names(7)]
         c = report(cold)["maison"]["semaine"]["tuiles"]["confort"]
-        self.assertEqual(c["mieux"]["id"], "sejour")
-        self.assertEqual(c["moins"]["nom"], "Chambre bleue")
-        self.assertEqual(c["moins"]["pct"], 0)
+        self.assertEqual(c["froid_h"], 168)
+        self.assertEqual(c["pieces"], [{"id": "chambre", "nom": "Chambre bleue", "h": 168}])
+
+    def test_the_tiles_follow_the_period(self):
+        # 1.2.0b13 (Frank: « les 4 pavés ne reflètent pas l'onglet »): yesterday cold, the week before fine.
+        days = [day(n) for n in names(13)] + [day("2026-11-28", chambre=(21.0, 19.0, 60.0, 0.0), elec=6.0)]
+        r = report(days)["maison"]
+        self.assertEqual(r["jour"]["tuiles"]["reglages"]["trop_h"], 24)
+        self.assertEqual(r["semaine"]["tuiles"]["reglages"]["trop_h"], 24)
+        self.assertEqual(r["jour"]["tuiles"]["cout"]["eur"], 8.7)
+        self.assertEqual(r["semaine"]["tuiles"]["cout"]["eur"], round(6.9 * 6 + 8.7, 2))
+        self.assertEqual(r["jour"]["qui"]["poele_h"], 12.0)
+        self.assertEqual(r["semaine"]["qui"]["poele_h"], 84.0)
+        self.assertEqual(r["jour"]["qui"]["radiateurs_h"], 24.0)
+        # Against the day before at equal cold: 8.7 € against 6.9 €.
+        self.assertEqual(r["jour"]["tuiles"]["cout"]["vs_avant"], round(100 * (8.7 - 6.9) / 6.9))
+        self.assertIsNone(r["mois"]["tuiles"]["cout"]["vs_avant"])
+
+    def test_the_stoves_room_is_never_too_cold_nor_heated_for_nothing(self):
+        # 1.2.0b13 (Frank: « le poêle du salon n'est pas représentatif »): it runs on its own probe.
+        days = [day(n, sejour=(24.0, 18.0, 0.0, 0.0), stove=60.0) for n in names(7)]
+        t = report(days)["maison"]["semaine"]["tuiles"]
+        self.assertEqual(t["reglages"]["trop_h"], 0)
+        self.assertEqual(t["reglages"]["pieces"], [])
+        days = [day(n, sejour=(15.0, 20.0, 0.0, 0.0)) for n in names(7)]
+        self.assertEqual(report(days)["maison"]["semaine"]["tuiles"]["confort"]["froid_h"], 0)
+
+    def test_a_house_without_stove_counts_every_room(self):
+        days = [day(n, kg=0.0, gran=None, stove=0.0, sejour=(22.0, 19.0, 60.0, 0.0)) for n in names(7)]
+        r = bilan.report(days, NAMES, None, 110.0, 2200, 4.18, 4.8, None)
+        week = r["maison"]["semaine"]
+        self.assertIsNone(week["qui"]["poele_h"])
+        self.assertEqual([p["id"] for p in week["qui"]["pieces"]], ["sejour", "chambre"])
+        self.assertEqual(week["tuiles"]["reglages"]["pieces"][0]["id"], "sejour")
+        self.assertTrue(any(t["id"] == "trop_chaud/sejour" for t in r["conseils"]["semaine"]))
 
 
 class TheRooms(unittest.TestCase):
@@ -128,23 +161,26 @@ class TheRooms(unittest.TestCase):
 
 
 class TheTips(unittest.TestCase):
-    def test_at_most_three_the_ones_that_save_most_first(self):
+    def test_at_most_two_the_ones_that_save_most_first(self):
         days = [day(n, kwh=40.0, elec=8.4, sejour=(23.0, 20.0, 0.0, 0.0), chambre=(21.0, 19.0, 30.0, 10.0))
                 for n in names(7)]
         tips = report(days)["conseils"]["semaine"]
-        self.assertLessEqual(len(tips), 3)
+        self.assertLessEqual(len(tips), 2)
         gains = [t["gain_mois"] for t in tips if t["gain_mois"] is not None]
         self.assertEqual(gains, sorted(gains, reverse=True))
-        self.assertTrue(any(t["id"] == "poele" for t in tips), "radiators at 0.21 € against the stove at 0.11 €")
         self.assertTrue(all(t["titre"] and t["texte"] for t in tips))
 
-    def test_the_stoves_room_too_hot_says_what_to_turn_down(self):
-        # 1.2.0b7 (Frank: « le calmerait quoi ? »): who heats it and which setting, its hours a day in the title.
-        days = [day(n, sejour=(23.0, 20.0, 0.0, 0.0), stove=60.0) for n in names(7)]
-        tip = next(t for t in report(days)["conseils"]["semaine"] if t["id"] == "trop_chaud/sejour")
-        self.assertEqual(tip["titre"], "Séjour dépasse sa consigne 24 h par jour")
-        self.assertIn("température réglée dans le poêle", tip["texte"])
-        self.assertNotIn("calmerait", tip["texte"])
+    def test_no_tip_for_the_stoves_room_nor_the_stove(self):
+        # 1.2.0b13: the stove runs on its own probe, comparing it with the room's said nothing.
+        days = [day(n, kwh=40.0, elec=8.4, sejour=(23.0, 20.0, 0.0, 0.0), stove=60.0) for n in names(7)]
+        tips = report(days)["conseils"]["semaine"]
+        self.assertFalse([t for t in tips if t["piece"] == "sejour" or t["id"] == "poele"])
+
+    def test_a_radiator_too_hot_says_what_to_turn_down(self):
+        days = [day(n, chambre=(21.0, 19.0, 60.0, 0.0)) for n in names(7)]
+        tip = next(t for t in report(days)["conseils"]["semaine"] if t["id"] == "trop_chaud/chambre")
+        self.assertEqual(tip["titre"], "Chambre bleue dépasse sa consigne 24 h par jour")
+        self.assertIn("Baissez sa consigne", tip["texte"])
 
     def test_each_room_gives_its_hours_too_cold(self):
         days = [day(n, chambre=(18.0, 19.0, 60.0, 0.0)) for n in names(7)]

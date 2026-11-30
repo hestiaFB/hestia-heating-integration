@@ -1,9 +1,15 @@
 # Changements
 
-## 1.2.0b13 — Le halo des cartes : orange en chauffe, bleu sinon
+## 1.2.0b13 — La carte maison refaite, le halo qui dit si ça chauffe
 
 ### Améliorations
+- **La carte maison refaite de A à Z.** Elle répond à trois questions : la maison est-elle bien (une phrase, puis chaque pièce avec son mode, sa température, sa consigne et sa pente), combien ça coûte (aujourd’hui, face à hier à froid égal), y a-t-il quelque chose à faire (au plus deux conseils, sinon « Rien à faire, tout va bien »). Le reste se replie : les 30 derniers jours, le Bilan et « Votre maison » en trois phrases.
+- **Le Bilan se replie, et ses quatre pavés suivent l’onglet Hier / 7 jours / 30 jours** : ce que ça a coûté, qui a chauffé, trop froid, radiateurs pour rien.
+- **Moins de chiffres** : les tuiles du haut, la barre des kW, le tableau « À froid égal », les chiffres par an, la montée en température, le temps de chauffe, les heures creuses et la liste « Chaque pièce » quittent la carte. La note ne compte plus que ce qui se montre.
 - **Le halo derrière les cartes à horloge dit si ça chauffe** : orange quand la pièce chauffe (ou quand le poêle brûle), bleu sinon, rouge sur une alerte. Avant, il suivait le mode du thermostat : une pièce en confort restait orange même sans chauffer.
+
+### Corrections
+- **La pièce du poêle n’est plus jugée sur sa sonde.** Le poêle se règle sur sa propre sonde : comparer la pièce à sa consigne la disait toujours « chauffée pour rien ». Elle sort de « trop froid », de « pour rien » et des conseils, avec le conseil « laisser le poêle faire plus ».
 
 ## 1.2.0b12 — Ma maison, une fiche pour toutes les briques
 
