@@ -487,6 +487,23 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
             await c.async_stove_button("demarrer")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_the_card_s_power_button_does_not_start_a_dirty_fire_pot(self):
+        """1.2.0b15 (Frank, 30 November: « le brasier est sale… le bouton allumage me laisse quand même démarrer »)."""
+        entry, c = await self._setup()
+        order = c.data["poele"]["boutons"]["allumer"]
+        domain, service = order["service"].split(".", 1)
+        calls = []
+
+        async def taken(call):
+            calls.append(dict(call.data))
+        self.hass.services.async_register(domain, service, taken)
+        c.data["poele"].setdefault("conso", {})["brasier"] = {"a_nettoyer": True}
+        with self.assertRaises(ValueError) as said:
+            await c.async_stove_button("allumer")
+        self.assertIn("J’ai nettoyé", str(said.exception))
+        self.assertEqual(calls, [])
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
     async def test_the_card_s_auto_switch(self):
         """0.8: « Gestion auto » off, the pilot only looks and remembers its mode; on again, it takes it back (else the
         flame only, the gentlest mode that acts)."""

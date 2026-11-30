@@ -700,6 +700,10 @@ class HeatingCoordinator:
             raise ValueError("Pas de poêle trouvé.")
         if stove.get("copie"):
             raise ValueError("Poêle recopié d’une autre maison : rien ne lui est envoyé.")
+        # 1.2.0b15 (Frank, 30 November: « le brasier est sale avec le message d'alerte… le bouton allumage me laisse
+        # quand même démarrer le poêle »): no start by the card while the fire pot is to be cleaned.
+        if gesture == "allumer" and ((stove.get("conso") or {}).get("brasier") or {}).get("a_nettoyer"):
+            raise ValueError("Brasier à nettoyer : appuyez d’abord sur « J’ai nettoyé ».")
         order = (stove.get("boutons") or {}).get(gesture)
         if not order:
             raise ValueError(f"Ce poêle n’a pas d’ordre « {gesture} ».")

@@ -790,10 +790,13 @@ class HestiaHeatingCard extends LitElement {
     sent; nothing is sent to a stove copied from another house. */
  private _stoveButtons(s:Stove,short=false){
   const lit=s.allume??(s.en_feu||s.etat==='allumage'),order=s.boutons?.[lit?'eteindre':'allumer'];
-  const locked=!!s.copie,pot=s.conso?.brasier,ask=this._confirm,why=locked?'Poêle recopié d’une autre maison : rien ne lui est envoyé.':'';
+  // 1.2.0b15 (Frank: « le brasier est sale… le bouton allumage me laisse quand même démarrer »): no start while the
+  // fire pot is to be cleaned; the integration refuses it too.
+  const pot=s.conso?.brasier,dirty=!lit&&!!pot?.a_nettoyer,locked=!!s.copie||dirty,ask=this._confirm;
+  const why=s.copie?'Poêle recopié d’une autre maison : rien ne lui est envoyé.':dirty?'Brasier à nettoyer : appuyez d’abord sur « J’ai nettoyé ».':'';
   return html`<div class="btns" @click=${(e:Event)=>e.stopPropagation()}>
    ${order?html`<button class=${'btn'+(ask==='power'?' ask':'')} ?disabled=${locked||this._busy==='power'} title=${why}
-     @click=${()=>this._press('power',()=>this._power(s,lit,order),true)}>${POWER}${ask==='power'?lit?'Vraiment éteindre ?':'Vraiment allumer ?':lit?'Éteindre':'Allumer'}</button>`:nothing}
+     @click=${()=>this._press('power',()=>this._power(s,lit,order),true)}>${POWER}${ask==='power'?lit?'Vraiment éteindre ?':'Vraiment allumer ?':lit?'Éteindre':dirty?'Nettoyer avant d’allumer':'Allumer'}</button>`:nothing}
    ${pot?html`<button class=${'btn pot'+(pot.a_nettoyer?' due':pot.bientot?' soon':'')+(ask==='clean'?' ask':'')} ?disabled=${this._busy==='clean'}
      style=${`--fill:${this._potFill(pot)}%`} aria-label=${`${this._potWord(pot)}. J’ai nettoyé le brasier`} title=${pot.texte}
      @click=${()=>this._press('clean',()=>this._hass!.callWS({type:'hestia_heating/brasier_nettoye'}),true)}>${BRUSH}<span class="pot-say"><b>${short?this._potWord(pot,false):this._potWord(pot)}</b>

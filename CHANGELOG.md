@@ -1,5 +1,10 @@
 # Changements
 
+## 1.2.0b15 — « Allumer » attend le brasier nettoyé
+
+### Corrections
+- **Le bouton « Allumer » de la carte démarrait le poêle avec le brasier à nettoyer.** Seuls les allumages de Hestia attendaient « J’ai nettoyé ». Maintenant le bouton dit « Nettoyer avant d’allumer » et ne fait rien tant que le brasier est à nettoyer ; l’intégration refuse aussi l’ordre.
+
 ## 1.2.0b14 — Le poêle écrit moins dans sa mémoire
 
 ### Améliorations

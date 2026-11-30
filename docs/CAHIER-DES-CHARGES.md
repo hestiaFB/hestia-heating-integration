@@ -231,7 +231,7 @@ Puis la première raison vraie :
 | --- | --- |
 | thermostat éteint | rien, et le dit |
 | pièce du poêle au-dessus de 28 °C | éteint le thermostat, prévient |
-| brasier à nettoyer | éteint le thermostat, prévient, avec le bouton « J’ai nettoyé » |
+| brasier à nettoyer | éteint le thermostat, prévient, avec le bouton « J’ai nettoyé » ; le bouton « Allumer » de la carte ne fait rien non plus (« Nettoyer avant d’allumer », refusé aussi par l’intégration, 1.2.0b15) |
 | poêle muet ou en alarme | éteint le thermostat, prévient, avec l’état et l’alarme |
 | la maison est assez chaude | refuse et le dit ; le préréglage reste boost : le poêle partira au prochain passage en boost |
 | sinon | démarre |
