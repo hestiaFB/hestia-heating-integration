@@ -802,7 +802,7 @@ class HestiaHeatingCard extends LitElement {
      @click=${()=>this._press('clean',()=>this._hass!.callWS({type:'hestia_heating/brasier_nettoye'}),true)}>${BRUSH}<span class="pot-say"><b>${short?this._potWord(pot,false):this._potWord(pot)}</b>
      <small>${ask==='clean'?'Remettre à zéro ?':short&&this._potWhen(pot)?`J’ai nettoyé · ${this._potWhen(pot).replace('nettoyage ','')}`:'J’ai nettoyé'}</small></span></button>`:nothing}
   </div>
-  ${locked?html`<p class="note">Poêle recopié d’une autre maison : ses boutons sont grisés, rien ne lui est envoyé.</p>`:this._powerNote(lit)?html`<p class="note bad">${this._powerNote(lit)}</p>`:nothing}`;
+  ${s.copie?html`<p class="note">Poêle recopié d’une autre maison : ses boutons sont grisés, rien ne lui est envoyé.</p>`:this._powerNote(lit)?html`<p class="note bad">${this._powerNote(lit)}</p>`:nothing}`;
  }
  /* The fire pot on the card's face (1.0.0b6): how full it is, and the days left at the pace since its cleaning; the
     button that says it is also « J’ai nettoyé ». */
