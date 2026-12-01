@@ -374,7 +374,7 @@ def _public(s: dict) -> dict:
     """A source as the panel, the card and the other bricks see it (sources() of the interface)."""
     keys = ("id", "nom", "type", "piece", "etat", "mode", "preset", "temperature", "consigne", "demande_pct",
             "puissance_w", "fenetre", "delestage", "securite", "pente", "humidite", "integration", "entite",
-            "energie_stat", "granules_stat", "vu", "type_devine")
+            "energie_stat", "granules_stat", "vu", "type_devine", "puissance_capteur")
     return {k: s.get(k) for k in keys}
 
 

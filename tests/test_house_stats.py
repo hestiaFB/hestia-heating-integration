@@ -71,6 +71,21 @@ class TheJournal(unittest.TestCase):
         self.assertEqual(journal.known_hours(rec), 24)
 
 
+    def test_a_power_sensor_says_when_a_thermostat_heated(self):
+        # 1.2.0b18 (issue 38): the heat pump's thermostat never said it heated; its power sensor did, from 6 h to 7 h 30.
+        start = datetime(2026, 11, 25, tzinfo=TZ)
+        end = start + timedelta(days=1)
+        points = [(start - timedelta(hours=1), {"t": 19.0, "c": 20.0, "chauffe": False, "arret": False})]
+        power = [(start - timedelta(hours=2), 5.0), (start + timedelta(hours=6), 900.0),
+                 (start + timedelta(hours=7, minutes=30), 8.0), (start + timedelta(hours=9), None)]
+        merged = journal.with_power(points, power, 50.0)
+        self.assertEqual(journal.hours_of(merged, start, end)["min"][5:10], [0.0, 60.0, 30.0, 0.0, 0.0])
+        self.assertEqual(journal.with_power(points, [], 50.0), points)
+        # A thermostat off heats nothing, whatever the pump draws.
+        off = [(start, {"t": 19.0, "c": None, "chauffe": False, "arret": True})]
+        self.assertEqual(sum(journal.hours_of(journal.with_power(off, power, 50.0), start, end)["min"]), 0.0)
+
+
 class TheFigures(unittest.TestCase):
     def test_inertia_from_the_hours_nothing_heats(self):
         # 15 °C between inside and outside, the house loses 0.3 °C an hour: 0.02 an hour for each degree.

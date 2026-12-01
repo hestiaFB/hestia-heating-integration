@@ -1,5 +1,16 @@
 # Changements
 
+## 1.2.0b18 — Une pompe à chaleur vue par sa consommation
+
+### Corrections
+- **Une pompe à chaleur ne chauffait jamais sur la carte** (issue 38). Hestia savait qu’un thermostat chauffe par ce qu’il dit lui-même (« chauffe », ou sa demande en %). Le thermostat de certaines pompes à chaleur ne dit ni l’un ni l’autre : la pièce restait « au repos », et le temps de chauffe et le Bilan étaient faux.
+
+### Nouveautés
+- **Sur la page de chaque pièce, deux choix facultatifs pour un thermostat**, avec le sélecteur de Home Assistant :
+  - **Sa consommation électrique** : le capteur de puissance (W ou kW) de l’appareil. Au-dessus de 50 W, le thermostat compte comme « chauffe », et sa puissance s’affiche. Le journal de la maison relit aussi l’historique de ce capteur pour les jours passés.
+  - **Son compteur d’énergie** : le compteur (kWh) de l’appareil, quand Hestia ne le trouve pas seul.
+- Hestia ne fait que lire ces capteurs. Un thermostat éteint reste éteint, quoi que la pompe consomme.
+
 ## 1.2.0b17 — La pompe à chaleur mesurée par une prise compte
 
 ### Corrections

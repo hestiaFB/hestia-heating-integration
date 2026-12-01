@@ -114,6 +114,32 @@ def hours_of(points: list[tuple[datetime, dict]], start: datetime, end: datetime
     return out
 
 
+def with_power(points: list[tuple[datetime, dict]], power: list[tuple[datetime, float | None]],
+               on_w: float) -> list[tuple[datetime, dict]]:
+    """A thermostat's recorded states with its power sensor's (1.2.0b18, issue 38): it heats while the sensor reads
+    `on_w` or more and the thermostat is not off; where the sensor said nothing (unknown), the thermostat's own word
+    stays. A point at each change of either."""
+    if not power:
+        return points
+    events = sorted([(at, 0, v) for at, v in points] + [(at, 1, w) for at, w in power], key=lambda e: (e[0], e[1]))
+    out: list[tuple[datetime, dict]] = []
+    values, measured = None, None
+    for at, which, x in events:
+        if which == 0:
+            values = x
+        else:
+            measured = x
+        if values is None:
+            continue
+        heats = values.get("chauffe") if measured is None else measured >= on_w and not values.get("arret")
+        point = {**values, "chauffe": bool(heats)}
+        if out and out[-1][0] == at:
+            out[-1] = (at, point)
+        else:
+            out.append((at, point))
+    return out
+
+
 def _next_hour(at: datetime) -> datetime:
     return at.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
 

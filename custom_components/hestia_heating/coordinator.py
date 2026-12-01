@@ -56,7 +56,10 @@ DEFAULTS = {"sources": {}, "extensions": {}, "poele_thermostat": None, "poele_pr
             # degree-days of a normal year here (None: France's mean).
             "surface_chauffee": None, "dju_an": None,
             # 1.2.0b3: the rooms left out of those the stove heats through its own (all the others by default).
-            "poele_pieces_exclues": [], "poele_maison": "suggestion"}
+            "poele_pieces_exclues": [], "poele_maison": "suggestion",
+            # 1.2.0b18 (issue 38): each thermostat's power sensor (it heats over 50 W) and its energy counter, chosen
+            # on its room's page when Hestia cannot tell. Only read.
+            "puissances": {}, "compteurs": {}}
 # What heats a house, as the guide asks it (1.0.0b3).
 EQUIPMENT = ("radiateur", "poele", "clim", "plancher")
 # What the pellets settings may be (Réglages): the fire pot's threshold, a bag's price and weight.
@@ -883,6 +886,12 @@ class HeatingCoordinator:
         if not isinstance(kinds, dict) or not all(isinstance(k, str) and k.startswith("climate.") and v in sources.KINDS
                                                   for k, v in kinds.items()):
             raise ValueError("type d’un thermostat illisible")
+        for key, words in (("puissances", "capteur de puissance"), ("compteurs", "compteur d’énergie")):
+            chosen = changes.get(key) or {}
+            if not isinstance(chosen, dict) or not all(
+                    isinstance(k, str) and k.startswith("climate.") and isinstance(v, str) and v.startswith("sensor.")
+                    for k, v in chosen.items()):
+                raise ValueError(f"{words} d’un thermostat illisible")
         kit = changes.get("equipements")
         if kit is not None and not (isinstance(kit, list) and all(k in EQUIPMENT for k in kit)):
             raise ValueError("ce qui chauffe la maison : illisible")

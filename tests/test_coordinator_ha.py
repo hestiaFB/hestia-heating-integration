@@ -404,7 +404,7 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         # A past day, read from the recorder: the bureau heated from 6 h to 7 h 30.
         yesterday = (dt_util.now() - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
 
-        async def past(hass, start, end, climates, texts):
+        async def past(hass, start, end, climates, texts, powers=None):
             points = {i: [(start, {"t": 18.0, "c": 19.0, "chauffe": False, "dehors": 5.0}),
                           (start + timedelta(hours=6), {"t": 18.0, "c": 19.0, "chauffe": True, "dehors": 5.0}),
                           (start + timedelta(hours=7, minutes=30), {"t": 19.0, "c": 19.0, "chauffe": False, "dehors": 5.0})]
@@ -431,7 +431,7 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
                        "source": "historique"}
         self.assertEqual(j._missing(dt_util.now()), two, "a day without its outdoor temperature is read once more")
 
-        async def past_no_out(hass, start, end, climates, texts):
+        async def past_no_out(hass, start, end, climates, texts, powers=None):
             points, words = await past(hass, start, end, climates, texts)
             return {i: [(at, {**v, "dehors": None}) for at, v in p] for i, p in points.items()}, words
 
@@ -712,6 +712,27 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
             self.assertTrue(c.data["poele"]["lues"])
             await c.async_set_settings({"avance": {}, "types": None})
             self.assertEqual(tuning.get("garde"), 0)
+            # 1.2.0b18 (issue 38): a thermostat's power sensor, chosen on its room's page, says when it heats.
+            for wrong in ({"puissances": {"climate.vt_sejour": "light.x"}}, {"compteurs": {"sensor.x": "sensor.y"}},
+                          {"puissances": ["sensor.x"]}):
+                with self.assertRaises(ValueError, msg=wrong):
+                    await c.async_set_settings(wrong)
+            self.hass.states.async_set("sensor.pompe_puissance", "0.9", {"unit_of_measurement": "kW",
+                                                                         "device_class": "power"})
+            sejour = lambda: next(s for s in c.data["sources"] if s["id"] == "climate.vt_sejour")
+            self.assertEqual(sejour()["etat"], "repos")
+            await c.async_set_settings({"puissances": {"climate.vt_sejour": "sensor.pompe_puissance"},
+                                        "compteurs": {"climate.vt_sejour": "sensor.pompe_energie"}})
+            await self.hass.async_block_till_done()
+            self.assertEqual((sejour()["etat"], sejour()["puissance_w"], sejour()["energie_stat"]),
+                             ("chauffe", 900, "sensor.pompe_energie"))
+            self.hass.states.async_set("sensor.pompe_puissance", "0.01", {"unit_of_measurement": "kW",
+                                                                          "device_class": "power"})
+            await self.hass.async_block_till_done()
+            self.assertIsNotNone(c._pending, "the sensor is listened to")
+            c._rebuild()
+            self.assertEqual(sejour()["etat"], "repos")
+            await c.async_set_settings({"puissances": {}, "compteurs": {}})
         finally:
             tuning.set_values(None)
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))

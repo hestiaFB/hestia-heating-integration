@@ -22,7 +22,8 @@ type Next={a:string;texte:string;ton:string};
 type Room={id:string;nom:string;temperature:number|null;consigne:number|null;etat:string;poele:boolean;sources:string[];planning:string|null;prochain:Next|null;
  type?:string|null;demande_pct?:number|null;humidite?:number|null;fenetre?:boolean|null;badge?:Badge|null};
 type Source={id:string;nom:string;type:string;type_devine?:string|null;piece:string|null;etat:string;mode:string;preset:string|null;temperature:number|null;consigne:number|null;
- demande_pct:number|null;puissance_w:number|null;fenetre:boolean|null;humidite:number|null;integration:string|null;entite:string;vu?:string|null};
+ demande_pct:number|null;puissance_w:number|null;fenetre:boolean|null;humidite:number|null;integration:string|null;entite:string;vu?:string|null;
+ energie_stat?:string|null;puissance_capteur?:string|null};
 type Pellets={stock_kg:number|null;stock_sacs:number|null;sac_kg:number|null;jours:number|null;prix_sac?:number|null};
 /** The pellets counted by Hestia (0.6), from the stove's state, set on the bags declared in Suivi Stock Pellet. */
 type FirePot={seuil_kg:number;kg:number|null;nettoye_le:string|null;a_nettoyer:boolean;bientot:boolean;par_les_sacs:boolean;texte:string};
@@ -73,12 +74,12 @@ type Found={thermostats:{id:string;nom:string;piece:string}[];coupes:{id:string;
   avance?:Record<string,[number|null,number,number]>;types?:string[]};
 type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string,boolean>;poele_thermostat:string|null;poele_prise:string|null;weather_place:string|null;planning:Model;pilote:string;pilote_thermometre:string|null;planning_autorises:string[];pilote_flamme_basse:string|null;
   brasier_kg?:number|null;granules_prix_sac?:number|null;granules_poids_sac?:number|null;pilote_notifier?:string|null;poele_prise_switch?:string|null;couper_prise?:boolean;prix_kwh?:number|null;surface_chauffee?:number|null;dju_an?:number|null;
-  trop_chaud_ecart?:number|null;pilote_ventilation?:string;pilote_simulateur?:boolean;flamme_manuelle?:boolean;avance?:Record<string,number>;types?:Record<string,string>;
+  trop_chaud_ecart?:number|null;pilote_ventilation?:string;pilote_simulateur?:boolean;flamme_manuelle?:boolean;avance?:Record<string,number>;types?:Record<string,string>;puissances?:Record<string,string>;compteurs?:Record<string,string>;
   poele_eco_stop?:boolean;equipements?:string[]|null;poele_pieces_exclues?:string[];poele_maison?:string};
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b17';
+const VERSION='1.2.0b18';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -177,7 +178,7 @@ const FAN_WORD=(x:string|null|undefined)=>x==null?'—':x.toLowerCase()==='auto'
 /** The flame by Hestia (« La flamme : Automatique »), from the pilot's mode and `flamme_manuelle`. */
 const flameByHestia=(pilote:string|undefined,manual:boolean|undefined)=>pilote==='flamme'||pilote==='entier'&&manual!==true;
 /** Which settings each page saves (1.0.0b10): « Enregistrer » sends those of the page open. Any other setting is the stove's. */
-const SCOPES:Record<string,string[]>={pieces:['sources','types','planning_autorises','planning'],planning:['planning','planning_autorises'],
+const SCOPES:Record<string,string[]>={pieces:['sources','types','planning_autorises','planning','puissances','compteurs'],planning:['planning','planning_autorises'],
  reglages:['equipements','pilote_thermometre','weather_place','prix_kwh','pilote_notifier','surface_chauffee','dju_an'],extensions:['extensions','weather_place']};
 const SCOPE_NAME:Record<string,string>={pieces:'Pièces',planning:'Planning',reglages:'Réglages',extensions:'Extensions',poele:'Poêle'};
 /** The page a setting is changed on, when it is no other page's: the stove's. */
@@ -974,6 +975,7 @@ export class HestiaHeatingSetup extends LitElement {
      value:toggle((temp?'Hestia change la température de ':'Hestia change le mode de ')+name,planOn&&!copy,on=>this.set('planning_autorises',on?[...allowed,id]:allowed.filter(y=>y!==id)),copy||!mine)})]:[]),
    ...(stoveT||!x?[]:[listRow({label:'Ce qui chauffe la pièce',control:true,sub:kinds[id]?'Choisi par vous. Il donne le dessin de sa carte.':'Reconnu seul. Il donne le dessin de sa carte.',
     value:this.select('Ce qui chauffe '+name,kind,KIND_CHOICES,null,setKind)})]),
+   ...(stoveT||!x?[]:this.measureRows(x,id,name)),
    listRow({label:'Le montrer dans Hestia',control:true,sub:'Éteint, Hestia fait comme s’il n’existait pas : ni carte, ni compte. Rien ne change dans Home Assistant.',value:toggle('Montrer '+name,shown,setShown)}),
    ...(i?.niveaux?.length?[listRow({label:'Ses modes',value:i.niveaux.map(l=>LEVEL_LABEL[l]??l).join(' · ')})]:[]),
    ...(x?[listRow({label:'Ce que Hestia y lit',sub:x.vu?`Dernière nouvelle ${ago(x.vu)}.`:undefined,value:reads||'rien pour l’instant'})]:[]),
@@ -982,6 +984,26 @@ export class HestiaHeatingSetup extends LitElement {
   return listSection(several||stoveT?name:'Son thermostat',rows,{more:several||stoveT?undefined:html`<span class="nk-def">${name}</span>`});
  }
 
+ /** What a thermostat that does not say it heats (a heat pump, often) may be read on (1.2.0b18, issue 38): the power
+     sensor of its device (over 50 W it heats) and its energy counter when Hestia found none. Only read. */
+ private measureRows(x:Source,id:string,name:string){
+  const powers=this.val<Record<string,string>>('puissances')??{},counters=this.val<Record<string,string>>('compteurs')??{};
+  const sensors=(test:(a:Record<string,unknown>)=>boolean):[string,string][]=>Object.entries(this.hass?.states??{})
+   .filter(([e,st])=>e.startsWith('sensor.')&&test(st.attributes)).map(([e,st])=>[e,String(st.attributes.friendly_name??e)] as [string,string])
+   .sort((a,b)=>a[1].localeCompare(b[1]));
+  const setIn=(key:'puissances'|'compteurs',now:Record<string,string>)=>(e:string|null)=>{const next={...now};if(e)next[id]=e;else delete next[id];this.set(key,next);};
+  const power=powers[id]??null,counter=counters[id]??null,found=counter?null:x.energie_stat;
+  return [
+   listRow({label:'Sa consommation électrique',control:true,
+    sub:power?`Au-dessus de 50 W, Hestia le compte comme « chauffe »${x.puissance_w!=null?` (${num(x.puissance_w,0)} W en ce moment)`:''}. Seulement lu.`
+     :'Facultatif. Pour un thermostat qui ne dit pas quand il chauffe (une pompe à chaleur, souvent) : le capteur de puissance (W) de l’appareil. Au-dessus de 50 W, il compte comme « chauffe ».',
+    value:this.entity('Consommation de '+name,power,sensors(a=>a.device_class==='power'),'Aucun',setIn('puissances',powers))}),
+   listRow({label:'Son compteur d’énergie',control:true,
+    sub:counter?'Choisi par vous. Hestia compte ses kWh sur ce compteur.':found?'Trouvé seul. Un autre se choisit ici.':'Aucun trouvé. Facultatif : le compteur (kWh) de l’appareil, pour compter ce qu’il consomme.',
+    value:this.entity('Compteur de '+name,counter??found??null,sensors(a=>a.device_class==='energy'&&(a.state_class==='total'||a.state_class==='total_increasing')),found?'Trouvé seul':'Aucun',
+     e=>setIn('compteurs',counters)(e&&e!==found?e:null))}),
+  ];
+ }
  /** A choice among a few, as cards: [key, title, text, more, disabled]. */
  private pick<V extends string>(label:string,sub:unknown,options:[V,string,string,string?,boolean?][],current:V,set:(x:V)=>void){
   return html`<div class="pick"><div class="pick-h"><b>${label}</b>${sub?html`<small>${sub}</small>`:nothing}</div>

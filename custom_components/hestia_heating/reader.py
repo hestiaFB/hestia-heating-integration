@@ -60,7 +60,7 @@ class Found:
 
     def tracked(self, extra: list[str] | None = None) -> set[str]:
         """The entities whose changes are listened to (and only those)."""
-        out = {c["entity_id"] for c in self.climates}
+        out = {c["entity_id"] for c in self.climates} | {c["puissance"] for c in self.climates if c.get("puissance")}
         if self.stove:
             out |= set(self.stove["roles"].values())
             out |= {i for ids in (self.stove.get("relais") or {}).values() for i in ids}
@@ -155,6 +155,13 @@ def discover(hass: HomeAssistant, profiles: list[Profile], settings: dict) -> Fo
     # 2b. Each thermostat's energy counter (kWh, kept as a statistic, read by Hestia Énergie): an energy sensor of
     # the thermostat's device, else one whose id starts with the thermostat's (« sensor.vt_bureau_energy », a copy).
     _energy_counters(hass, entities, found.climates)
+    # 2c. Chosen on the room's page (1.2.0b18, issue 38): a thermostat's power sensor (it heats over 50 W), and its
+    # energy counter when none was found. Only read.
+    powers, counters = settings.get("puissances") or {}, settings.get("compteurs") or {}
+    for c in found.climates:
+        c["puissance"] = powers.get(c["entity_id"]) or None
+        if counters.get(c["entity_id"]):
+            c["energie"] = counters[c["entity_id"]]
     # 3. The stove's plug: chosen in Réglages, else a power sensor named after the stove (a plug first), off the
     # stove's device and not one of a thermostat's own sensors (« sensor.thermostat_poele_mean_power_cycle »).
     stove_device = (found.stove or {}).get("device_id")
@@ -364,6 +371,14 @@ def _writes_cap(hass: HomeAssistant, stove: dict) -> int | None:
     return cap if cap > 0 else None
 
 
+def _power_now(hass: HomeAssistant, entity_id: str | None) -> float | None:
+    """A thermostat's power sensor now, in watts (None: none chosen, or it says nothing)."""
+    state = hass.states.get(entity_id) if entity_id else None
+    if state is None:
+        return None
+    return sources.watts(state.state, state.attributes.get("unit_of_measurement"))
+
+
 def snapshot(hass: HomeAssistant, found: Found, settings: dict, hourly: list[dict] | None = None) -> dict:
     """The plain dictionary engine.house.build() works on: the states of what was found, now."""
     climates, window_since = [], {}
@@ -374,6 +389,7 @@ def snapshot(hass: HomeAssistant, found: Found, settings: dict, hourly: list[dic
         attrs = state.attributes
         climates.append({"entity_id": c["entity_id"], "state": state.state, "attributes": attrs, "platform": c["platform"],
                          "room": c["room"], "name": attrs.get("friendly_name") or c["entity_id"], "energie": c.get("energie"),
+                         "puissance": c.get("puissance"), "puissance_mesuree": _power_now(hass, c.get("puissance")),
                          # When it last said something (the panel's « Vos appareils », 1.0.0b3).
                          "vu": dt_util.as_local(state.last_updated).isoformat()})
         window = attrs.get("window_manager")
@@ -640,12 +656,13 @@ def _climate_values(state) -> dict:
     else:
         heats = action == "heating"
     return {"t": number(attrs.get("current_temperature")), "c": None if off else number(attrs.get("temperature")),
-            "chauffe": heats and not off,
+            "chauffe": heats and not off, "arret": off,
             "dehors": number(specific.get("ext_current_temperature", attrs.get("ext_current_temperature")))}
 
 
 async def past_day(hass: HomeAssistant, start: datetime, end: datetime, climates: list[str],
-                   texts: list[str]) -> tuple[dict[str, list[tuple[datetime, dict]]], dict[str, list[tuple[datetime, str]]]]:
+                   texts: list[str], powers: list[str] | None = None
+                   ) -> tuple[dict[str, list[tuple[datetime, dict]]], dict[str, list[tuple[datetime, str]]]]:
     """One day of the thermostats (their values at each recorded state, the state before `start` first) and of a few
     text entities (the stove's state), read in the recorder's executor one entity at a time; only what the journal
     keeps is held. Empty when there is no recorder."""
@@ -662,6 +679,14 @@ async def past_day(hass: HomeAssistant, start: datetime, end: datetime, climates
         for entity_id in texts:
             states = history.get_significant_states(hass, start, end, [entity_id], None, True, False, False, True)
             words[entity_id] = [(dt_util.as_local(s.last_changed), s.state) for s in states.get(entity_id, [])]
+            del states
+        # The thermostats' power sensors (1.2.0b18): their watts, in the unit they have now.
+        for entity_id in powers or ():
+            now_state = hass.states.get(entity_id)
+            unit = now_state.attributes.get("unit_of_measurement") if now_state is not None else None
+            states = history.get_significant_states(hass, start, end, [entity_id], None, True, False, False, True)
+            words[entity_id] = [(dt_util.as_local(s.last_changed), sources.watts(s.state, unit))
+                                for s in states.get(entity_id, [])]
             del states
         return values, words
 

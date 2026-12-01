@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import bilan, granules, house_stats, journal, money, profiles, reach, tuning
+from .engine import bilan, granules, house_stats, journal, money, profiles, reach, sources, tuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -270,12 +270,18 @@ class HouseJournal:
         rooms = {r["id"]: [i for i in r.get("sources") or []] for r in view.get("pieces") or []}
         climates = sorted({i for ids in rooms.values() for i in ids})
         state_entity = (stove.get("entites") or {}).get("etat")
-        values, words = await reader.past_day(self.hass, start, end, climates, [state_entity] if state_entity else [])
+        # A thermostat's power sensor chosen on its room's page (1.2.0b18) says when it heats.
+        powers = {i: p for i, p in ((s["id"], s.get("puissance_capteur")) for s in view.get("sources") or [])
+                  if p and i in climates}
+        values, words = await reader.past_day(self.hass, start, end, climates, [state_entity] if state_entity else [],
+                                              sorted(set(powers.values())))
         parts = {}
         for rid, ids in rooms.items():
             parts[rid] = []
             for i in ids:
                 points = values.get(i) or []
+                if i in powers:
+                    points = journal.with_power(points, words.get(powers[i]) or [], sources.POWER_ON_W)
                 if i == stove_id:
                     # The stove's thermostat drives the stove: its « heating » is the stove's, counted from its state.
                     points = [(at, {**v, "chauffe": False}) for at, v in points]

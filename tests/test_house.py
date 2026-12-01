@@ -57,6 +57,23 @@ class House(unittest.TestCase):
         self.assertEqual(bureau["consignes"], {"eco": 17.0, "comfort": 19.0, "boost": 21.0, "frost": 7.0})
         self.assertEqual(self.rooms["atelier"]["consignes"], {})
 
+    def test_a_heat_pump_heats_by_its_power_sensor(self):
+        # 1.2.0b18 (issue 38): a heat pump's thermostat that never says it heats (no hvac_action, no demand); the
+        # power sensor chosen on its room's page decides: over 50 W it heats, and its watts show.
+        from engine import sources
+        pac = {"entity_id": "climate.pac", "state": "heat", "platform": "pac_demo", "name": "PAC", "room": "sejour",
+               "attributes": {"friendly_name": "PAC", "temperature": 20.0, "current_temperature": 19.0}}
+        self.assertEqual(sources.read(pac)["etat"], "repos")
+        seen = sources.read({**pac, "puissance": "sensor.pac_power", "puissance_mesuree": 850.0})
+        self.assertEqual((seen["etat"], seen["puissance_w"], seen["puissance_capteur"]), ("chauffe", 850, "sensor.pac_power"))
+        self.assertEqual(sources.read({**pac, "puissance_mesuree": 12.0})["etat"], "repos")
+        # Off stays off, whatever the pump draws (its standby, a defrost).
+        self.assertEqual(sources.read({**pac, "state": "off", "puissance_mesuree": 900.0})["etat"], "arret")
+        # The sensor says nothing: the thermostat's own word stays.
+        self.assertEqual(sources.read({**pac, "puissance_mesuree": None})["etat"], "repos")
+        self.assertEqual((sources.watts("1.2", "kW"), sources.watts("40", "W"), sources.watts("unavailable", "W")),
+                         (1200.0, 40.0, None))
+
     def test_nobody_there_the_buttons_say_the_away_set_points(self):
         # 1.1.0b10 (28 November): Versatile Thermostat's presence sensor « off », it holds confort at comfort_away
         # (18 °C), not comfort (19 °C): the buttons say what it applies, as on its own card.

@@ -71,6 +71,18 @@ def underlying(attrs: dict) -> list[str]:
     return out
 
 
+# A thermostat whose power sensor (chosen on its room's page, 1.2.0b18) reads at least this heats.
+POWER_ON_W = 50.0
+
+
+def watts(value, unit) -> float | None:
+    """A power sensor's value in watts (W or kW)."""
+    number = _number(value)
+    if number is None:
+        return None
+    return number * 1000 if str(unit or "").strip().lower() == "kw" else number
+
+
 def state_of(state: str, attrs: dict) -> str:
     if state in ("unavailable", "unknown", None):
         return "inconnu"
@@ -132,6 +144,13 @@ def read(climate: dict) -> dict:
     if watts is None and _number(power.get("device_power")) is not None and _number(attrs.get("on_percent")) is not None:
         watts = _number(power.get("device_power")) * _number(attrs.get("on_percent"))
     state = state_of(climate.get("state"), attrs)
+    # 1.2.0b18 (issue 38: a heat pump's thermostat that never says it heats): the power sensor chosen on its room's
+    # page decides, and its watts show. Only read.
+    measured = _number(climate.get("puissance_mesuree"))
+    if measured is not None:
+        watts = measured
+        if state in ("chauffe", "repos"):
+            state = "chauffe" if measured >= POWER_ON_W else "repos"
     return {
         "id": climate["entity_id"],
         "entite": climate["entity_id"],
@@ -150,6 +169,7 @@ def read(climate: dict) -> dict:
         "demande_pct": None if demand is None else round(max(0.0, min(100.0, demand))),
         "puissance_w": None if watts is None else round(watts),
         "puissance_max_w": _number(power.get("device_power")),
+        "puissance_capteur": climate.get("puissance"),
         "fenetre": window.get("window_state") == "on" or window.get("window_auto_state") == "on",
         "fenetre_capteur": window.get("window_sensor_entity_id"),
         "delestage": power.get("overpowering_state") == "on" or attrs.get("overpowering_state") == "on",
