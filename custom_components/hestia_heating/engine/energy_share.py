@@ -83,11 +83,13 @@ def _day(value) -> date | None:
 
 def split(days: list[dict], cold: dict[date, float], today: date, measured_electricity: bool) -> dict:
     """{"gaz": {...}, "electricite": {...}}, each with its `etat` (« absent », « apprend », « peu_lie », « pret », or for
-    the electricity « mesure »: Hestia already counts the radiators) and, when « pret », `jours` {« AAAA-MM-JJ »: the
+    the electricity « mesure »: Hestia already counts the radiators, or « prise »: Hestia Énergie measures the heating
+    by a plug, a heat pump, issue 40 of Hestia Énergie) and, when « pret » or « prise », `jours` {« AAAA-MM-JJ »: the
     heating's kWh}, `par_degre` and `reste_par_jour`. `days`: Hestia Énergie's `days()`; `cold`: each day's
     degree-days."""
     gas: dict[date, float] = {}
     elec: dict[date, float] = {}
+    plug: dict[date, float] = {}
     gas_seen = elec_seen = False
     for row in days:
         day = _day(row.get("day"))
@@ -97,12 +99,16 @@ def split(days: list[dict], cold: dict[date, float], today: date, measured_elect
             gas_seen = True
             if row.get("gas_complete"):
                 gas[day] = float(row["gas_kwh"])
+        if row.get("heating_measured_kwh") is not None:
+            plug[day] = float(row["heating_measured_kwh"])
         if row.get("electricity_kwh") is not None:
             elec_seen = True
             if row.get("electricity_complete"):
                 elec[day] = float(row["electricity_kwh"])
     return {"gaz": _gas(gas, cold) if gas_seen else {"etat": "absent"},
             "electricite": {"etat": "mesure"} if measured_electricity else
+            # Measured by a plug in Hestia Énergie (its `heating_measured_kwh`, 1.0.3b2): measured wins, never guessed.
+            {"etat": "prise", "jours": {d.isoformat(): round(k, 3) for d, k in sorted(plug.items())}} if plug else
             _electricity(elec, cold) if elec_seen else {"etat": "absent"}}
 
 
@@ -132,11 +138,15 @@ def _electricity(used: dict[date, float], cold: dict[date, float]) -> dict:
 
 
 def heat_of(share: dict, day: str) -> dict:
-    """The heating of one day from the gas and from the electricity, as `split` found it: {gaz_kwh, electrique_estime_kwh},
-    each None when it is not known for that day."""
+    """The heating of one day from the gas and from the electricity, as `split` found it: {gaz_kwh,
+    electrique_estime_kwh, electrique_prise_kwh}, each None when it is not known for that day (the electricity is
+    either estimated from the cold or measured by a plug, never both)."""
     gas = (share.get("gaz") or {}).get("jours") or {}
-    elec = (share.get("electricite") or {}).get("jours") or {}
-    return {"gaz_kwh": gas.get(day), "electrique_estime_kwh": elec.get(day)}
+    part = share.get("electricite") or {}
+    elec = part.get("jours") or {}
+    plug = part.get("etat") == "prise"
+    return {"gaz_kwh": gas.get(day), "electrique_estime_kwh": None if plug else elec.get(day),
+            "electrique_prise_kwh": elec.get(day) if plug else None}
 
 
 def over(share: dict, first: date, last: date) -> dict:

@@ -124,12 +124,15 @@ class EnergyShare:
         """One day's heating from the gas and the electricity (kWh, and euros when a price is known)."""
         heat = energy_share.heat_of(self.share, day)
         out = {"gaz_kwh": heat["gaz_kwh"], "gaz_eur": None,
-               "electrique_estime_kwh": heat["electrique_estime_kwh"], "electrique_estime_eur": None}
+               "electrique_estime_kwh": heat["electrique_estime_kwh"], "electrique_estime_eur": None,
+               "electrique_prise_kwh": heat["electrique_prise_kwh"], "electrique_prise_eur": None}
         price = self.share.get("prix_gaz")
         if heat["gaz_kwh"] is not None and price is not None:
             out["gaz_eur"] = round(heat["gaz_kwh"] * price, 2)
         if heat["electrique_estime_kwh"] is not None:
             out["electrique_estime_eur"] = self._electricity_eur(heat["electrique_estime_kwh"], day)
+        if heat["electrique_prise_kwh"] is not None:
+            out["electrique_prise_eur"] = self._electricity_eur(heat["electrique_prise_kwh"], day)
         return out
 
     def _electricity_eur(self, kwh: float, day: str) -> float | None:

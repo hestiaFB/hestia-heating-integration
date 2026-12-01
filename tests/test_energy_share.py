@@ -89,6 +89,26 @@ class Share(unittest.TestCase):
         self.assertEqual((alone["jour"], alone["gaz_kwh"], alone["chauffage_eur"]), ("2026-11-25", 30.0, None))
         self.assertIsNone(_with_energies(None, {"gaz_kwh": None, "electrique_estime_kwh": None}, "2026-11-25"))
 
+    def test_a_heat_pump_measured_by_a_plug_in_hestia_energie(self):
+        """Issue 40 of Hestia Énergie: its `heating_measured_kwh` is the heating, measured, never estimated; the
+        thermostats' counters still win."""
+        days, cold = year(elec=lambda dju, n: 6 + 3 * dju)
+        for row in days[:10]:
+            row["heating_measured_kwh"] = 12.5
+        share = energy_share.split(days, cold, TODAY, False)
+        self.assertEqual(share["electricite"]["etat"], "prise")
+        day = (TODAY - timedelta(days=1)).isoformat()
+        self.assertEqual(energy_share.heat_of(share, day),
+                         {"gaz_kwh": None, "electrique_estime_kwh": None, "electrique_prise_kwh": 12.5})
+        week = energy_share.over(share, TODAY - timedelta(days=7), TODAY - timedelta(days=1))
+        self.assertEqual(week["electricite"], {"kwh": 87.5, "jours": 7})
+        self.assertEqual(energy_share.split(days, cold, TODAY, True)["electricite"], {"etat": "mesure"})
+
+    def test_the_days_cost_counts_the_plug(self):
+        out = _with_energies(None, {"gaz_kwh": None, "gaz_eur": None, "electrique_estime_kwh": None,
+                                    "electrique_estime_eur": None, "electrique_prise_kwh": 12.5,
+                                    "electrique_prise_eur": 2.5}, "2026-11-25")
+        self.assertEqual((out["electrique_prise_kwh"], out["chauffage_eur"]), (12.5, 2.5))
 
 if __name__ == "__main__":
     unittest.main()

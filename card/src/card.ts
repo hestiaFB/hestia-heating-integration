@@ -483,8 +483,9 @@ class HestiaHeatingCard extends LitElement {
  private _dailyEnergies(f?:HouseFig){
   const e=f?.energies;
   if(!e)return nothing;
-  const line=(p:EnergyPart,cls:string,word:string)=>p.etat==='pret'&&p.semaine&&p.semaine.jours?html`<span><i class=${'sw '+cls}></i><b>${word}</b> · environ ${num(p.semaine.kwh/p.semaine.jours,0)} kWh par jour pour chauffer (estimé)</span>`:nothing;
-  const gas=line(e.gaz,'gz','Gaz'),elec=line(e.electricite,'el','Électricité due au froid');
+  // « prise » (1.2.0b17): measured by a plug in Hestia Énergie (a heat pump), not estimated.
+  const line=(p:EnergyPart,cls:string,word:string)=>(p.etat==='pret'||p.etat==='prise')&&p.semaine&&p.semaine.jours?html`<span><i class=${'sw '+cls}></i><b>${word}</b> · environ ${num(p.semaine.kwh/p.semaine.jours,0)} kWh par jour pour chauffer (${p.etat==='prise'?'mesuré':'estimé'})</span>`:nothing;
+  const gas=line(e.gaz,'gz','Gaz'),elec=line(e.electricite,'el',e.electricite.etat==='prise'?'Électricité du chauffage':'Électricité due au froid');
   if(gas===nothing&&elec===nothing)return nothing;
   return html`<div class="wholines daily">${gas}${elec}</div>`;
  }

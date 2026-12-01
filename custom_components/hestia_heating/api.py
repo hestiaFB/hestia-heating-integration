@@ -130,7 +130,9 @@ class HestiaHeatingApi:
         without the day. Since 1.1.0b7 (compatible addition): `gaz_kwh` and `gaz_eur`, the heating found in the gas
         Hestia Énergie counts, and `electrique_estime_kwh` and `electrique_estime_eur`, found in its electricity when
         Hestia does not measure the radiators; both against the cold (engine/energy_share.py), counted in
-        `chauffage_eur`."""
+        `chauffage_eur`. Since 1.2.0b17 (compatible addition): `electrique_prise_kwh` and `electrique_prise_eur`, the
+        heating Hestia Énergie measures by a plug (a heat pump), counted in `chauffage_eur`, when no thermostat counts
+        it."""
         c = self.coordinator
         if c is None or not self._data:
             return None
@@ -147,12 +149,13 @@ def _with_energies(base: dict | None, share: dict, day: str) -> dict | None:
     electricity (engine/energy_share.py), added to the day's cost. `gaz_kwh`, `gaz_eur`, `electrique_estime_kwh`,
     `electrique_estime_eur` (None when unknown); `chauffage_eur` counts them once. A house without any thermostat in
     Home Assistant gets its cost too. None when nothing at all is known of the day."""
-    if base is None and share.get("gaz_kwh") is None and share.get("electrique_estime_kwh") is None:
+    if base is None and all(share.get(k) is None for k in ("gaz_kwh", "electrique_estime_kwh", "electrique_prise_kwh")):
         return None
     out = dict(base or {"jour": day, "electrique_kwh": None, "electrique_eur": None, "granules_kg": None,
                         "granules_eur": None, "chauffage_eur": None, "gagne_eur": None, "prix": None})
     out.update(share)
-    extra = [v for v in (share.get("gaz_eur"), share.get("electrique_estime_eur")) if v is not None]
+    extra = [v for v in (share.get("gaz_eur"), share.get("electrique_estime_eur"), share.get("electrique_prise_eur"))
+             if v is not None]
     if extra:
         out["chauffage_eur"] = round((out.get("chauffage_eur") or 0.0) + sum(extra), 2)
     return out

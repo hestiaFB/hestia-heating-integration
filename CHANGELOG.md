@@ -1,5 +1,10 @@
 # Changements
 
+## 1.2.0b17 — La pompe à chaleur mesurée par une prise compte
+
+### Corrections
+- **Une pompe à chaleur mesurée par une prise n'était pas comptée** (issue 40 de Hestia Énergie). Hestia ne comptait l'électricité du chauffage que par les compteurs des thermostats, sinon il l'estimait d'après le froid, après 60 jours. Maintenant, quand Hestia Énergie mesure du chauffage par une prise (un appareil rangé dans « Chauffage » sur sa page Appareils), Hestia le compte tel quel, jour par jour, dans le coût du chauffage et sur la carte maison (« Électricité du chauffage… (mesuré) »). Les compteurs des thermostats restent prioritaires : rien n'est compté deux fois. Il faut Hestia Énergie 1.0.3b2.
+
 ## 1.2.0b16 — La carte du poêle ne se dit plus « recopiée »
 
 ### Corrections
