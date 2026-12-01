@@ -11,7 +11,8 @@ holds and nothing is in doubt (a running mean, from the stove's own readings), a
 learnt yet. Then, the stove in « chauffe », the flame unchanged for `reservoir_stable_min` minutes:
 
 - the smoke `reservoir_ecart_c` under its usual level at this flame, or fallen by `reservoir_chute_c` in 10 minutes
-  and already half of it down: « Réservoir vide ? »;
+  and already half of it down: « Réservoir vide ? »; never while the smoke still climbs (a third of the gap or more
+  in 10 minutes: a stove warming up after a start, 1.2.0b19);
 - the doubt stays while the stove stops by itself (it said nothing), and goes when the stove burns again with its
   smoke back near its usual level (the tank filled).
 
@@ -75,7 +76,13 @@ def watch(memory: dict | None, stove: dict | None, now: datetime) -> tuple[dict,
     elif steady and known:
         recent = [r[1] for r in rows if now - _iso(r[0]) <= DROP_OVER]
         fell = (max(recent) - smoke) if recent else 0
-        if smoke <= norm["c"] - gap or (fell >= tuning.get("reservoir_chute_c") and smoke <= norm["c"] - gap / 2):
+        # 1.2.0b19 (Frank, 1 December: « c'est un faux positif ») : 20 minutes after a start the smoke still climbs
+        # (159 °C at flame 5, 175 °C once settled, 30 to 45 minutes after « On »). An empty tank makes it fall, never
+        # climb: no doubt while it still rises.
+        rising = bool(recent) and smoke - min(recent) >= gap / 3
+        if rising:
+            pass
+        elif smoke <= norm["c"] - gap or (fell >= tuning.get("reservoir_chute_c") and smoke <= norm["c"] - gap / 2):
             doubt = {"depuis": now.isoformat(), "flamme": flame, "normal": round(norm["c"], 1)}
     if doubt:
         doubt = {**doubt, "fumees": round(float(smoke), 1)}

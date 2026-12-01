@@ -60,6 +60,21 @@ class TankEmpty(unittest.TestCase):
         doubt = e.burn(10, lambda m: 120 - m * 1.2)               # 120 → 109: 11 °C in 10 minutes
         self.assertIsNotNone(doubt)
 
+    def test_a_start_whose_smoke_still_climbs_is_no_doubt(self):
+        # 1.2.0b19 (Frank, 1 December 17 h 33, « c'est un faux positif »): flame 5 learnt near 175 °C; lit again, « On »
+        # at flame 5 from 17 h 13, the smoke climbs (106 °C, then about 2 °C a minute, 159 °C at 17 h 32, 175 °C
+        # 30 to 45 minutes after « On »). Hestia judged from 20 minutes on: 159 is 15.8 °C under 174.8, a doubt.
+        e = Evening()
+        e.burn(60, lambda m: 173 + (m % 4), flame=5)
+        self.assertAlmostEqual(e.mem["normes"]["5"]["c"], 175, delta=2)
+        e.burn(30, 40, flame=None, etat="eteint")
+        e.burn(10, 60, flame=5, etat="allumage")
+        climb = lambda m: min(175, 106 + m * 2.6 if m < 10 else 132 + (m - 10) * 1.4)
+        seen = [e.burn(1, climb(m), flame=5) for m in range(45)]
+        self.assertEqual([d for d in seen if d], [])
+        # A real empty tank still says so after a start: settled, then falling.
+        self.assertIsNotNone(e.burn(25, lambda m: 174 - m * 1.0, flame=5))
+
     def test_a_new_flame_waits_for_its_smoke_to_settle(self):
         e = Evening()
         e.burn(60, 140, flame=3)

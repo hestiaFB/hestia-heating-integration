@@ -1,5 +1,10 @@
 # Changements
 
+## 1.2.0b19 — Plus de « réservoir vide » juste après l’allumage
+
+### Corrections
+- **« Réservoir de granulés peut-être vide » juste après un allumage, alors que le poêle brûlait bien.** Hestia attendait 20 minutes de flamme stable avant de juger les fumées. Mais 20 minutes après « On », les fumées montent encore : 159 °C en flamme 5 le 1er décembre, pour 175 °C une fois installées, 30 à 45 minutes après. Un réservoir vide fait baisser les fumées, jamais monter : Hestia ne juge plus tant qu’elles montent encore (5 °C ou plus en 10 minutes, avec les réglages par défaut). Un vrai réservoir vide se voit toujours.
+
 ## 1.2.0b18 — Une pompe à chaleur vue par sa consommation
 
 ### Corrections
