@@ -64,7 +64,8 @@ type Todo={titre:string;texte:string;page:string};
 type Ext={id:string;groupe:string;nom:string;installee:boolean;utilisee:boolean;usage:string;sans:string;lien:string|null;trouve:number;
  lieu?:string|null;lieu_nom?:string|null;lieux?:{id:string;nom:string}[]};
 type House={etat:string;titre:string;texte:string;temperature:number|null;en_chauffe:number;pieces:number;electrique_w:number;en_marche:string[]};
-type View={pret:boolean;version:string;maison:House;pieces:Room[];sources:Source[];poele:Stove|null;granules:Pellets|null;
+type View={pret:boolean;version:string;maison:House;
+ fiche?:{surface:number|null;surface_source:'reglages'|'fiche'|null;fiche_surface?:number|null;chauffage?:{principal?:{cle:string;texte:string};poele_a_ajouter?:boolean}|null}|null;pieces:Room[];sources:Source[];poele:Stove|null;granules:Pellets|null;
  planning:Planning;a_regler:Todo[];extensions:Ext[];meteo:{etat:string;nom:string|null};prix_kwh?:number|null;changements?:Changes;
  prix_energie?:{kwh:number;periode:string|null;couleur:string|null}|null;
  mis_a_jour:string;calcul_ms:number|null;sante?:{sujet:string;texte:string;depuis:string}[]};
@@ -79,7 +80,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b21';
+const VERSION='1.2.0b22';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -875,13 +876,15 @@ export class HestiaHeatingSetup extends LitElement {
  private houseTab(v:View,s:Settings){
   const f=s.trouve,house=this.val<string|null>('pilote_thermometre'),notifier=this.val<string|null>('pilote_notifier');
   return html`${listSection('Ce qui chauffe chez vous',this.kitRows(v,s),{help:'Trouvé seul dans Home Assistant. Un appareil manque ? Hestia voit tout thermostat qui donne une température. Pour un poêle, elle doit connaître sa marque : Micronova aujourd’hui, d’autres ensuite.'})}
+   ${this.sheetNotes(v)}
    ${listSection('La maison',[
     listRow({label:'La température de la maison',control:true,sub:`La moyenne de vos pièces, ou un thermomètre que vous choisissez. Hestia la compare à ce que vous voulez pour savoir s’il faut chauffer plus ou moins.${house?'':' Par défaut : la moyenne des pièces.'}`,
      value:this.entity('Température de la maison',house,(f.thermometres??[]).map(t=>[t.id,t.nom]),'Moyenne des pièces',x=>this.set('pilote_thermometre',x))}),
     listRow({label:'La météo',sub:f.meteo.etat==='oui'?'Hestia Weather, pour savoir s’il fera froid cette nuit et demain. Son lieu se choisit dans Extensions.':'Sans Hestia Weather, Hestia ne sait pas le froid à venir.',
      value:f.meteo.etat==='oui'?`Hestia Weather${f.meteo.nom?` · ${f.meteo.nom}`:''}`:'Pas reliée',go:()=>this.go('extensions')}),
-    // 1.2.0b1, the report card: the heated surface (until the socle's « Ma maison » gives it) and the cold of a year.
-    listRow({label:'La surface chauffée',control:true,sub:'Les pièces chauffées, en m². Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût, comme on les compare d’une maison à l’autre.',
+    // 1.2.0b1, the report card: the heated surface and the cold of a year. 1.2.0b22: empty here, « Ma maison »'s.
+    listRow({label:'La surface chauffée',control:true,sub:`Les pièces chauffées, en m². Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût, comme on les compare d’une maison à l’autre.${
+      this.val<number|null>('surface_chauffee')?' Elle passe avant celle de la fiche Ma maison.':v.fiche?.fiche_surface?` Vide : ${num(v.fiche.fiche_surface,0)} m², ceux de la fiche Ma maison.`:' Vide : celle de la fiche Ma maison, quand elle est dite.'}`,
      value:numberField({label:'Surface chauffée',value:this.val<number|null>('surface_chauffee'),unit:'m²',step:1,min:10,max:2000,set:x=>this.set('surface_chauffee',x??null)})}),
     listRow({label:'Le froid d’une année',control:true,sub:'Les degrés-jours d’une année normale chez vous (base 18 °C). Vide : 2 200, la moyenne en France. Autour de 1 500 sur la Méditerranée, 2 800 dans l’Est et en montagne.',
      value:numberField({label:'Degrés-jours d’une année',value:this.val<number|null>('dju_an'),unit:'DJ',step:10,min:500,max:5000,set:x=>this.set('dju_an',x??null)})}),
@@ -893,6 +896,17 @@ export class HestiaHeatingSetup extends LitElement {
     level:this.val<string>('pilote')==='entier'&&!notifier?'todo':undefined,
     value:this.select('Service de notification',notifier,(f.notifieurs??[]).map(n=>[n,n.replace(/^notify\./,'')]),'Aucun',x=>this.set('pilote_notifier',x))}),
     ...(this.stored('pilote_notifier')?[this.phoneRow(f)]:[])])}`;
+ }
+ /** « Ma maison » (1.2.0b22): what the sheet says heats the house that Hestia does not see. */
+ private sheetNotes(v:View){
+  const c=v.fiche?.chauffage;
+  if(!c)return nothing;
+  const rows=[];
+  if(c.principal)rows.push(listRow({label:'Le chauffage principal',sub:`D’après la fiche Ma maison : ${c.principal.texte}. Hestia ne le mesure pas : la carte maison le nomme.`,
+   value:'Ma maison',go:()=>this.openHa('/hestia/maison')}));
+  if(c.poele_a_ajouter)rows.push(listRow({label:'Un poêle à granulés',level:'todo',sub:'La fiche Ma maison parle d’un poêle à granulés, mais Hestia n’en trouve pas. Reliez-le à Home Assistant par son intégration (Micronova Agua IOT aujourd’hui) : Hestia le trouvera seule.',
+   value:'Ma maison',go:()=>this.openHa('/hestia/maison')}));
+  return listSection('D’après Ma maison',rows);
  }
  /** « Envoyer un message d’essai » (1.1.0b8: on 27 November a question did not reach the phone), and the last message
      sent, with Home Assistant's error when the call failed. Home Assistant only says whether it took the message:

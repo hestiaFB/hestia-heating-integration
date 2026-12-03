@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import bilan, granules, house_stats, journal, money, profiles, reach, sources, tuning
+from .engine import bilan, granules, home, house_stats, journal, money, profiles, reach, sources, tuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -306,6 +306,34 @@ class HouseJournal:
             return {"jour": day, "vide": True}
         return record
 
+    def _sheet(self, out: dict) -> dict | None:
+        """« Ma maison » against what the journal measured (1.2.0b22): the losses and the hours to lose 1 °C against a
+        home like this one, and « Isoler les combles » among the tips when the house is clearly worse."""
+        sheet = self.c.sheet
+        if not sheet:
+            return None
+        week = ((out.get("bilan") or {}).get("maison") or {}).get("semaine") or {}
+        tiles = week.get("tuiles") or {}
+        measured = (tiles.get("isolation") or {}).get("valeur")
+        compared = home.compare_loss(measured, sheet)
+        tip = home.roof_tip(compared, sheet, (tiles.get("cout") or {}).get("an_eur"))
+        if tip and out.get("bilan"):
+            for period, found in out["bilan"]["conseils"].items():
+                if not any(t["id"] == "combles" for t in found):
+                    found.append(tip)
+                    found.sort(key=lambda t: (t["gain_mois"] is None, -(t["gain_mois"] or 0)))
+                    del found[bilan.TIPS_MAX:]
+        inertia = out.get("maison", {}).get("inertie")
+        return {"isolation": compared,
+                "inertie": {"repere_h": home.inertia_yardstick(sheet), "murs": sheet.get("murs"),
+                            "mesure_h": round(1 / inertia["a_15"], 1) if inertia and inertia.get("a_15") else None}
+                if home.inertia_yardstick(sheet) else None,
+                "chauffage": home.unseen_heating(sheet, bool((self.c.data or {}).get("poele")))}
+
+    def forget(self) -> None:
+        """The house card's figures counted again at the next look (« Ma maison » changed)."""
+        self._cache = None
+
     # --- the house card's figures --------------------------------------------------------------------------------
 
     def today_cost(self) -> dict | None:
@@ -366,6 +394,8 @@ class HouseJournal:
         set_points = [r["consigne"] for r in view.get("pieces") or []
                       if r.get("consigne") is not None and r.get("etat") != "arret" and r["consigne"] >= house_stats.HELD_FROM_C]
         hours_today = now.hour + (1 if now.minute >= 30 else 0)
+        # 1.2.0b22: the heated surface of Réglages, else « Ma maison »'s.
+        area, _ = home.surface(self.c.settings.get("surface_chauffee"), self.c.sheet)
         minutes_today = {rid: round(sum(r.get("min") or [])) for rid, r in (today.get("pieces") or {}).items()}
         if stove_room:
             minutes_today[stove_room] = max(minutes_today.get(stove_room, 0), round(sum(today.get("poele_min") or [])))
@@ -398,10 +428,11 @@ class HouseJournal:
             "energies": energies,
             "apprend": self._missing(now) is not None,
             # 1.2.0b1: the report card, the house and each room graded over a day, a week, a month, and the tips.
-            "bilan": bilan.report(past, heated, stove_room, self.c.settings.get("surface_chauffee"),
+            "bilan": bilan.report(past, heated, stove_room, area,
                                   self.c.settings.get("dju_an"), kwh_kg, float(tuning.get("kwh_kg")), kg_price,
                                   warming),
         }
+        out["fiche"] = self._sheet(out)
         self._cache = (time.monotonic(), out)
         return out
 

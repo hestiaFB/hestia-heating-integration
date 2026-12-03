@@ -76,7 +76,9 @@ type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string
   tenue:{pct:number}|null;creuses:{pct:number;kwh:number}|null;saison:{pct_poele:number;poele_kwh:number;electrique_kwh:number;saison:string|null;pct_gaz?:number;gaz_kwh?:number}|null;jours:number};
  jours:{jour:string;kwh:number|null;kg:number|null;eur_elec:number|null;eur_gran:number|null;chaleur_kwh:number|null;dehors:number|null;dj:number|null}[];
  apprend:boolean;energies?:Energies|null;bilan?:Report;
- hier_meme_heure?:{base:'eur'|'kwh';valeur:number;electrique:number;granules:number}|null};
+ hier_meme_heure?:{base:'eur'|'kwh';valeur:number;electrique:number;granules:number}|null;
+ fiche?:{isolation:{w_m2:number;logement:string;mesure:number;rapport:number;verdict:string}|null;
+  inertie:{repere_h:number;murs:string|null}|null;chauffage:{principal?:{cle:string;texte:string};poele_a_ajouter?:boolean}|null}|null};
 /** The report card (1.2.0b1): the house and each room graded over a day, a week, a month, and the tips. */
 type Tile={valeur:number|null;lettre:string|null;sur?:number;manque?:string;[k:string]:unknown};
 type Note={note:number;lettre:string;mot:string};
@@ -616,7 +618,14 @@ class HestiaHeatingCard extends LitElement {
   const share=!s||(!v.poele&&!gas)?null:html`<p>${gas?'Le gaz':'Le poêle'} fait <b>${gas?s.pct_gaz:s.pct_poele} %</b> de la chaleur depuis le début de la saison, ${gas?'l’électricité':'les radiateurs'} le reste.</p>`;
   const wd=i?.w_par_degre as number|undefined;
   const walls=wd==null?null:html`<p>Ses murs et fenêtres${i?.lettre?html` : <span class=${'lt lt-'+i.lettre}>${i.lettre}</span>`:''}. Elle perd <b>${num(wd,0)} W</b> par degré d’écart avec dehors.</p>`;
-  const lines=[keeps,share,walls].filter(Boolean);
+  // 1.2.0b22: against a home like this one, from « Ma maison » (orders of magnitude, said as such).
+  const sh=f.fiche,iso=sh?.isolation,inr=sh?.inertie,main=sh?.chauffage?.principal;
+  const like=iso?html`<p>Pour ${iso.logement}, on attend environ <b>${num(iso.w_m2,1)} W</b> par m² et par degré ; la vôtre perd <b>${num(iso.mesure,1)}</b>,
+   ${iso.verdict==='mieux'?'mieux que la moyenne':iso.verdict==='moins bien'?'plus que la moyenne':'dans la moyenne'}. <span class="k">Repère approximatif, tiré de la fiche Ma maison.</span></p>`:null;
+  const walls2=inr&&hours!=null?html`<p>Avec des murs ${inr.murs==='lourds'?'lourds':'légers'}, on attend environ <b>${dur(inr.repere_h*60)}</b> pour perdre 1 °C ;
+   la vôtre en met ${dur(hours*60)}.</p>`:null;
+  const unseen=main?html`<p>D’après la fiche Ma maison, elle est surtout chauffée par <b>${main.texte}</b>, que Hestia ne mesure pas.</p>`:null;
+  const lines=[keeps,walls2,share,walls,like,unseen].filter(Boolean);
   return this._drawer('maison','Votre maison','ce qui ne change pas d’un jour à l’autre',false,()=>lines.length?html`<div class="house-says">${lines}</div>`
    :html`<p class="note">${f.apprend?'Hestia relit les jours passés de la maison…':'Il faut encore quelques jours de chauffe pour la connaître.'}</p>`,'hfold');
  }

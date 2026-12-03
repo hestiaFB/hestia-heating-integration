@@ -20,11 +20,11 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import reader, stove_errors
+from . import home_sheet, reader, stove_errors
 from .house_journal import HouseJournal
 from .energy_share import EnergyShare
 from .const import API_KEY, DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
-from .engine import driver, granules, health, home_planning, house, money, phrases, pilot, profiles, sources, tuning
+from .engine import driver, granules, health, home, home_planning, house, money, phrases, pilot, profiles, sources, tuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -143,8 +143,26 @@ class HeatingCoordinator:
         self.house_journal = HouseJournal(self)
         # The heating's share of the gas and the electricity Hestia Énergie counts (1.1.0b7).
         self.energy_share = EnergyShare(self)
+        # « Ma maison » (socle 1.25, 1.2.0b22): what the household said on the hub, read only (engine/home.py).
+        self.sheet: dict = {}
 
     # --- listeners -----------------------------------------------------------------------------------------------
+
+    def take_sheet(self, sheet: dict) -> None:
+        """« Ma maison » read again: the view and the house card follow at once."""
+        if sheet == self.sheet:
+            return
+        self.sheet = sheet
+        self.house_journal.forget()
+        if self.data.get("pret") is not None and "pieces" in self.data:
+            self.data["fiche"] = self._sheet_view(self.data)
+            self._notify()
+
+    def _sheet_view(self, view: dict) -> dict:
+        """What the cards and the tab show of the sheet: the heated surface and its source, what heats unseen."""
+        area, source = home.surface(self.settings.get("surface_chauffee"), self.sheet)
+        return {"surface": area, "surface_source": source, "fiche_surface": self.sheet.get("surface"),
+                "chauffage": home.unseen_heating(self.sheet, bool(view.get("poele")))}
 
     def add_listener(self, update):
         self._listeners.append(update)
@@ -210,6 +228,10 @@ class HeatingCoordinator:
             # The stove's integration or Versatile Thermostat may load after this brick: walked again once all is up.
             self._unsubs.append(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self._ha_started))
         self._listen()
+        try:
+            self._unsubs.append(await home_sheet.async_follow(hass, self))
+        except Exception:  # noqa: BLE001 - the sheet never keeps the brick from starting
+            _LOGGER.warning("Hestia Chauffage ne suit pas la fiche « Ma maison »", exc_info=True)
         self.house_journal.start()
         self.energy_share.start()
 
@@ -345,6 +367,7 @@ class HeatingCoordinator:
             self._health(view, snap["now"])
         except Exception:  # noqa: BLE001 - the checks never stop the brick
             _LOGGER.exception("Hestia Chauffage n'a pas pu contrôler sa santé")
+        view["fiche"] = self._sheet_view(view)
         self.data = view
         try:
             self.house_journal.observe(view, snap["now"], hourly, snap["climates"])

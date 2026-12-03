@@ -16,7 +16,7 @@ try:
     from homeassistant.config_entries import ConfigEntries, ConfigEntry
     from homeassistant.const import EVENT_CALL_SERVICE
     from homeassistant.core import CoreState, HomeAssistant
-    from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, frame, issue_registry as ir
+    from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er, floor_registry as fl, frame, issue_registry as ir
 except ImportError:
     raise unittest.SkipTest("Home Assistant is not installed")
 
@@ -155,6 +155,7 @@ class HomeAssistantWithAHouse(unittest.IsolatedAsyncioTestCase):
         loader.async_setup(hass)
         hass.config_entries = ConfigEntries(hass, {})
         await hass.config_entries.async_initialize()
+        await fl.async_load(hass)
         await ar.async_load(hass)
         dr.async_setup(hass)
         await dr.async_load(hass)
@@ -445,12 +446,28 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertNotEqual(j._missing(dt_util.now()), two, "read once more, not again")
         house = j.house()
         self.assertEqual(set(house), {"maintenant", "aujourdhui", "froid_egal", "hier_meme_heure", "maison", "jours", "apprend",
-                                      "energies", "bilan"})
+                                      "energies", "bilan", "fiche"})
         self.assertEqual(set(house["bilan"]["maison"]), {"jour", "semaine", "mois"})
         self.assertEqual(house["jours"][-1]["jour"], dt_util.now().date().isoformat())
         self.assertEqual(self.calls, [], "the journal only reads")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
         self.assertIsNone(api.cout_chauffage())
+
+    async def test_ma_maison_fills_only_what_is_missing(self):
+        """1.2.0b22: « Ma maison » is read, never written; Réglages' surface comes first."""
+        from custom_components.hestia_heating import socle
+        entry, c = await self._setup()
+        await socle.async_set_house(self.hass, {"annee": "1975_2000", "type": "maison", "chauffage": "gaz", "surface": 110})
+        await self.hass.async_block_till_done()
+        self.assertEqual(c.sheet["annee"], "1975_2000")
+        self.assertEqual((c.data["fiche"]["surface"], c.data["fiche"]["surface_source"]), (110, "fiche"))
+        self.assertEqual(c.data["fiche"]["chauffage"]["principal"]["cle"], "gaz")
+        c.settings["surface_chauffee"] = 95
+        c.take_sheet({**c.sheet, "murs": "lourds"})
+        self.assertEqual((c.data["fiche"]["surface"], c.data["fiche"]["surface_source"]), (95, "reglages"))
+        self.assertEqual((await socle.async_home(self.hass))["house"].get("murs"), None, "Chauffage never writes the sheet")
+        self.assertEqual(self.calls, [])
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
     async def test_the_cards_view_is_lighter(self):
         entry, c = await self._setup()
