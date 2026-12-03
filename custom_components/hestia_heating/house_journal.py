@@ -300,7 +300,8 @@ class HouseJournal:
         hours, kwh, kg = await self._hours(start, end, live=False)
         if any(kwh) or any(kg):
             record.update(kwh=round(sum(kwh), 3), kg=round(sum(kg), 3),
-                          argent=self._money_of(hours, kwh, kg, dt_util.now()))
+                          argent=self._money_of(hours, kwh, kg, dt_util.now()),
+                          kwh_h=[round(v, 3) for v in kwh], kg_h=[round(v, 3) for v in kg])
         if not journal.known_hours(record) and not record.get("kwh") and not record.get("kg"):
             return {"jour": day, "vide": True}
         return record
@@ -380,6 +381,10 @@ class HouseJournal:
                            "autres_min": sum(v for k, v in minutes_today.items() if k != stove_room),
                            "pieces": minutes_today},
             "froid_egal": house_stats.at_equal_cold(past, today, hours_today, kwh_kg),
+            # 1.2.0b20: yesterday up to the same time, for the mark on today's bar.
+            "hier_meme_heure": house_stats.same_time(
+                past[-1] if past and past[-1]["jour"] == (now.date() - timedelta(days=1)).isoformat() else None,
+                now.hour + now.minute / 60, kwh_kg),
             "maison": {"inertie": house_stats.inertia(recent), "besoin": house_stats.need(past, kwh_kg),
                        "montee": warming,
                        "temps": house_stats.heating_time(recent, stove_room),

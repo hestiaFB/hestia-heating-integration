@@ -87,7 +87,7 @@ def close(day: dict) -> dict:
     out = {"jour": day["jour"], "dehors": [_mean(p) for p in day["dehors"]],
            "poele_min": [round(m, 1) for m in day["poele_min"]],
            "pieces": {rid: _closed_room(r) for rid, r in day["pieces"].items()}}
-    for key in ("kwh", "kg", "argent", "source"):
+    for key in ("kwh", "kg", "argent", "source", "kwh_h", "kg_h"):
         if key in day:
             out[key] = day[key]
     return out

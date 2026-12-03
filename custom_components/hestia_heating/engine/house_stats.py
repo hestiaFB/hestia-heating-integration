@@ -206,6 +206,36 @@ def at_equal_cold(days: list[dict], today: dict, hours_today: int, kwh_per_kg: f
             "dehors_vs_hier": None if out_today is None or out_y is None else round(out_today - out_y, 1)}
 
 
+def same_time(day: dict | None, hours: float, kwh_per_kg: float) -> dict | None:
+    """A day up to the same time (yesterday, for today's bar): its electricity and its pellets, each spread over the
+    hours as its own kWh and kilos were (`kwh_h`, `kg_h`), else as the radiators' and the stove's minutes were. In
+    euros when the day has its prices, else in kWh of heat."""
+    if not day or (not day.get("kwh") and not day.get("kg")):
+        return None
+    hours = max(0.0, min(float(journal.HOURS), hours))
+
+    def share(per_hour: list | None) -> float | None:
+        if not per_hour or not any(v for v in per_hour if v):
+            return None
+        full, part = int(hours), hours - int(hours)
+        done = sum(v or 0.0 for v in per_hour[:full]) + (part * (per_hour[full] or 0.0) if full < len(per_hour) else 0.0)
+        return done / sum(v or 0.0 for v in per_hour)
+
+    radiators = [sum((r.get("min") or [0.0] * journal.HOURS)[h] or 0.0 for r in (day.get("pieces") or {}).values())
+                 for h in range(journal.HOURS)]
+    elec = share(day.get("kwh_h")) if day.get("kwh_h") else share(radiators)
+    stove = share(day.get("kg_h")) if day.get("kg_h") else share(day.get("poele_min"))
+    elec = hours / journal.HOURS if elec is None else elec
+    stove = hours / journal.HOURS if stove is None else stove
+    money = day.get("argent") or {}
+    total = cost(day)
+    if total is not None:
+        e, g = (money.get("electrique") or 0.0) * elec, (money.get("granules") or 0.0) * stove
+        return {"base": "eur", "valeur": round(e + g, 2), "electrique": round(e, 2), "granules": round(g, 2)}
+    e, g = (day.get("kwh") or 0.0) * elec, (day.get("kg") or 0.0) * kwh_per_kg * stove
+    return {"base": "kwh", "valeur": round(e + g, 1), "electrique": round(e, 1), "granules": round(g, 1)}
+
+
 def _day_before(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 

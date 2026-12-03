@@ -11,6 +11,25 @@ ha-card { padding:18px; display:flex; flex-direction:column; gap:12px; container
 .band { --c:var(--nw-calm); background:color-mix(in oklab, var(--c) 14%, var(--nw-glass-clear)); }
 .band.chauffe { --c:var(--hc-stove); } .band.rafraichit { --c:var(--nw-cold); }
 .band .nw-band-title { font-size:min(var(--nw-fs-value), 8cqi); }
+/* The house's band, modernised (1.2.0b20): the mean temperature large, the week's note in a ring, what heats, chips. */
+.hero { display:flex; flex-direction:column; gap:12px; }
+.hero-top { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.hero-t { min-width:0; }
+.hero .big { margin:0; color:var(--nw-fg); font-size:min(var(--nw-fs-temp), 15cqi); font-weight:800; line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+.hero .big small { font-size:.42em; font-weight:700; letter-spacing:0; margin-left:2px; vertical-align:.95em; }
+.hero .k { margin:4px 0 0; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.hero .k .slope { font-weight:700; }
+.ring { display:flex; flex-direction:column; align-items:center; gap:6px; flex:none; }
+.ring .disc { width:clamp(72px, 19cqi, 96px); aspect-ratio:1; border-radius:50%; display:grid; place-content:center; text-align:center; line-height:1;
+ background:radial-gradient(closest-side, var(--nw-bg) 79%, transparent 80%), conic-gradient(var(--g) calc(var(--p) * 1%), color-mix(in oklab, var(--g) 22%, var(--nw-bg)) 0); }
+.ring .disc { display:flex; flex-direction:column; align-items:center; }
+.ring .disc b { font-size:min(30px, 8cqi); font-weight:800; color:color-mix(in oklab, var(--g) 70%, var(--nw-fg)); }
+.ring .disc span { margin-top:3px; font-size:var(--nw-fs-small); font-weight:700; color:var(--nw-fg2); }
+.ring > .k { margin:0; font-weight:700; }
+.hero-state { margin:0; display:flex; align-items:center; gap:8px; font-size:var(--nw-fs-title); font-weight:700; line-height:1.3; }
+.hero-state .dot { flex:none; width:9px; height:9px; border-radius:50%; background:var(--c); }
+.chips { display:flex; flex-wrap:wrap; gap:6px 8px; }
+.chips span { padding:5px 11px; border-radius:99px; background:color-mix(in oklab, var(--nw-bg) 82%, transparent); font-size:var(--nw-fs-small); font-weight:600; color:var(--nw-fg2); }
 .rooms { display:flex; flex-direction:column; }
 .room { display:grid; grid-template-columns:1fr auto auto; gap:10px; align-items:center; padding:8px 2px; border-top:1px solid color-mix(in srgb, var(--nw-fg) 6%, transparent);
   background:none; border-left:0; border-right:0; border-bottom:0; text-align:left; cursor:pointer; width:100%; box-sizing:border-box; }
@@ -591,6 +610,36 @@ ha-card.small.folded { cursor:pointer; }
 .compact .pills { flex-direction:row; align-items:center; }
 
 /* 1.2.0b13 · La carte maison refaite : what it costs, what to do, the house in three sentences. */
+/* Combien ça coûte, as charts (1.2.0b20): today's ring, then seven days of bars. */
+.cnow { display:flex; align-items:center; gap:18px; }
+.donut { flex:none; width:clamp(96px, 26cqi, 120px); aspect-ratio:1; border-radius:50%; display:grid; place-content:center; text-align:center; line-height:1.1;
+ background:radial-gradient(closest-side, var(--nw-bg) 71%, transparent 72%), conic-gradient(var(--hc-stove) calc(var(--p) * 1%), color-mix(in oklab, var(--nw-heat) 78%, var(--nw-bg)) 0); }
+.donut .disc { display:flex; flex-direction:column; align-items:center; gap:2px; }
+.donut b { color:var(--nw-fg); font-size:min(21px, 5.6cqi); font-weight:800; font-variant-numeric:tabular-nums; }
+.donut span { font-size:11px; color:var(--nw-fg2); }
+.csplit { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.csplit p { margin:0; display:flex; align-items:center; gap:8px; width:100%; font-size:var(--nw-fs-text); }
+.csplit p span { flex:1; } .csplit p b { font-variant-numeric:tabular-nums; }
+.csplit .sw { width:12px; height:12px; border-radius:4px; }
+.csplit .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.pill { padding:4px 10px; border-radius:99px; font-size:var(--nw-fs-small); font-weight:700; background:color-mix(in oklab, var(--nw-fg) 8%, transparent); }
+.pill.good { color:color-mix(in oklab, var(--nw-calm) var(--nw-ink), var(--nw-fg)); background:color-mix(in oklab, var(--nw-calm) 22%, transparent); }
+.pill.bad { color:color-mix(in oklab, var(--nw-alert) var(--nw-ink), var(--nw-fg)); background:color-mix(in oklab, var(--nw-alert) 16%, transparent); }
+.week { margin-top:4px; padding:12px 12px 8px; border-radius:16px; background:color-mix(in oklab, var(--nw-fg) 4%, transparent); display:flex; flex-direction:column; gap:10px; }
+.week .wh { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 10px; font-size:var(--nw-fs-small); }
+.week .wh .k { color:var(--nw-fg2); }
+.wcols { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); gap:clamp(4px, 1.4cqi, 10px); }
+.wcols > div { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; }
+.wcols .wv { font-size:11px; font-weight:600; color:var(--nw-fg2); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.wcols .wbar { position:relative; width:100%; max-width:46px; height:100px; display:flex; align-items:flex-end; }
+.wcols .wfill { width:100%; display:flex; flex-direction:column-reverse; gap:1px; border-radius:7px; overflow:hidden; min-height:2px; }
+.wcols .wfill i { display:block; min-height:0; }
+.wcols .wfill .st { background:var(--hc-stove); } .wcols .wfill .el { background:color-mix(in oklab, var(--nw-heat) 78%, var(--nw-bg)); }
+.wcols > div:not(.today) .wfill { opacity:.62; }
+.wcols .wd { font-size:var(--nw-fs-small); font-weight:600; color:var(--nw-fg2); }
+.wcols .today .wv, .wcols .today .wd { color:var(--nw-fg); font-weight:800; }
+.wcols .ymark { position:absolute; left:-4px; right:-4px; border-top:2px dashed color-mix(in srgb, var(--nw-fg) 70%, transparent); z-index:1; }
+.sw.ym { height:0; background:none; border-top:2px dashed color-mix(in srgb, var(--nw-fg) 70%, transparent); }
 .cost .today { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
 .cost .today b { font-size:var(--nw-fs-title); font-weight:800; font-variant-numeric:tabular-nums; order:2; }
 .cost .today .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); }

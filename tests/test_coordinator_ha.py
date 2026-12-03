@@ -444,7 +444,8 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertEqual(j.days[two]["lecture"], 2)
         self.assertNotEqual(j._missing(dt_util.now()), two, "read once more, not again")
         house = j.house()
-        self.assertEqual(set(house), {"maintenant", "aujourdhui", "froid_egal", "maison", "jours", "apprend", "energies", "bilan"})
+        self.assertEqual(set(house), {"maintenant", "aujourdhui", "froid_egal", "hier_meme_heure", "maison", "jours", "apprend",
+                                      "energies", "bilan"})
         self.assertEqual(set(house["bilan"]["maison"]), {"jour", "semaine", "mois"})
         self.assertEqual(house["jours"][-1]["jour"], dt_util.now().date().isoformat())
         self.assertEqual(self.calls, [], "the journal only reads")

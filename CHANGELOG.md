@@ -1,5 +1,12 @@
 # Changements
 
+## 1.2.0b20 — Une carte maison plus belle
+
+### Améliorations
+- **Le bandeau de la carte maison est refait.** La température moyenne de la maison s’affiche en très gros, avec sa pente, et la note de la semaine dans un anneau à côté. Dessous : ce qui chauffe, puis des pastilles pour la nuit et les prochains changements.
+- **« Combien ça coûte » devient un graphique.** Un anneau montre le coût du jour, poêle et électrique, avec l’écart à froid égal avec hier. Les barres des 7 derniers jours suivent ; celle d’aujourd’hui porte un trait pour ce qu’avait coûté hier à la même heure.
+- Les jours gardés retiennent maintenant leurs kWh et leurs granulés heure par heure, pour ce trait. Pour les jours d’avant, Hestia répartit selon les minutes de chauffe.
+
 ## 1.2.0b19 — Plus de « réservoir vide » juste après l’allumage
 
 ### Corrections
