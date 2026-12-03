@@ -1,5 +1,15 @@
 # Changements
 
+## 1.2.0b24 — Le poêle finit son allumage
+
+### Améliorations
+- **Pas d’allumage pour un Boost trop court.** Quand le Boost du planning finit dans moins de 45 minutes, Hestia n’allume pas le poêle : il passerait ce temps à s’allumer. Il le dit dans le journal du pilote. Réglable dans Poêle › Avancé (0 : toujours allumer).
+- **Le hors gel attend la fin de l’allumage.** Si le thermostat du poêle passe en hors gel pendant l’allumage, Hestia laisse la flamme prendre, puis arrête le poêle, au plus tard 30 minutes après le début de l’allumage. Arrêter en pleine montée use la bougie et encrasse le brasier. Un thermostat éteint, une alarme ou une pièce trop chaude arrêtent toujours tout de suite.
+- Ces deux idées viennent d’un module de régulation des poêles à granulés pour Versatile Thermostat, qui ne coupe jamais un poêle avant 30 minutes de marche.
+
+### Corrections
+- **Une heure abîmée dans la mémoire du pilote ne le bloque plus.** Une heure gardée sans son fuseau horaire faisait échouer chaque décision du pilote, qui gardait alors la dernière. Elle est maintenant ignorée. Hestia écrit toujours le fuseau : seule une mémoire abîmée pouvait en manquer.
+
 ## 1.2.0b23 — Intelligent Heating Pilot avec les plannings Hestia
 
 ### Nouveautés

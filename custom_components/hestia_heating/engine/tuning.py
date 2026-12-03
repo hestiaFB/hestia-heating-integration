@@ -47,6 +47,7 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "allumage_verif_min": (3, 1, 10),     # the order to light checked after this
     "recharge_s": (20, 5, 120),           # after reloading the stove's integration
     "demarrages_max": (3, 1, 3),          # starts by Hestia a day
+    "boost_court_min": (45, 0, 180),      # no start for a boost of the planning that ends sooner than this (0: never)
     # The temperature set in the stove itself, sent before a start (Réglages › Poêle à granulés, beside the ÉCO Stop,
     # since 1.0.0b9): high enough that its own probe (near the stove, warmer than the room) does not reach it while it
     # heats, else the stove holds back at its lowest flame by itself; low enough to stay its own safety (25 before
@@ -57,6 +58,7 @@ SPEC: dict[str, tuple[float | None, float, float]] = {
     "chaud_min": (2, 1, 30),              # unused since 1.2.0b5 (no stop on the house): kept so saved settings load
     "arret_ordres": (3, 1, 5),            # stop orders, 15 s apart
     "arret_verif_min": (25, 10, 60),      # the stop checked after this
+    "allumage_fini_min": (30, 0, 30),     # hors gel during the lighting: the stop waits for the flame, this long at most
     "fumees_froides_c": (60, 30, 100),    # the stove is out with its smoke under this
     "prise_repos_w": (70, 10, 200),       # or its plug under this
     "prise_reponse_min": (5, 1, 30),      # « Couper la prise ? » waits this long
@@ -99,6 +101,8 @@ WORDS = {
     "douce_sans_besoin_c": "pas besoin du poêle à moins de",
     "reponse_min": "attendre votre réponse", "allumage_verif_min": "vérifier l’allumage après",
     "recharge_s": "attendre après le rechargement", "demarrages_max": "allumages par jour",
+    "boost_court_min": "pas d’allumage pour un boost de moins de",
+    "allumage_fini_min": "hors gel pendant l’allumage, arrêt au plus tard après",
     "consigne_poele": "température réglée dans le poêle",
     "reservoir_ecart_c": "fumées sous leur niveau habituel de", "reservoir_chute_c": "ou fumées tombées en 10 min de",
     "reservoir_stable_min": "flamme inchangée depuis", "arret_ecart_c": "pas d’allumage à moins de",

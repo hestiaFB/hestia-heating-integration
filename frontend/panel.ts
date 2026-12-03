@@ -80,7 +80,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b23';
+const VERSION='1.2.0b24';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -1181,10 +1181,12 @@ export class HestiaHeatingSetup extends LitElement {
     fig('allumage_verif_min','Vérifier l’allumage après','min','Pas pris : l’intégration du poêle est rechargée et l’ordre renvoyé.'),
     fig('recharge_s','Attendre après le rechargement','s','Le temps que l’intégration du poêle revienne.'),
     fig('demarrages_max','Allumages par jour, au plus','','Au-delà, allumez-le vous-même.'),
+    fig('boost_court_min','Pas d’allumage pour un Boost de moins de','min','Un Boost du planning qui finit plus tôt : le poêle passerait ce temps à s’allumer. 0 : toujours allumer.'),
     always('Hestia n’allume jamais le poêle de lui-même : seulement au passage de son thermostat en Boost, ou pendant un Boost qu’il surveille en saison douce. Pas si le thermostat est éteint, le poêle en alarme ou muet, ni pendant le démarrage de Home Assistant.'),
    ],{help:pilote==='entier'?'Hestia allume et éteint le poêle.':'Ces chiffres servent quand Hestia allume et éteint le poêle, et à son essai à blanc.'})}
    ${listSection('L’arrêt',[
     fig('arret_ordres','Ordres d’arrêt','','Envoyés à 15 secondes d’écart.'),
+    fig('allumage_fini_min','Hors gel pendant l’allumage : arrêt au plus tard après','min','Hestia laisse la flamme prendre avant d’arrêter, pour la bougie et le brasier. Seulement pour le hors gel : un thermostat éteint, une alarme ou une pièce trop chaude arrêtent tout de suite. 0 : arrêter aussitôt.'),
     fig('arret_verif_min','Vérifier l’arrêt après','min','Le poêle chauffe encore : l’ordre de nouveau, puis « Couper la prise ? ».'),
     fig('fumees_froides_c','Éteint quand ses fumées sont sous','°C','Ce qui confirme l’arrêt, avec l’état du poêle.'),
     fig('prise_repos_w','ou quand sa prise est sous','W','Si une prise mesurée est reliée.'),

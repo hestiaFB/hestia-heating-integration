@@ -358,6 +358,58 @@ class Stop(unittest.TestCase):
         self.assertEqual(p.run["arret"]["fin"], "annule")
 
 
+class LightingFirst(unittest.TestCase):
+    """1.2.0b24 (Frank, 3 December): a boost too short is not worth a start, and hors gel during the lighting waits
+    for the flame before the stop."""
+
+    def test_a_boost_ending_within_45_minutes_does_not_light(self):
+        p = Pilot()
+        p.look(stove(), thermostat("eco"))
+        orders = p.look(stove(), thermostat("boost"), timedelta(minutes=1), outlook={"fin": NOW + timedelta(minutes=31)})
+        self.assertEqual(p.decision["action"], "refuser")
+        self.assertIn("il finit à 22 h 11, dans moins de 45 minutes", p.decision["texte"])
+        self.assertNotIn("allumer", gestures(orders))
+        p = Pilot()
+        p.look(stove(), thermostat("eco"))
+        p.look(stove(), thermostat("boost"), timedelta(minutes=1), outlook={"fin": NOW + timedelta(hours=1)})
+        self.assertEqual(p.decision["action"], "demarrer")
+
+    def test_hors_gel_while_it_lights_waits_for_the_flame(self):
+        p = Pilot()
+        boosted(p)
+        p.look(stove(), thermostat("boost"), timedelta(seconds=2))
+        lit_at = p.now + timedelta(seconds=40)
+        lighting = stove("allumage", 2, allume=True, depuis=lit_at.isoformat())
+        p.look(lighting, thermostat("boost"), timedelta(seconds=40))
+        orders = p.look(lighting, thermostat("frost", demand=0), timedelta(minutes=5))
+        self.assertEqual((p.decision["action"], p.decision["titre"]), ("attendre", "Arrêt après l’allumage"))
+        self.assertIn("puis arrête le poêle", p.decision["texte"])
+        self.assertEqual(orders, [], "neither the stop nor the boost of a stove lit by hand")
+        # The flame takes: the stop at once.
+        orders = p.look(stove("chauffe", 2, allume=True, **HOT), thermostat("frost", demand=0), timedelta(minutes=8))
+        self.assertEqual(gestures(orders), ["eteindre"])
+
+    def test_the_wait_ends_after_30_minutes_and_never_holds_a_switch_off(self):
+        p = Pilot()
+        boosted(p)
+        p.look(stove(), thermostat("boost"), timedelta(seconds=2))
+        lighting = stove("allumage", 2, allume=True, depuis=(p.now + timedelta(seconds=40)).isoformat())
+        p.look(lighting, thermostat("boost"), timedelta(seconds=40))
+        p.look(lighting, thermostat("frost", demand=0), timedelta(minutes=2))
+        self.assertEqual(p.decision["action"], "attendre")
+        orders = p.look(lighting, thermostat("frost", demand=0), timedelta(minutes=29))
+        self.assertEqual(gestures(orders), ["eteindre"])
+        # A thermostat switched off is not hors gel: no wait.
+        p = Pilot()
+        boosted(p)
+        p.look(stove(), thermostat("boost"), timedelta(seconds=2))
+        lighting = stove("allumage", 2, allume=True, depuis=(p.now + timedelta(seconds=40)).isoformat())
+        p.look(lighting, thermostat("boost"), timedelta(seconds=40))
+        p.look(lighting, thermostat("boost", mode="off"), timedelta(minutes=2))
+        p.look(lighting, thermostat("boost", mode="off"), timedelta(seconds=40))
+        self.assertEqual(p.decision["action"], "arreter")
+
+
 class ByHand(unittest.TestCase):
     """1.0.0b5: the stove lit by hand (on the stove, its app, the card's « Allumer ») while its thermostat is in hors
     gel. On 24 November 2026 Hestia stopped such a stove at once; now it puts the thermostat in boost and drives."""

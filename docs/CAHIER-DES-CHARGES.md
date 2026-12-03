@@ -241,6 +241,7 @@ Puis la première raison vraie :
 | brasier à nettoyer | éteint le thermostat, prévient, avec le bouton « J’ai nettoyé » ; le bouton « Allumer » de la carte ne fait rien non plus (« Nettoyer avant d’allumer », refusé aussi par l’intégration, 1.2.0b15) |
 | poêle muet ou en alarme | éteint le thermostat, prévient, avec l’état et l’alarme |
 | la maison est assez chaude | refuse et le dit ; le préréglage reste boost : le poêle partira au prochain passage en boost |
+| le boost du planning finit dans moins de 45 minutes (1.2.0b24) | refuse et le dit : le poêle passerait ce temps à s’allumer ; réglable dans Avancé, 0 pour toujours allumer |
 | sinon | démarre |
 
 *Corrigé le 22 novembre* : l’ancienne ligne disait « le poêle partira dès que l’écart se creusera ». Rien dans la maison de référence ne relance le démarrage quand l’écart se creuse, et c’est voulu (le poêle ne se rallume jamais seul) : seul un nouveau passage en boost le relance. Hestia fait de même.
@@ -282,6 +283,8 @@ L’escalier est **une seule fonction**, appelée par le pilote et par l’affic
 - le préréglage qui passe en hors gel ;
 - le thermostat éteint **depuis 30 s**, et seulement s’il était avant dans un état connu, avec un préréglage (pas un retour de redémarrage) ; éteint par sa propre sécurité, il compte aussi, sauf pour la sonde dehors seule (voir « Les sécurités ») ;
 - **jamais la température de la maison** (1.2.0b5). Elle ne fait que refuser un démarrage au passage en boost ; un poêle qui brûle garde sa flamme, qui suit la pièce. *Pourquoi : le 29 novembre, Hestia a arrêté le poêle à 17 h 02 en plein boost prévu jusqu’à 21 h, la maison à 21,46 °C pour 21,5 °C, sans que rien ne le dise sur la carte. Choix de Frank : « on le coupe uniquement quand on passe en hors gel ou sur sécurité ».*
+
+**Hors gel pendant l’allumage** (1.2.0b24) : l’arrêt attend que la flamme prenne (le poêle « en chauffe »), au plus 30 minutes après le début de l’allumage. Le pilote le dit (« Arrêt après l’allumage ») et n’envoie rien d’autre pendant ce temps. Seulement pour le hors gel : un thermostat éteint, une alarme ou une pièce trop chaude arrêtent tout de suite. *Pourquoi : arrêter un poêle en pleine montée use la bougie et encrasse le brasier. Idée reprise d’un module de régulation des poêles à granulés pour Versatile Thermostat, qui ne coupe jamais un poêle avant 30 minutes de marche ; choix de Frank du 3 décembre.*
 
 Un thermostat **déjà** éteint ne déclenche rien : les sécurités et le bouton Éteindre lancent alors l’arrêt eux-mêmes.
 

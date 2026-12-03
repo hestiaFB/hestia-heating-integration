@@ -631,6 +631,18 @@ class StartAndStop(unittest.TestCase):
         self.assertIsNone(mem.get("gel_vrai"))
 
 
+class StoredTimes(unittest.TestCase):
+    def test_a_time_without_its_zone_is_dropped(self):
+        """1.2.0b24: a damaged memory (a time without its zone) never stops the pilot's decisions."""
+        self.assertIsNone(pilot._iso("2026-11-20T21:00:00"))
+        self.assertEqual(pilot._iso(NOW.isoformat()), NOW)
+        s, t = stove("chauffe", 3, alarme=True, alarme_texte="Pellet"), thermostat("boost", demand=50)
+        mem = seen(s, t, alarme_a="2026-11-20T21:00:00")
+        decision, mem, _ = decide(s, t, mem)
+        self.assertEqual(decision["action"], "garder")       # the alarm counted from now, not from a broken time
+        self.assertEqual(mem["alarme_a"], NOW.isoformat())
+
+
 class Safety(unittest.TestCase):
     def test_an_alarm_that_lasts_two_minutes_is_cut(self):
         t = thermostat("boost", demand=50)

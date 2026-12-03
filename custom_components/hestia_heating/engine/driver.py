@@ -201,8 +201,9 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
     # then drives the stove from there (its flame, the house warm enough, a step to hors gel). Once for each lighting;
     # never while Hestia stops the stove or its thermostat is off (a lock).
     halting = bool(mem.get("arret") and not mem["arret"].get("fin"))
+    # Not a stove lit by hand: one Hestia lets finish its lighting before the stop of hors gel (1.2.0b24).
     if (state in BURNING and preset == "frost" and mode != "off" and action not in ("arreter", "couper")
-            and not halting and not mem.get("adopte")):
+            and not halting and not mem.get("adopte") and not decision.get("arret_apres_allumage")):
         mem["adopte"] = fresh
         run.thermostat("set_preset_mode", preset_mode="boost")
         run.log("Le poêle a été allumé sans Hestia : Hestia passe le thermostat du poêle en boost pour le conduire.")

@@ -26,7 +26,8 @@ The thermostat of the stove decides how much to heat (its demand, in %); the pil
   restored off by a restart), or in its own safety. Never on the house's temperature (1.2.0b5, Frank, 29 November: the
   stove stopped at 17 h 02 in a boost planned until 21 h, the house at 21.46 °C for 21.5 °C; « on le coupe uniquement
   quand on passe en hors gel ou sur sécurité »): a house warm enough only refuses a start, and the flame follows the
-  room. Checked by the stove's state, its smoke under 60 °C, or its plug under 70 W.
+  room. Checked by the stove's state, its smoke under 60 °C, or its plug under 70 W. Hors gel while the stove lights
+  waits for its flame, 30 minutes at most (1.2.0b24); a boost of the planning ending within 45 minutes lights nothing.
 - The thermostat in its own safety (1.0.0b7: Versatile Thermostat without news of a probe switches itself off). For
   the outdoor probe alone: not a stop, the flame at its lowest until the thermostat comes back, the stop only when it
   lasts 2 hours (the room is still watched). For the room's probe, or when the thermostat does not say which: the
@@ -104,10 +105,15 @@ def flame_for(demand: float | None, current: int | None) -> int | None:
 
 
 def _iso(value) -> datetime | None:
+    """A time kept in the memory, or said by an entity. One without its time zone is dropped (1.2.0b24): compared with
+    the time now, it would stop every decision of the pilot; Hestia always writes it, so only a damaged memory lacks it."""
+    if isinstance(value, datetime):
+        return value if value.tzinfo is not None else None
     try:
-        return datetime.fromisoformat(value) if value else None
+        at = datetime.fromisoformat(value) if value else None
     except (TypeError, ValueError):
         return None
+    return at if at is None or at.tzinfo is not None else None
 
 
 def _held(mem: dict, key: str, active: bool, since: str | None, now: datetime) -> datetime | None:
@@ -299,6 +305,11 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         woke = _ahead(room, target_c, now, watch_end, outlook, mem)
         if woke["verdict"] != "allumer":
             woke = None
+    # A boost of the planning too short to be worth a start (1.2.0b24, Frank, 3 December, after a plugin for pellet
+    # stoves that never stops one before 30 minutes): the stove would spend it lighting.
+    boost_end = outlook.get("fin") if isinstance(outlook.get("fin"), datetime) else None
+    short_min = tuning.get("boost_court_min")
+    short_end = boost_end if (boost_end and short_min and boost_end - now < timedelta(minutes=float(short_min))) else None
     if (stepped or woke) and state != "extinction" and (not burning or known_before in ("eteint", "alarme")):
         if woke:
             mem["veille"] = None    # one start from a watch, whatever comes of it
@@ -316,6 +327,9 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
                        "thermostat")
         elif long_silent:
             refusal = "le poêle ne répond pas : il éteindrait son thermostat"
+        elif stepped and short_end:
+            refusal = (f"il finit à {hour(short_end)}, dans moins de {number(tuning.get('boost_court_min'), 0)} "
+                       "minutes : le poêle passerait ce temps à s’allumer")
         elif warm:
             refusal = f"{house_text} pour {degrees(target_c)} visés"
         if refusal:
@@ -356,6 +370,12 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
             mem.update(demarrage=now.isoformat(), demande=None, refus=None)
     asked, confirm, refused = _iso(mem.get("demarrage")), _iso(mem.get("demande")), mem.get("refus") or {}
 
+    lighting_since = _held(mem, "allumage_a", state == "allumage", stove.get("depuis"), now)
+    wait_min = tuning.get("allumage_fini_min")
+    lighting_until = lighting_since + timedelta(minutes=float(wait_min)) if lighting_since and wait_min else None
+    lighting_hold = bool(lighting_until and now < lighting_until and wants_off and preset == "frost"
+                         and not safety_long and not (off_since and now - off_since >= OFF_HELD))
+
     # 1. Safety: an alarm that lasts, a room too hot while the stove burns.
     cut = None
     if alarm and alarm_since and now - alarm_since >= tuning.minutes("alarme_min") and (burning or mode != "off"):
@@ -374,6 +394,14 @@ def decide(stove: dict, thermostat: dict | None, memory: dict | None, now: datet
         decision = _decision("alerter", "Poêle injoignable", f"Le poêle ne répond plus depuis "
                              f"{number(tuning.get('muet_min'), 0)} minutes : le pilote vous préviendrait." + tail,
                              None, stove)
+    # 3a. Hors gel while the stove lights (1.2.0b24, Frank, 3 December): stopping it before its flame takes wears the
+    #     igniter and dirties the fire pot; the stop waits for the flame (« chauffe »), at most « allumage_fini_min »
+    #     after the lighting began. Only for hors gel: a thermostat off or in safety, an alarm or a hot room stop at once.
+    elif lighting_hold:
+        decision = _decision("attendre", "Arrêt après l’allumage", "Le thermostat est passé hors gel pendant "
+                             f"l’allumage : le pilote laisse la flamme prendre, puis arrête le poêle, à "
+                             f"{hour(lighting_until)} au plus tard.", None, stove)
+        decision["arret_apres_allumage"] = lighting_until.isoformat()
     # 3. Stop: the thermostat says hors gel, is off or in its own safety; never the house's temperature (1.2.0b5). A
     #    stove that burnt at the last word it said counts as burning (the stop waits 2 minutes for its state, then
     #    sends anyway).
