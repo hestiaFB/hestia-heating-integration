@@ -14,7 +14,7 @@ diagnosis: the card says so.
 """
 from __future__ import annotations
 
-KEYS = ("type", "annee", "vitrage", "travaux", "murs", "chauffage", "appoint")
+KEYS = ("type", "annee", "vitrage", "travaux", "travaux_age", "ventilation", "murs", "chauffage", "appoint", "dpe")
 
 # The heat a typical home loses for each degree between inside and outside, in W per m² of heated floor, by period
 # (the Bilan's « isolation », engine/bilan.py: 0.6 A … 3.0 G).
@@ -27,6 +27,9 @@ GLAZING_FACTOR = {"simple": 1.1, "double": 1.0, "triple": 0.95}
 # Works done since: each removes part of the losses of a home built before the thermal rules caught up (2001).
 WORKS_FACTOR = {"combles": 0.82, "murs": 0.8, "fenetres": 0.92, "plancher": 0.93}
 OLD_PERIODS = ("avant_1948", "1948_1974", "1975_2000")
+# Socle 1.26: works over ten years old save less (insulation settles, the rules were looser); the air renewed.
+OLD_WORKS_KEEP = 0.6
+VENTILATION_FACTOR = {"aucune": 1.05, "simple_flux": 1.0, "double_flux": 0.85}
 # Hours to lose 1 °C at 15 °C between inside and outside (the Bilan's « inertie »).
 INERTIA_BY_WALLS = {"lourds": 4.0, "legers": 2.0}
 # The roof: about a quarter of an old house's losses, mostly saved by insulating it.
@@ -34,7 +37,8 @@ ROOF_SAVES = 0.2
 # A house is « nettement » worse than its yardstick from this ratio on.
 WORSE_FROM = 1.25
 HEATING_WORDS = {"poele_granules": "un poêle à granulés", "radiateurs": "des radiateurs électriques",
-                 "pac": "une pompe à chaleur", "gaz": "une chaudière gaz", "fioul": "une chaudière fioul",
+                 "plancher": "un plancher chauffant électrique", "pac": "une pompe à chaleur air-eau",
+                 "clim": "une clim réversible", "gaz": "une chaudière gaz", "fioul": "une chaudière fioul",
                  "bois": "un chauffage au bois"}
 # The main heatings Chauffage does not measure by itself (no thermostat counter, no stove profile).
 UNSEEN = ("gaz", "fioul", "bois", "pac")
@@ -72,7 +76,9 @@ def loss_yardstick(sheet: dict) -> dict | None:
     works = [w for w in sheet.get("travaux") or [] if w in WORKS_FACTOR]
     if period in OLD_PERIODS:
         for w in works:
-            value *= WORKS_FACTOR[w]
+            saved = 1 - WORKS_FACTOR[w]
+            value *= 1 - saved * (OLD_WORKS_KEEP if sheet.get("travaux_age") == "plus_10" else 1)
+    value *= VENTILATION_FACTOR.get(sheet.get("ventilation"), 1.0)
     home = f"{TYPE_WORDS.get(sheet.get('type'), 'un logement')} {PERIOD_WORDS[period]}"
     if works and period in OLD_PERIODS:
         home += " rénovée" if sheet.get("type") in ("maison", "mitoyenne") else " rénové"
@@ -111,6 +117,20 @@ def roof_tip(compared: dict | None, sheet: dict, year_eur: float | None) -> dict
 
 def _fr(x: float) -> str:
     return f"{x:.1f}".replace(".", ",")
+
+
+DPE_LETTERS = ("A", "B", "C", "D", "E", "F", "G")
+
+
+def against_dpe(sheet: dict, measured: str | None) -> dict | None:
+    """The DPE the household knows (socle 1.26) against the Bilan's efficiency letter, heating only: « comme », « mieux »
+    or « moins bien », and how many letters apart."""
+    dpe = sheet.get("dpe")
+    if dpe not in DPE_LETTERS or measured not in DPE_LETTERS:
+        return None
+    gap = DPE_LETTERS.index(measured) - DPE_LETTERS.index(dpe)
+    return {"dpe": dpe, "mesure": measured, "ecart": gap,
+            "verdict": "comme" if gap == 0 else "mieux" if gap < 0 else "moins bien"}
 
 
 def unseen_heating(sheet: dict, has_stove: bool) -> dict | None:

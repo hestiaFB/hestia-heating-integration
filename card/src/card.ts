@@ -78,6 +78,7 @@ type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string
  apprend:boolean;energies?:Energies|null;bilan?:Report;
  hier_meme_heure?:{base:'eur'|'kwh';valeur:number;electrique:number;granules:number}|null;
  fiche?:{isolation:{w_m2:number;logement:string;mesure:number;rapport:number;verdict:string}|null;
+  dpe?:{dpe:string;mesure:string;ecart:number;verdict:string}|null;
   inertie:{repere_h:number;murs:string|null}|null;chauffage:{principal?:{cle:string;texte:string};poele_a_ajouter?:boolean}|null}|null};
 /** The report card (1.2.0b1): the house and each room graded over a day, a week, a month, and the tips. */
 type Tile={valeur:number|null;lettre:string|null;sur?:number;manque?:string;[k:string]:unknown};
@@ -624,8 +625,11 @@ class HestiaHeatingCard extends LitElement {
    ${iso.verdict==='mieux'?'mieux que la moyenne':iso.verdict==='moins bien'?'plus que la moyenne':'dans la moyenne'}. <span class="k">Repère approximatif, tiré de la fiche Ma maison.</span></p>`:null;
   const walls2=inr&&hours!=null?html`<p>Avec des murs ${inr.murs==='lourds'?'lourds':'légers'}, on attend environ <b>${dur(inr.repere_h*60)}</b> pour perdre 1 °C ;
    la vôtre en met ${dur(hours*60)}.</p>`:null;
+  const dpe=sh?.dpe;
+  const dpeLine=dpe?html`<p>Votre DPE dit <span class=${'lt lt-'+dpe.dpe}>${dpe.dpe}</span> ; pour le chauffage seul, ce que Hestia mesure ${dpe.verdict==='comme'?'dit la même chose':html`ressemble plutôt à <span class=${'lt lt-'+dpe.mesure}>${dpe.mesure}</span>`}.
+   <span class="k">${dpe.verdict==='mieux'?'Un DPE compte aussi l’eau chaude et se calcule sur une maison type : il est souvent plus sévère.':dpe.verdict==='moins bien'?'La maison consomme plus que son DPE ne le prévoit : réglages, ventilation ou travaux à revoir.':''}</span></p>`:null;
   const unseen=main?html`<p>D’après la fiche Ma maison, elle est surtout chauffée par <b>${main.texte}</b>, que Hestia ne mesure pas.</p>`:null;
-  const lines=[keeps,walls2,share,walls,like,unseen].filter(Boolean);
+  const lines=[keeps,walls2,share,walls,like,dpeLine,unseen].filter(Boolean);
   return this._drawer('maison','Votre maison','ce qui ne change pas d’un jour à l’autre',false,()=>lines.length?html`<div class="house-says">${lines}</div>`
    :html`<p class="note">${f.apprend?'Hestia relit les jours passés de la maison…':'Il faut encore quelques jours de chauffe pour la connaître.'}</p>`,'hfold');
  }

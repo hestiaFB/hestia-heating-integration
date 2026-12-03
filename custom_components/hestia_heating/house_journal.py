@@ -324,7 +324,8 @@ class HouseJournal:
                     found.sort(key=lambda t: (t["gain_mois"] is None, -(t["gain_mois"] or 0)))
                     del found[bilan.TIPS_MAX:]
         inertia = out.get("maison", {}).get("inertie")
-        return {"isolation": compared,
+        efficiency = (tiles.get("efficacite") or {}).get("lettre")
+        return {"isolation": compared, "dpe": home.against_dpe(sheet, efficiency),
                 "inertie": {"repere_h": home.inertia_yardstick(sheet), "murs": sheet.get("murs"),
                             "mesure_h": round(1 / inertia["a_15"], 1) if inertia and inertia.get("a_15") else None}
                 if home.inertia_yardstick(sheet) else None,

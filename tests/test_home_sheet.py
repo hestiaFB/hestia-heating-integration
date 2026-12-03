@@ -44,6 +44,21 @@ class TheSheet(unittest.TestCase):
         self.assertEqual(home.compare_loss(1.8, kept)["verdict"], "moins bien")
         self.assertIsNone(home.compare_loss(None, kept))
 
+    def test_socle_1_26_ventilation_works_age_and_dpe(self):
+        base = {"type": "maison", "annee": "1975_2000", "travaux": ["combles"]}
+        fresh = home.loss_yardstick({**base, "travaux_age": "moins_10"})["w_m2"]
+        old = home.loss_yardstick({**base, "travaux_age": "plus_10"})["w_m2"]
+        self.assertLess(fresh, old, "old works save less")
+        self.assertLess(old, 1.3)
+        self.assertEqual(home.loss_yardstick({**base, "travaux": [], "ventilation": "double_flux"})["w_m2"], 1.1)
+        self.assertEqual(home.against_dpe({"dpe": "D"}, "C"), {"dpe": "D", "mesure": "C", "ecart": -1, "verdict": "mieux"})
+        self.assertEqual(home.against_dpe({"dpe": "D"}, "D")["verdict"], "comme")
+        self.assertEqual(home.against_dpe({"dpe": "B"}, "E")["verdict"], "moins bien")
+        self.assertIsNone(home.against_dpe({}, "C"))
+        self.assertIsNone(home.against_dpe({"dpe": "C"}, None))
+        self.assertEqual(home.unseen_heating({"chauffage": "pac"}, False)["principal"]["texte"], "une pompe à chaleur air-eau")
+        self.assertIsNone(home.unseen_heating({"chauffage": "clim"}, False), "a reversible air conditioner has thermostats")
+
     def test_the_roof_tip(self):
         kept = home.of_sheet(SHEET)
         tip = home.roof_tip(home.compare_loss(1.8, kept), kept, 1200.0)

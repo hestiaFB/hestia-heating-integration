@@ -2,11 +2,14 @@
 
 ## 1.2.0b22 — Chauffage lit « Ma maison »
 
+Copie du socle 1.26 (fiche « Ma maison » : DPE, ventilation, occupation, ancienneté des travaux).
+
 ### Nouveautés
 - **Chauffage lit la fiche « Ma maison » du hub, sans jamais y écrire.** Ce que vous réglez dans Chauffage passe toujours en premier ; la fiche remplit seulement ce qui manque.
 - **La surface chauffée** : celle de Réglages › La maison, sinon celle de la fiche. Le Bilan note alors l’isolation et le coût au m² sans rien saisir dans Chauffage.
 - **« Votre maison » compare la vôtre à une maison du même genre** : la chaleur perdue face à un repère de son époque, son type, son vitrage et ses travaux, et le temps pour perdre 1 °C face à un repère pour ses murs. Ce sont des ordres de grandeur, et la carte le dit.
 - **Un conseil « Isoler les combles »** quand la maison perd nettement plus que son repère et que les combles ne sont pas dans ses travaux (pas pour un appartement).
+- **Avec le socle 1.26 (nouvelles questions de la fiche)** : le DPE que vous connaissez est comparé à la lettre d’efficacité du Bilan (chauffage seul) ; la ventilation et l’ancienneté des travaux affinent le repère d’isolation ; « plancher chauffant » et « clim réversible » sont reconnus, « pompe à chaleur » veut dire PAC air-eau.
 - **Ce que Chauffage ne voit pas** : une chaudière gaz, fioul ou bois ou une pompe à chaleur non mesurée est nommée dans « Votre maison » et dans Réglages ; un poêle à granulés dit dans la fiche mais pas trouvé est signalé dans Réglages.
 
 ## 1.2.0b21 — L’horloge d’une pompe à chaleur montre sa chauffe
