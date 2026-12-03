@@ -1,5 +1,11 @@
 # Changements
 
+## 1.2.0b25 — Une cuisine ouverte sur le salon
+
+### Améliorations
+- **Relier deux pièces ouvertes dans « Ma maison ».** À l’étape des pièces, le bouton « Relier deux pièces ouvertes » dit qu’une cuisine est ouverte sur le salon, par exemple. Les deux pièces comptent alors comme un seul espace : une seule surface et une seule hauteur à donner, chauffé comme la pièce principale. « Séparer » défait le lien. Nouvelle copie du socle commun (1.27), partagée avec Confort, Énergie et Weather.
+- La pastille « Lu par » de la question sur l’occupation de la maison est retirée : aucune brique ne la lit encore.
+
 ## 1.2.0b24 — Le poêle finit son allumage
 
 ### Améliorations
