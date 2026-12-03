@@ -30,7 +30,7 @@ type FirePot={seuil_kg:number;kg:number|null;nettoye_le:string|null;a_nettoyer:b
 type Conso={debit_kg_h:number;kg_jour:number;correction:number;brasier:FirePot};
 /** One entity of the stove as Hestia reads it (1.0.0b3): its value and when it last said something. */
 type Read={role:string;entite:string;valeur:string|null;unite:string|null;mode_ventilation:string|null;consigne:number|null;vu:string|null};
-type Reach={id:string;nom:string;t:number|null;part:string|null;gain_h:number|null;ecart:number|null};
+type Reach={id:string;nom:string;t:number|null;part:string|null;gain_h:number|null;ecart:number|null;ouverte?:boolean};
 type Stove={chauffe?:{mode:string;jours:number;heures:number;pieces:Reach[]};nom:string;fabricant:string|null;modele:string|null;piece:string|null;profil:string;profil_nom:string;cloud:boolean;etat:string;texte:string|null;
  a_traduire:boolean;en_feu:boolean;depuis:string|null;flamme:number|null;flamme_reglee:number|null;flamme_min:number;flamme_max:number;fumees:number|null;
  air:number|null;alarme:boolean|null;alarme_texte:string|null;eco_stop:boolean|null;eco_stop_delai?:number|null;consigne_poele?:number|null;bride?:boolean;
@@ -80,7 +80,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b25';
+const VERSION='1.2.0b26';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -882,10 +882,13 @@ export class HestiaHeatingSetup extends LitElement {
      value:this.entity('Température de la maison',house,(f.thermometres??[]).map(t=>[t.id,t.nom]),'Moyenne des pièces',x=>this.set('pilote_thermometre',x))}),
     listRow({label:'La météo',sub:f.meteo.etat==='oui'?'Hestia Weather, pour savoir s’il fera froid cette nuit et demain. Son lieu se choisit dans Extensions.':'Sans Hestia Weather, Hestia ne sait pas le froid à venir.',
      value:f.meteo.etat==='oui'?`Hestia Weather${f.meteo.nom?` · ${f.meteo.nom}`:''}`:'Pas reliée',go:()=>this.go('extensions')}),
-    // 1.2.0b1, the report card: the heated surface and the cold of a year. 1.2.0b22: empty here, « Ma maison »'s.
-    listRow({label:'La surface chauffée',control:true,sub:`Les pièces chauffées, en m². Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût, comme on les compare d’une maison à l’autre.${
-      this.val<number|null>('surface_chauffee')?' Elle passe avant celle de la fiche Ma maison.':v.fiche?.fiche_surface?` Vide : ${num(v.fiche.fiche_surface,0)} m², ceux de la fiche Ma maison.`:' Vide : celle de la fiche Ma maison, quand elle est dite.'}`,
-     value:numberField({label:'Surface chauffée',value:this.val<number|null>('surface_chauffee'),unit:'m²',step:1,min:10,max:2000,set:x=>this.set('surface_chauffee',x??null)})}),
+    // 1.2.0b1, the report card: the heated surface. 1.2.0b26 (Frank, 3 December: no double with « Ma maison »): the
+    // sheet's when it says one, only shown here; the field only while the sheet says nothing.
+    v.fiche?.fiche_surface
+     ?listRow({label:'La surface chauffée',sub:'D’après la fiche Ma maison. Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût. Elle se change dans Ma maison.',
+       value:`${num(v.fiche.fiche_surface,0)}\u00a0m²`,go:()=>this.openHa('/hestia/maison')})
+     :listRow({label:'La surface chauffée',control:true,sub:'Les pièces chauffées, en m². Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût. Mieux : dites-la dans la fiche Ma maison, que toutes les briques lisent.',
+       value:numberField({label:'Surface chauffée',value:this.val<number|null>('surface_chauffee'),unit:'m²',step:1,min:10,max:2000,set:x=>this.set('surface_chauffee',x??null)})}),
     listRow({label:'Le froid d’une année',control:true,sub:'Les degrés-jours d’une année normale chez vous (base 18 °C). Vide : 2 200, la moyenne en France. Autour de 1 500 sur la Méditerranée, 2 800 dans l’Est et en montagne.',
      value:numberField({label:'Degrés-jours d’une année',value:this.val<number|null>('dju_an'),unit:'DJ',step:10,min:500,max:5000,set:x=>this.set('dju_an',x??null)})}),
    ])}
@@ -1070,7 +1073,8 @@ export class HestiaHeatingSetup extends LitElement {
   const c=v.poele?.chauffe,mode=(this.val<string>('poele_maison')??'suggestion') as 'non'|'suggestion'|'oui';
   const PART:Record<string,string>={beaucoup:'Beaucoup',un_peu:'Un peu',pas:'Pas en ce moment'};
   const rows=(c?.pieces??[]).map(r=>listRow({label:r.nom,
-   sub:r.part==null?'Pas encore appris.':`${r.gain_h!=null?`+${num(Math.max(r.gain_h,0),1)}\u00a0°C par heure de poêle`:''}${r.ecart!=null?` · se tient à ${r.ecart>0?'+':''}${num(r.ecart,1)}\u00a0°C de la pièce du poêle`:''}`,
+   sub:r.ouverte&&r.gain_h==null?'Ouverte sur la pièce du poêle (fiche Ma maison) : comptée comme elle, le temps que Hestia l’apprenne.'
+    :r.part==null?'Pas encore appris.':`${r.ouverte?'Ouverte sur la pièce du poêle · ':''}${r.gain_h!=null?`+${num(Math.max(r.gain_h,0),1)}\u00a0°C par heure de poêle`:''}${r.ecart!=null?` · se tient à ${r.ecart>0?'+':''}${num(r.ecart,1)}\u00a0°C de la pièce du poêle`:''}`,
    value:r.part?PART[r.part]??r.part:'—'}));
   const learning=c&&c.heures<6?html`<p class="hint">Hestia apprend : ${c.heures} heures de poêle lues sur ${c.jours} jours. Il faut quelques jours de chauffe pour chaque pièce.</p>`:nothing;
   return html`${listSection('Ce que le poêle chauffe',[

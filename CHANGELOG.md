@@ -1,5 +1,11 @@
 # Changements
 
+## 1.2.0b26 — Une cuisine ouverte sur le salon du poêle
+
+### Améliorations
+- **Le poêle tient compte des pièces ouvertes sur la sienne.** Quand la fiche « Ma maison » dit qu’une pièce est ouverte sur celle du poêle (une cuisine ouverte sur le salon), « Ce que le poêle chauffe » la compte comme la pièce du poêle, avant même de l’avoir apprise : le poêle la chauffe beaucoup, au même niveau. Ce que Hestia apprend ensuite de cette pièce passe devant.
+- **Plus de surface en double.** La surface chauffée de la fiche « Ma maison » passe maintenant avant celle de Réglages. Quand la fiche la dit, Réglages la montre sans la redemander, avec un lien vers Ma maison. Le champ de Réglages ne reste que si la fiche ne la dit pas ; une valeur déjà réglée n’est pas effacée.
+
 ## 1.2.0b25 — Une cuisine ouverte sur le salon
 
 ### Améliorations

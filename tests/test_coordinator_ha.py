@@ -482,7 +482,7 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertIsNone(api.cout_chauffage())
 
     async def test_ma_maison_fills_only_what_is_missing(self):
-        """1.2.0b22: « Ma maison » is read, never written; Réglages' surface comes first."""
+        """1.2.0b22: « Ma maison » is read, never written; since 1.2.0b26 its surface comes first."""
         from custom_components.hestia_heating import socle
         entry, c = await self._setup()
         await socle.async_set_house(self.hass, {"annee": "1975_2000", "type": "maison", "chauffage": "gaz", "surface": 110})
@@ -490,8 +490,11 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertEqual(c.sheet["annee"], "1975_2000")
         self.assertEqual((c.data["fiche"]["surface"], c.data["fiche"]["surface_source"]), (110, "fiche"))
         self.assertEqual(c.data["fiche"]["chauffage"]["principal"]["cle"], "gaz")
+        # 1.2.0b26: the sheet's surface first; Réglages' own only while the sheet says none.
         c.settings["surface_chauffee"] = 95
         c.take_sheet({**c.sheet, "murs": "lourds"})
+        self.assertEqual((c.data["fiche"]["surface"], c.data["fiche"]["surface_source"]), (110, "fiche"))
+        c.take_sheet({k: v for k, v in c.sheet.items() if k not in ("surface", "surface_source")})
         self.assertEqual((c.data["fiche"]["surface"], c.data["fiche"]["surface_source"]), (95, "reglages"))
         self.assertEqual((await socle.async_home(self.hass))["house"].get("murs"), None, "Chauffage never writes the sheet")
         self.assertEqual(self.calls, [])

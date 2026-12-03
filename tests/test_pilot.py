@@ -312,6 +312,26 @@ class TheHouseThroughTheStovesRoom(unittest.TestCase):
         self.assertEqual(house.stove_rooms(rooms, ["bureau"])["mode"], "suggestion")
         self.assertIsNone(house.stove_rooms(rooms, ["bureau", "chambre"]))
 
+    def test_a_room_open_to_the_stove_s_counts_as_it_until_learned(self):
+        """1.2.0b26: « Ma maison » says the kitchen opens on the living room (socle 1.27)."""
+        rooms = [{"id": "salon", "nom": "Salon", "poele": True, "sources": [1], "temperature": 21.6, "consigne": 21.5},
+                 {"id": "cuisine", "nom": "Cuisine", "sources": [1], "temperature": 20.0, "consigne": 19.0},
+                 {"id": "bureau", "nom": "Bureau", "sources": [1], "temperature": 18.0, "consigne": 18.0}]
+        whole = house.stove_rooms(rooms, (), None, "oui", ["cuisine"])
+        self.assertEqual([(r["nom"], r["poids"], r["ecart"], r["part"], r["ouverte"]) for r in whole["pieces"]],
+                         [("Cuisine", 1.0, 0.0, "beaucoup", True), ("Bureau", 0.5, None, None, False)])
+        # Learned: what Hestia saw wins.
+        learned = {"pieces": {"cuisine": {"poids": 0.8, "ecart": -0.6, "part": "beaucoup", "gain_h": 0.5}}}
+        cuisine = house.stove_rooms(rooms, (), learned, "oui", ["cuisine"])["pieces"][0]
+        self.assertEqual((cuisine["poids"], cuisine["ecart"], cuisine["ouverte"]), (0.8, -0.6, True))
+        # Through the house: the stove's space from the sheet, by area.
+        view = house.build(m.snapshot(espaces={"sejour": {"espace": "Séjour · Atelier", "principale": "sejour",
+                                                          "avec": ["atelier"]},
+                                               "atelier": {"espace": "Séjour · Atelier", "principale": "sejour",
+                                                           "avec": ["sejour"]}}))
+        opened = {p["id"]: p["ouverte"] for p in view["poele"]["chauffe"]["pieces"]}
+        self.assertEqual(opened, {"atelier": True, "bureau": False, "amis": False})
+
 
 class StartAndStop(unittest.TestCase):
     def test_every_step_up_to_boost_starts_it(self):

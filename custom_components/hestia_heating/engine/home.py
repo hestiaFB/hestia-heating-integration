@@ -54,16 +54,34 @@ def of_sheet(home: dict | None) -> dict:
     if isinstance(home.get("surface"), (int, float)) and home["surface"] > 0:
         out["surface"] = home["surface"]
         out["surface_source"] = home.get("surface_source")
+    # Socle 1.27: the rooms open to one another (a kitchen open to the living room), by Home Assistant area. Only the
+    # spaces of more than one area: {area: {"espace": « Salon · Cuisine », "principale": its first area, "avec": the
+    # others}}.
+    open_rooms = {}
+    for space in home.get("spaces") or ():
+        areas = [a for a in (space.get("area_ids") or ()) if isinstance(a, str)] if isinstance(space, dict) else []
+        if len(areas) < 2:
+            continue
+        for a in areas:
+            open_rooms[a] = {"espace": space.get("name"), "principale": areas[0], "avec": [b for b in areas if b != a]}
+    if open_rooms:
+        out["espaces"] = open_rooms
     return out
 
 
 def surface(own: float | None, sheet: dict) -> tuple[float | None, str | None]:
-    """The heated surface and where it comes from: Réglages first (« reglages »), else the sheet (« fiche »)."""
-    if own:
-        return own, "reglages"
+    """The heated surface and where it comes from: the sheet first (« fiche », 1.2.0b26, Frank, 3 December: what « Ma
+    maison » says is not asked again), else what Réglages kept from before (« reglages »)."""
     if sheet.get("surface"):
         return sheet["surface"], "fiche"
+    if own:
+        return own, "reglages"
     return None, None
+
+
+def open_to(room: str | None, sheet: dict) -> list[str]:
+    """The areas open to this one (one space in « Ma maison »), or []."""
+    return list(((sheet.get("espaces") or {}).get(room) or {}).get("avec") or ()) if room else []
 
 
 def loss_yardstick(sheet: dict) -> dict | None:
