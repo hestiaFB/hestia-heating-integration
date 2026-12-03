@@ -973,7 +973,17 @@ class HeatingCoordinator:
                 wanted += [("temperature", room["principal"], "current_temperature"),
                            ("consigne", room["principal"], "temperature"),
                            ("demande", room["principal"], "power_percent")]
+                # 1.2.0b20 (issue 38): a thermostat that gives no demand, its power sensor chosen on the room's page.
+                power = next((s.get("puissance_capteur") for s in self.data.get("sources") or []
+                              if s["id"] == room["principal"]), None)
+                if power:
+                    wanted.append(("puissance", power, None))
         series = await reader.day_history(self.hass, start, now, wanted, text=("etat",)) if wanted else {}
+        if "puissance" in series:
+            measured = series.pop("puissance")
+            if not any(v is not None for _, v in series.get("demande") or []) and measured:
+                unit = getattr(self.hass.states.get(wanted[-1][1]), "attributes", {}).get("unit_of_measurement")
+                series["demande"] = sources.demand_of_power(measured, unit)
         if "etat" in series:
             profile = next((p for p in self.profiles if p.id == (self.data.get("poele") or {}).get("profil")), None)
             series["flamme"] = _burning_only(series.get("flamme") or [], series.pop("etat"), profile)

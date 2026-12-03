@@ -732,6 +732,22 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
             self.assertIsNotNone(c._pending, "the sensor is listened to")
             c._rebuild()
             self.assertEqual(sejour()["etat"], "repos")
+            # 1.2.0b20 (issue 38): the room's clock draws its heating from the power sensor when the thermostat gives
+            # no demand.
+            from custom_components.hestia_heating import reader
+            await c.async_set_settings({"puissances": {"climate.vt_bureau": "sensor.pompe_puissance"}})
+            await self.hass.async_block_till_done()
+            asked = []
+
+            async def history(hass, start, end, wanted, text=()):
+                asked.append(wanted)
+                return {"demande": [(start, None)], "puissance": [(start, 0.01), (start + timedelta(hours=1), 0.8),
+                                                                   (start + timedelta(hours=2), None)]}
+            with patch.object(reader, "day_history", side_effect=history), \
+                    patch.object(reader, "hourly_totals", return_value=[]):
+                day = await c.async_day("piece/bureau", 24)
+            self.assertIn(("puissance", "sensor.pompe_puissance", None), asked[0])
+            self.assertEqual(day["series"]["demande"], [[0, 0.0], [60, 100.0], [120, None]])
             await c.async_set_settings({"puissances": {}, "compteurs": {}})
         finally:
             tuning.set_values(None)

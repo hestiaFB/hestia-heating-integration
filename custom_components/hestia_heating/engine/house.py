@@ -153,7 +153,9 @@ def build(snap: dict) -> dict:
         # would reach the other house.
         r["recopie"] = r["principal"] in copies
     # 5. The house.
-    electric = [s for s in srcs if s["type"] in ("radiateur", "vanne", "pac", "autre") and s["etat"] == "chauffe"]
+    # 1.2.0b20 (issue 38): every thermostat that heats, the stove's apart; a floor or a heat pump set as « plancher » in
+    # Réglages was left out, and the house said « Rien ne chauffe » while its room heated.
+    electric = [s for s in srcs if s["type"] != "poele" and s["etat"] == "chauffe"]
     cooling = [s for s in srcs if s["etat"] == "rafraichit"]
     heating_rooms = [r for r in room_list if r["etat"] == "chauffe"]
     temps = [r["temperature"] for r in room_list if r["temperature"] is not None]
@@ -525,9 +527,21 @@ def _reason(srcs, stove_src, others, window, since, tone, nxt, stove_lane, main,
     return None
 
 
+# What heats, in the house's sentence (1.2.0b20, issue 38: a heat pump was said « Un radiateur chauffe »).
+EQUIPMENT_WORDS = {"radiateur": ("radiateur", "radiateurs"), "vanne": ("radiateur", "radiateurs"),
+                   "autre": ("radiateur", "radiateurs"), "pac": ("pompe à chaleur", "pompes à chaleur"),
+                   "plancher": ("plancher chauffant", "planchers chauffants")}
+
+
+def _equipment(heating: list) -> tuple[str, str]:
+    words = {EQUIPMENT_WORDS.get(s["type"], ("appareil", "appareils")) for s in heating}
+    return words.pop() if len(words) == 1 else ("appareil", "appareils")
+
+
 def _title(stove: dict | None, electric: list, cooling: list) -> str:
     n = len(electric)
-    radiators = phrases.count(n, "radiateur")
+    one, many = _equipment(electric)
+    radiators = phrases.count(n, one, many)
     m = len(cooling)
     cold = "" if not m else f"La clim rafraîchit {'une pièce' if m == 1 else f'{m} pièces'}."
     if stove and stove["etat"] in ("chauffe", "allumage", "nettoyage", "extinction", "alarme"):

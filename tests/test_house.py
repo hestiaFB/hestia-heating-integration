@@ -74,6 +74,13 @@ class House(unittest.TestCase):
         self.assertEqual((sources.watts("1.2", "kW"), sources.watts("40", "W"), sources.watts("unavailable", "W")),
                          (1200.0, 40.0, None))
 
+    def test_a_power_sensor_s_day_as_a_demand(self):
+        # 1.2.0b20 (issue 38): the clock of a heat pump whose thermostat gives no demand.
+        from engine import sources
+        self.assertEqual(sources.demand_of_power([(0, "0.9"), (1, "0.02"), (2, "unavailable")], "kW"),
+                         [(0, 100.0), (1, 0.0), (2, None)])
+        self.assertEqual(sources.demand_of_power([(0, 49.0), (1, 50.0)], "W"), [(0, 0.0), (1, 100.0)])
+
     def test_nobody_there_the_buttons_say_the_away_set_points(self):
         # 1.1.0b10 (28 November): Versatile Thermostat's presence sensor « off », it holds confort at comfort_away
         # (18 °C), not comfort (19 °C): the buttons say what it applies, as on its own card.
@@ -226,6 +233,18 @@ class House(unittest.TestCase):
         self.assertIsNone(view["poele"])
         self.assertIsNone(view["granules"])
         self.assertEqual(view["maison"]["titre"], "Deux radiateurs chauffent. La clim rafraîchit une pièce.")
+
+    def test_a_floor_or_a_heat_pump_heating_is_said_in_the_house_s_sentence(self):
+        # 1.2.0b20 (issue 38): a heat pump set as « plancher » in Réglages heated on its room's line, but the house
+        # said « Rien ne chauffe », and a heat pump was said « Un radiateur ».
+        view = house.build(m.snapshot(stove=None, pellets=None, types={"climate.vt_bureau": "plancher"}))
+        self.assertEqual(view["maison"]["titre"], "Deux appareils chauffent. La clim rafraîchit une pièce.")
+        alone = [c for c in m.climates() if c["entity_id"] != "climate.vt_poele"]
+        view = house.build(m.snapshot(stove=None, pellets=None, climates=alone, types={"climate.vt_bureau": "plancher"}))
+        self.assertEqual(view["maison"]["titre"], "Un plancher chauffant chauffe. La clim rafraîchit une pièce.")
+        self.assertEqual(view["maison"]["en_chauffe"], 1)
+        view = house.build(m.snapshot(stove=None, pellets=None, climates=alone, types={"climate.vt_bureau": "pac"}))
+        self.assertEqual(view["maison"]["titre"], "Une pompe à chaleur chauffe. La clim rafraîchit une pièce.")
 
     def test_the_sources_for_the_other_bricks(self):
         keys = {"id", "nom", "type", "piece", "etat", "puissance_w", "demande_pct", "energie_stat", "granules_stat"}

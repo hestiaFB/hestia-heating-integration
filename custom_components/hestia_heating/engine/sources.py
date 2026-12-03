@@ -83,6 +83,17 @@ def watts(value, unit) -> float | None:
     return number * 1000 if str(unit or "").strip().lower() == "kw" else number
 
 
+def demand_of_power(points: list[tuple], unit) -> list[tuple]:
+    """A power sensor's recorded values as a thermostat's demand (1.2.0b20, issue 38: the clock of a heat pump whose
+    thermostat gives no demand drew no heating at all): 100 % while it reads `POWER_ON_W` or more, else 0 %; None
+    where it said nothing."""
+    out = []
+    for at, value in points:
+        w = watts(value, unit)
+        out.append((at, None if w is None else 100.0 if w >= POWER_ON_W else 0.0))
+    return out
+
+
 def state_of(state: str, attrs: dict) -> str:
     if state in ("unavailable", "unknown", None):
         return "inconnu"
