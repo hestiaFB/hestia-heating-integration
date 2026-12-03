@@ -135,6 +135,34 @@ class TheHouseView(unittest.TestCase):
         self.assertEqual(due["poele"]["cibles"][0]["bloque"], "Planning poêle")
         self.assertIn("climate.clim_atelier", view["planning"]["_sans_repere"])   # no baseline yet: none sent
 
+    def test_the_next_step_up_to_confort(self):
+        line = hp.timeline(hp.clean(m.home_planning())["plannings"]["sejour"], FRIDAY, 2)
+        self.assertEqual(hp.next_warm(line, at(FRIDAY, 5)), (at(FRIDAY, 6, 30), "confort"))
+        # Already in confort: the next time it goes up again, tomorrow.
+        self.assertEqual(hp.next_warm(line, at(FRIDAY, 18)), (at(SATURDAY, 8), "confort"))
+        # From boost to confort is no wake-up: it is already warm.
+        line = [(at(FRIDAY, 0), "eco", {}), (at(FRIDAY, 6), "boost", {}), (at(FRIDAY, 7), "confort", {}),
+                (at(FRIDAY, 9), "eco", {})]
+        self.assertEqual(hp.next_warm(line, at(FRIDAY, 5)), (at(FRIDAY, 6), "boost"))
+        self.assertIsNone(hp.next_warm(line, at(FRIDAY, 6, 30)))
+
+    def test_the_wake_up_times_only_when_hestia_sends_the_change(self):
+        wakes = {w["id"]: w for w in self.build()["planning"]["reveils"]}
+        self.assertEqual(set(wakes), {"climate.vt_poele", "climate.vt_sejour", "climate.clim_atelier"})
+        self.assertEqual((wakes["climate.vt_sejour"]["a"], wakes["climate.vt_sejour"]["pourquoi"]), (None, "planning en pause"))
+        self.assertEqual(wakes["climate.clim_atelier"]["pourquoi"], "« Hestia change son mode » est coupé")
+        view = self.build({"sejour": dict(m.home_planning()["plannings"]["sejour"], actif=True),
+                           "poele": dict(m.home_planning()["plannings"]["poele"], actif=True)},
+                          autorises=["climate.vt_sejour", "climate.clim_atelier", "climate.vt_poele"])
+        wakes = {w["id"]: w for w in view["planning"]["reveils"]}
+        self.assertEqual(wakes["climate.vt_sejour"]["a"], at(SATURDAY, 8).replace(tzinfo=m.TZ).isoformat())
+        self.assertEqual((wakes["climate.vt_sejour"]["niveau"], wakes["climate.vt_sejour"]["preset"]), ("confort", "comfort"))
+        self.assertIsNone(wakes["climate.vt_sejour"]["pourquoi"])
+        self.assertEqual(wakes["climate.clim_atelier"]["a"], at(SATURDAY, 9).replace(tzinfo=m.TZ).isoformat())
+        # Held by a Scheduler schedule switched on: Hestia sends nothing, so no wake-up either.
+        self.assertIsNone(wakes["climate.vt_poele"]["a"])
+        self.assertEqual(wakes["climate.vt_poele"]["pourquoi"], "« Planning poêle » est allumé dans Scheduler")
+
     def test_the_thermostats_to_tick(self):
         thermostats = self.build()["planning"]["thermostats"]
         self.assertEqual(thermostats[0]["id"], "climate.vt_poele")

@@ -104,6 +104,9 @@ Peu d’entités, aux identifiants stables (`<entrée>_<clé>`, jamais changés 
 | Flamme du poêle | `poele_flamme` | 1 à 5 (selon le profil) ; en attribut la flamme demandée par le thermostat |
 | Alarme du poêle | `poele_alarme` | oui / non, avec le texte du poêle |
 | Granulés | `poele_granules_jours` | jours restants au rythme de la saison |
+| Prochain confort (une par thermostat d’un planning Hestia, 1.2.0b23) | `prochain_confort_<thermostat>` | l’heure du prochain passage en confort ou en boost ; en attributs : `planning`, `niveau`, `preset`, et `pourquoi` quand elle est vide |
+
+**Prochain confort, pour un outil de préchauffe (1.2.0b23).** Intelligent Heating Pilot (IHP) apprend combien de temps une pièce met à chauffer et allume plus tôt pour qu’elle soit chaude à l’heure. Il lisait l’heure dans un planning Scheduler ; avec les plannings Hestia, il la lit dans ce capteur, sa « source de réveil ». Le capteur donne l’heure où le planning remonte en confort ou en boost depuis éco ou hors gel (pas le passage de boost à confort, déjà chaud), sur les trois jours qui viennent. Il n’est rempli que si Hestia envoie lui-même ce changement : planning actif, « Hestia change son mode » allumé, thermostat non recopié et pas tenu par un planning Scheduler allumé ; sinon il est vide et `pourquoi` dit la raison. Il ne fait rien d’autre : Hestia ne change rien à ses plannings ni à ses envois, et un confort mis en avance par IHP n’est pas défait, puisque Hestia n’envoie qu’au moment de chaque changement. Réglage d’IHP : « Entités Scheduler » vide, ce capteur en source de réveil, préréglage cible « comfort ».
 
 **`hass.data["hestia_heating_api"]`, version 1 :**
 

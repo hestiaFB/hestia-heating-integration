@@ -1,5 +1,13 @@
 # Changements
 
+## 1.2.0b23 — Intelligent Heating Pilot avec les plannings Hestia
+
+### Nouveautés
+- **Un capteur « Prochain confort » pour chaque thermostat d’un planning Hestia.** Il donne l’heure du prochain passage en confort (ou en boost). Il sert de « source de réveil » à Intelligent Heating Pilot, qui allume alors plus tôt pour que la pièce soit chaude à l’heure, sans planning Scheduler.
+- Dans Intelligent Heating Pilot : laissez « Entités Scheduler » vide, choisissez `sensor.hestia_heating_prochain_confort_<thermostat>` comme source de réveil, et le préréglage cible « comfort ».
+- Le capteur reste vide quand Hestia n’enverrait pas lui-même ce changement (planning en pause, « Hestia change son mode » coupé, thermostat recopié ou tenu par Scheduler) ; son attribut `pourquoi` dit la raison.
+- Rien ne change dans les plannings ni dans ce que Hestia envoie. Un confort mis en avance par Intelligent Heating Pilot n’est pas défait : Hestia n’envoie qu’au moment de chaque changement.
+
 ## 1.2.0b22 — Chauffage lit « Ma maison »
 
 Copie du socle 1.26 (fiche « Ma maison » : DPE, ventilation, occupation, ancienneté des travaux).

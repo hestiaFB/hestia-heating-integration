@@ -58,6 +58,9 @@
       },
       "poele_brasier": {
         "name": "Fire pot, pellets since cleaning"
+      },
+      "prochain_confort": {
+        "name": "Next comfort {thermostat}"
       }
     },
     "binary_sensor": {

@@ -21,7 +21,7 @@ SETTING_KEYS = ("sources", "extensions", "poele_thermostat", "poele_prise", "wea
 # The notify services that are not a phone or a group of phones.
 NOT_PHONES = ("send_message", "persistent_notification")
 # The planning's parts only the tab needs (the plannings, the editor, Scheduler, the journal).
-PLANNING_TAB_ONLY = ("hestia", "thermostats", "scheduler", "journal")
+PLANNING_TAB_ONLY = ("hestia", "thermostats", "scheduler", "journal", "reveils")
 
 
 def _coordinator(hass):

@@ -180,6 +180,21 @@ def due(line: list[tuple[datetime, str, dict]], now: datetime, last: datetime | 
     return None
 
 
+WARM = ("confort", "boost")
+
+
+def next_warm(line: list[tuple[datetime, str, dict]], now: datetime) -> tuple[datetime, str] | None:
+    """The next time the planning steps up to confort or boost from a cooler level (1.2.0b23), for a preheating tool
+    that reads a wake-up time (Intelligent Heating Pilot): not a step from boost to confort, which is already warm.
+    None when no such step lies ahead in the timeline."""
+    before = None
+    for at, level, _ in line:
+        if at > now and level in WARM and before not in WARM:
+            return at, level
+        before = level
+    return None
+
+
 def starts_per_week(p: dict) -> int:
     """How many times a week the level steps up to boost: for the stove's thermostat, how many times it would light."""
     week = [day_segments(row_of(p, d), p.get("reste") or "eco") for d in range(7)]

@@ -283,6 +283,7 @@ def build(snap: dict) -> dict:
             "hestia": plan["hestia"],
             "thermostats": plan["thermostats"],
             "scheduler": plan["scheduler"],
+            "reveils": plan["reveils"],
             "journal": list(snap.get("journal") or [])[-12:],
             "_dus": plan["dus"],
             "_sans_repere": plan["sans_repere"],
@@ -748,9 +749,27 @@ def _home_planning(plannings, home_lines, srcs, stove_thermostat, room_names, ai
             order["cibles"].append({"id": t, "nom": s["nom"], "vt": s["vt"], "preset": home_planning.PRESET[slot[1]],
                                     "consigne": temps[slot[1]], "bloque": aimed_on.get(t), "recopie": t in copies,
                                     "autorise": t in allowed})
+    # The wake-up times (1.2.0b23): for each thermostat in a planning Hestia, when it next goes up to confort or boost,
+    # for a preheating tool such as Intelligent Heating Pilot. Only when Hestia really sends that change: the planning
+    # active, the thermostat allowed, not copied, not held by a Scheduler schedule. Read-only: nothing is sent for it.
+    wakes = []
+    for key, p in plannings.items():
+        for t in p["thermostats"]:
+            s = by_id.get(t)
+            if s is None:
+                continue
+            why = ("planning en pause" if not p["actif"]
+                   else f"« {aimed_on[t]} » est allumé dans Scheduler" if t in aimed_on
+                   else "thermostat recopié" if t in copies
+                   else "« Hestia change son mode » est coupé" if t not in allowed else None)
+            nxt = None if why else home_planning.next_warm(home_lines[key], naive_now)
+            wakes.append({"id": t, "nom": s["nom"], "planning": key, "planning_nom": p["nom"],
+                          "a": nxt[0].replace(tzinfo=tz).isoformat() if nxt else None,
+                          "niveau": nxt[1] if nxt else None,
+                          "preset": home_planning.PRESET[nxt[1]] if nxt else None, "pourquoi": why})
     today = naive_now.date()
     scheduler = [{"id": sch.id, "nom": sch.name, "actif": sch.on, "jours": list(sch.days), "partiel": sch.partial,
                   "cibles": [by_id[t]["nom"] if t in by_id else t for t in sch.targets],
                   "reprise": _takeover(sch, by_id, today)} for sch in schedules]
     return {"hestia": out, "thermostats": thermostats, "scheduler": scheduler, "dus": list(dus.values()),
-            "sans_repere": waiting, "a_regler": todo}
+            "sans_repere": waiting, "a_regler": todo, "reveils": wakes}

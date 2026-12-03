@@ -58,6 +58,9 @@
       },
       "poele_brasier": {
         "name": "Brasier, granulés depuis le nettoyage"
+      },
+      "prochain_confort": {
+        "name": "Prochain confort {thermostat}"
       }
     },
     "binary_sensor": {

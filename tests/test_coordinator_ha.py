@@ -244,6 +244,34 @@ class PlanningHestia(SendsThePlanning, HomeAssistantWithAHouse):
         self.assertEqual(len(self.sent), 1, "a change is sent once")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_the_next_confort_for_a_preheating_tool(self):
+        """« Prochain confort » (1.2.0b23): the wake-up source of Intelligent Heating Pilot, read only; it follows the
+        planning and empties when Hestia would not send the change itself."""
+        entry, c = await self._planning("climate.vt_sejour")
+        sensor = "sensor.hestia_heating_prochain_confort_vt_sejour"
+        self.assertEqual(self.state(sensor), "unknown", "no step up to confort in the three days ahead")
+        # Éco again tomorrow at the same hours: confort comes back tomorrow, two minutes before this time.
+        now = dt_util.now().replace(tzinfo=None, second=0, microsecond=0)
+        week = [a + b for a, b in zip(eco_between(now - timedelta(hours=3), now - timedelta(minutes=2)),
+                                      eco_between(now + timedelta(hours=21), now + timedelta(days=1, minutes=-2)))]
+        model = {"plannings": {"essai": {"nom": "Essai", "actif": True, "jours": "chaque", "reste": "confort",
+                                         "plages": week, "thermostats": ["climate.vt_sejour"]}}}
+        sent = len(self.sent)
+        await c.async_set_settings({"planning": model})
+        await self.hass.async_block_till_done()
+        state = self.hass.states.get(sensor)
+        self.assertEqual(state.attributes["device_class"], "timestamp")
+        self.assertEqual((state.attributes["thermostat"], state.attributes["preset"], state.attributes["planning"]),
+                         ("climate.vt_sejour", "comfort", "Essai"))
+        self.assertEqual(dt_util.parse_datetime(state.state),
+                         (now + timedelta(days=1, minutes=-2)).replace(tzinfo=dt_util.get_default_time_zone()))
+        self.assertEqual(len(self.sent), sent, "the sensor sends nothing")
+        await c.async_set_settings({"planning_autorises": []})
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.state(sensor), "unknown")
+        self.assertEqual(self.hass.states.get(sensor).attributes["pourquoi"], "« Hestia change son mode » est coupé")
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
     async def test_on_trial_it_only_says_what_it_would_do(self):
         entry, c = await self._planning("climate.vt_sejour", actif=False)
         self.assertEqual(self.sent, [])
