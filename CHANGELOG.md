@@ -1,11 +1,18 @@
 # Changements
 
-## 1.2.0b20 — L’horloge d’une pompe à chaleur montre sa chauffe
+## 1.2.0b21 — L’horloge d’une pompe à chaleur montre sa chauffe
 
 ### Corrections
 - **L’horloge d’une pièce chauffée par une pompe à chaleur ne montrait jamais de chauffe** (issue 38). Ses pavés suivent la demande du thermostat, et le thermostat de certaines pompes à chaleur n’en donne pas. Quand un capteur de consommation est choisi sur la page de la pièce, l’horloge le relit : chaque moment à 50 W ou plus compte comme de la chauffe.
 - **La carte maison disait « Rien ne chauffe » alors qu’une pièce chauffait** (issue 38). La phrase du haut ne comptait que les radiateurs et les pompes à chaleur : un thermostat réglé « plancher » dans Réglages (un plancher chauffant, une pompe à chaleur air-eau) chauffait sur la ligne de sa pièce, mais pas dans la phrase de la maison. Elle compte maintenant tout ce qui chauffe, sauf le poêle, qu’elle nomme à part.
 - **Une pompe à chaleur était appelée « radiateur »** dans cette phrase. Elle dit maintenant « Une pompe à chaleur chauffe », « Un plancher chauffant chauffe », ou « Deux appareils chauffent » quand ce sont des appareils différents.
+
+## 1.2.0b20 — Une carte maison plus belle
+
+### Améliorations
+- **Le bandeau de la carte maison est refait.** La température moyenne de la maison s’affiche en très gros, avec sa pente, et la note de la semaine dans un anneau à côté. Dessous : ce qui chauffe, puis des pastilles pour la nuit et les prochains changements.
+- **« Combien ça coûte » devient un graphique.** Un anneau montre le coût du jour, poêle et électrique, avec l’écart à froid égal avec hier. Les barres des 7 derniers jours suivent ; celle d’aujourd’hui porte un trait pour ce qu’avait coûté hier à la même heure.
+- Les jours gardés retiennent maintenant leurs kWh et leurs granulés heure par heure, pour ce trait. Pour les jours d’avant, Hestia répartit selon les minutes de chauffe.
 
 ## 1.2.0b19 — Plus de « réservoir vide » juste après l’allumage
 

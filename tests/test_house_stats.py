@@ -138,6 +138,27 @@ class TheFigures(unittest.TestCase):
         today = day("2026-11-26", out=8.0, kwh=5.0)
         self.assertEqual(hs.at_equal_cold(past, today, 24, 4.0)["base"], "kwh")
 
+    def test_yesterday_up_to_the_same_time(self):
+        y = day("2026-11-25", kwh=12.0, kg=6.0, argent={"electrique": 2.4, "granules": 3.0})
+        y["kwh_h"] = [0.5] * 24
+        y["kg_h"] = [0.0] * 18 + [1.0] * 6
+        at = hs.same_time(y, 12.0, 4.0)
+        self.assertEqual(at, {"base": "eur", "valeur": 1.2, "electrique": 1.2, "granules": 0.0},
+                         "half the electricity by noon, the stove only burned in the evening")
+        self.assertEqual(hs.same_time(y, 19.5, 4.0)["granules"], 0.75, "one and a half of six hours of pellets")
+        # A day kept before 1.2.0b20 has no hourly kWh: the stove's and the radiators' minutes spread them.
+        old = day("2026-11-25", kwh=10.0, kg=4.0, heat=[0.0] * 12 + [30.0] * 12, stove=[60.0] * 6 + [0.0] * 18)
+        at = hs.same_time(old, 6.0, 4.0)
+        self.assertEqual((at["base"], at["electrique"], at["granules"]), ("kwh", 0.0, 16.0))
+        self.assertIsNone(hs.same_time(None, 12.0, 4.0))
+        self.assertIsNone(hs.same_time(day("2026-11-25"), 12.0, 4.0), "nothing heated")
+
+    def test_a_kept_day_keeps_its_hours_of_kwh(self):
+        d = journal.open_day("2026-11-25")
+        d.update(kwh=1.0, kwh_h=[0.1] * 10, kg_h=[0.0] * 10)
+        kept = journal.close(d)
+        self.assertEqual((kept["kwh_h"], kept["kg_h"]), ([0.1] * 10, [0.0] * 10))
+
     def test_off_peak_and_the_season(self):
         days = [day(n, kwh=10.0, argent={"electrique": 2.0, "kwh_hc": 6.0, "kwh_periode": 10.0}) for n in names(3)]
         self.assertEqual(hs.off_peak(days), {"pct": 60, "kwh": 30.0})

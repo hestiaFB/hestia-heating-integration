@@ -75,7 +75,8 @@ type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string
   montee:{id:string;nom:string;min_par_degre:number;poele:boolean}[];temps:{poele_min:number;autres_min:number;jours:number}|null;
   tenue:{pct:number}|null;creuses:{pct:number;kwh:number}|null;saison:{pct_poele:number;poele_kwh:number;electrique_kwh:number;saison:string|null;pct_gaz?:number;gaz_kwh?:number}|null;jours:number};
  jours:{jour:string;kwh:number|null;kg:number|null;eur_elec:number|null;eur_gran:number|null;chaleur_kwh:number|null;dehors:number|null;dj:number|null}[];
- apprend:boolean;energies?:Energies|null;bilan?:Report};
+ apprend:boolean;energies?:Energies|null;bilan?:Report;
+ hier_meme_heure?:{base:'eur'|'kwh';valeur:number;electrique:number;granules:number}|null};
 /** The report card (1.2.0b1): the house and each room graded over a day, a week, a month, and the tips. */
 type Tile={valeur:number|null;lettre:string|null;sur?:number;manque?:string;[k:string]:unknown};
 type Note={note:number;lettre:string;mot:string};
@@ -104,6 +105,7 @@ const dur=(m:number)=>{const r=Math.round(m);return r<60?`${r} min`:`${Math.floo
 const hm=(d:Date)=>d.getMinutes()?`${d.getHours()} h ${String(d.getMinutes()).padStart(2,'0')}`:`${d.getHours()} h`;
 const DAYS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
 const DAY_SHORT=['di','lu','ma','me','je','ve','sa'];
+const LETTER_COLOR:Record<string,string>={A:'#1a8f4c',B:'#4caf50',C:'#a6c63a',D:'#f2dc2f',E:'#f0b429',F:'#e9792f',G:'#d9332c'};
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function when(iso:string){const d=new Date(iso),now=new Date(),t=new Date(now);t.setDate(t.getDate()+1);
  if(d.toDateString()===now.toDateString())return hm(d);if(d.toDateString()===t.toDateString())return `demain ${hm(d)}`;return `${DAYS[d.getDay()]} ${hm(d)}`;}
@@ -447,27 +449,67 @@ class HestiaHeatingCard extends LitElement {
     « Rien à faire »); then three folds: the last 30 days, the Bilan, the house. */
  private _house(v:View){
   const h=v.maison,out=v.dehors,next=v.planning.prochains,now=new Date(),f=this._fig;
-  const line=[h.temperature!=null?`La maison est à ${deg(h.temperature)}.`:'',out?.nuit_min!=null?`${deg(out.nuit_min)} cette nuit.`:'',
-   next.length?`${cap(next.slice(0,2).map(n=>`${n.texte} ${when(n.a)}`).join(', '))}.`:''].filter(Boolean).join(' ');
+  // 1.2.0b20 (Frank: « moderniser le bandeau… la température moyenne et la note de la semaine en plus gros »): the
+  // house's mean temperature large, its mean slope, the week's note in a ring; what heats; the night and what comes.
+  const slopes=v.pieces.map(r=>r.pente).filter((x):x is number=>x!=null&&Number.isFinite(x));
+  const slope=slopes.length?slopes.reduce((a,b)=>a+b,0)/slopes.length:null;
+  const flat=slope!=null&&Math.abs(slope)<0.05;
+  const week=f?.bilan?.maison?.semaine?.note??null;
+  const chips=[out?.nuit_min!=null?`${deg(out.nuit_min)} cette nuit`:'',
+   ...next.slice(0,2).map(n=>`${when(n.a)} · ${n.texte}`)].filter(Boolean);
   return html`<div class="head"><h2 class="nw-title">${this._config.name||'Chauffage'}</h2>${this._info('','Ouvrir l’onglet Chauffage')}</div>
-   <div class=${'nw-band nw-glass band '+h.etat}><div class="nw-band-text"><p class="nw-band-kicker">Maintenant <i>${hm(now)}</i></p>
-    <p class="nw-band-title">${h.titre}</p>${line?html`<p class="nw-band-line">${line}</p>`:nothing}</div></div>
+   <div class=${'nw-band nw-glass band hero '+h.etat}>
+    <div class="hero-top"><div class="hero-t"><p class="nw-band-kicker">Maintenant <i>${hm(now)}</i></p>
+      <p class="big">${h.temperature!=null?html`${num(h.temperature)}<small>°C</small>`:'—'}</p>
+      <p class="k">en moyenne dans la maison${slope!=null?html` · <b class=${'slope '+(flat?'':slope>0?'up':'down')}>${flat?'→ stable':`${slope>0?'↗ +':'↘ −'}${num(Math.abs(slope),1)} °C/h`}</b>`:nothing}</p></div>
+     ${week?html`<div class="ring" style=${`--p:${week.note};--g:${LETTER_COLOR[week.lettre]??'var(--nw-calm)'}`} title=${`Note de la semaine : ${week.note}/100, ${week.mot}`}>
+      <div class="disc"><b>${week.lettre}</b><span>${week.note}/100</span></div><span class="k">note de la semaine</span></div>`:nothing}</div>
+    <p class="hero-state"><i class="dot"></i>${h.titre}</p>
+    ${chips.length?html`<div class="chips">${chips.map(c=>html`<span>${cap(c)}</span>`)}</div>`:nothing}</div>
    <div class="rhead" aria-hidden="true"><span>Pièce et mode</span><span>temp. / consigne</span></div>
    <div class="rooms" role="list">${v.pieces.map(r=>this._houseRoom(r))}</div>
    ${f?html`${this._cost(v,f)}${this._todo(f)}${this._monthFold(f)}${this._report(v,f)}${this._houseFold(v,f)}`:nothing}`;
  }
- /** 2 · Combien ça coûte ? Today so far, the stove and the electricity, then against yesterday at equal cold. */
+ /** 2 · Combien ça coûte ? (1.2.0b20, Frank: « plus visuel… un joli graphique »): today in a ring, the stove and the
+     electricity, against yesterday at equal cold; then the last seven days as bars, today's with a mark where
+     yesterday stood at the same time. */
  private _cost(v:View,f:HouseFig){
   const t=f.aujourdhui,m=t.argent??{},euros=m.electrique!=null||m.granules!=null,stove=!!v.poele&&(m.granules??0)>0;
   const total=(m.electrique??0)+(v.poele?m.granules??0:0);
   const value=euros?eur(total):t.kwh!=null?`${num(t.kwh)} kWh`:'—';
-  const split=!euros?'prix du kWh à donner dans Réglages':stove?`poêle ${eur(m.granules!)} · électrique ${eur(m.electrique??0)}`:'';
+  const pct=euros&&total>0&&stove?Math.round((m.granules??0)/total*1000)/10:euros&&total>0?0:null;
   const c=f.froid_egal,x=c?.vs_hier;
-  const out=c?.dehors_vs_hier!=null&&Math.abs(c.dehors_vs_hier)>=0.3?` (il fait ${num(Math.abs(c.dehors_vs_hier))} °C de ${c.dehors_vs_hier>0?'plus':'moins'})`:'';
-  const vs=x==null?nothing:html`<p class="vs">${x===0?html`<b>Comme hier</b> à froid égal`:html`<b class=${x<0?'good':'bad'}>${Math.abs(x)} % de ${x<0?'moins':'plus'}</b> qu’hier à froid égal`}${out}</p>`;
+  const out=c?.dehors_vs_hier!=null&&Math.abs(c.dehors_vs_hier)>=0.3?`il fait ${num(Math.abs(c.dehors_vs_hier))} °C de ${c.dehors_vs_hier>0?'plus':'moins'} qu’hier`:'';
+  const vs=x==null?nothing:html`<span class=${'pill '+(x===0?'':x<0?'good':'bad')}>${x===0?'comme hier à froid égal':`${x<0?'−':'+'}${Math.abs(x)} % qu’hier à froid égal`}</span>`;
   return html`<section class="hsec cost"><span class="nw-label">Combien ça coûte</span>
-   <div class="today"><span class="k">Aujourd’hui, jusqu’à ${t.jusqua.replace(':',' h ')}</span><b>${value}</b>${split?html`<span class="k">${split}</span>`:nothing}</div>
-   ${vs}${this._dailyEnergies(f)}</section>`;
+   <div class="cnow"><div class="donut" style=${`--p:${pct??0}`} role="img" aria-label=${`Aujourd’hui ${value}`}>
+     <div class="disc"><b>${value}</b><span>jusqu’à ${t.jusqua.replace(/^0/,'').replace(':',' h ')}</span></div></div>
+    <div class="csplit">${euros?html`${v.poele?html`<p><i class="sw st"></i><span>Poêle</span><b>${eur(m.granules??0)}</b></p>`:nothing}
+      <p><i class="sw el"></i><span>Électrique</span><b>${eur(m.electrique??0)}</b></p>`:html`<p class="k">prix du kWh à donner dans Réglages</p>`}
+     ${vs}${out?html`<span class="k">${out}</span>`:nothing}</div></div>
+   ${this._week(f)}${this._dailyEnergies(f)}</section>`;
+ }
+ /** The last seven days, today last: electricity and pellets stacked, today's yesterday-at-the-same-time mark. */
+ private _week(f:HouseFig){
+  const days=f.jours.slice(-7);
+  if(days.length<2)return nothing;
+  const euros=days.every(d=>(d.kwh==null||d.eur_elec!=null)&&(d.kg==null||d.eur_gran!=null));
+  const el=(d:HouseFig['jours'][0])=>(euros?d.eur_elec:d.kwh)??0,gr=(d:HouseFig['jours'][0])=>(euros?d.eur_gran:(d.chaleur_kwh??0)-(d.kwh??0))??0;
+  const fmt=(x:number)=>euros?eur(x):`${num(x,0)} kWh`;
+  const y=f.hier_meme_heure,mark=y&&(y.base==='eur')===euros?y.valeur:null;
+  const max=Math.max(0.01,mark??0,...days.map(d=>el(d)+gr(d))),n=days.length,sum=days.reduce((a,d)=>a+el(d)+gr(d),0);
+  const past=days.slice(0,-1),mean=past.reduce((a,d)=>a+el(d)+gr(d),0)/past.length;
+  // The last day is today's, still running (house_journal.house: the past days, then today).
+  const word=(d:string,i:number)=>i===n-1?'auj.':DAY_SHORT[new Date(d+'T12:00').getDay()];
+  return html`<div class="week" role="img" aria-label=${`${n} jours : ${fmt(sum)}`}>
+   <div class="wh"><b>${n} derniers jours · ${fmt(sum)}</b><span class="k">moyenne ${fmt(mean)} par jour</span></div>
+   <div class="wcols" style=${`--n:${n}`}>${days.map((d,i)=>{const v=el(d)+gr(d),now=i===n-1;
+    return html`<div class=${now?'today':''}><span class="wv">${fmt(v)}</span>
+     <span class="wbar">${now&&mark!=null?html`<i class="ymark" style=${`bottom:${(mark/max*100).toFixed(1)}%`} title=${`Hier à la même heure : ${fmt(mark)}`}></i>`:nothing}
+      <span class="wfill" style=${`height:${Math.max(2,Math.round(v/max*100))}%`}>${gr(d)>0?html`<i class="st" style=${`flex:${gr(d)}`}></i>`:nothing}${el(d)>0?html`<i class="el" style=${`flex:${el(d)}`}></i>`:nothing}</span></span>
+     <span class="wd">${word(d.jour,i)}</span></div>`;})}</div>
+   <div class="mlegend">${days.some(d=>gr(d)>0)?html`<span><i class="sw st"></i>granulés</span>`:nothing}<span><i class="sw el"></i>électrique</span>
+    ${mark!=null?html`<span><i class="sw ym"></i>hier à la même heure (${fmt(mark)})</span>`:nothing}</div></div>`;
  }
  /** 3 · Quelque chose à faire ? Two tips at most, from the last 7 days, only when there is really something to do. */
  private _todo(f:HouseFig){
