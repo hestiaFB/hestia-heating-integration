@@ -24,11 +24,25 @@ class TheSheet(unittest.TestCase):
         self.assertEqual(home.of_sheet(None), {})
         self.assertEqual(home.of_sheet({"house": {}, "surface": None}), {})
 
-    def test_its_own_surface_comes_first(self):
+    def test_the_sheet_s_surface_comes_first(self):
         kept = home.of_sheet(SHEET)
-        self.assertEqual(home.surface(95.0, kept), (95.0, "reglages"))
+        # 1.2.0b26 (Frank, 3 December: no double): the sheet first, Réglages' own only while the sheet says nothing.
+        self.assertEqual(home.surface(95.0, kept), (120.0, "fiche"))
         self.assertEqual(home.surface(None, kept), (120.0, "fiche"))
+        self.assertEqual(home.surface(95.0, {}), (95.0, "reglages"))
         self.assertEqual(home.surface(None, {}), (None, None))
+
+    def test_the_rooms_open_to_one_another(self):
+        kept = home.of_sheet({**SHEET, "spaces": [
+            {"id": "salon", "name": "Salon · Cuisine", "rooms": ["salon", "cuisine"], "area_ids": ["salon", "cuisine"]},
+            {"id": "bureau", "name": "Bureau", "rooms": ["bureau"], "area_ids": ["bureau"]},
+            {"id": "own_x", "name": "Véranda · Cellier", "rooms": ["own_x", "cellier"], "area_ids": ["cellier"]}]})
+        self.assertEqual(kept["espaces"], {
+            "salon": {"espace": "Salon · Cuisine", "principale": "salon", "avec": ["cuisine"]},
+            "cuisine": {"espace": "Salon · Cuisine", "principale": "salon", "avec": ["salon"]}})
+        self.assertEqual(home.open_to("salon", kept), ["cuisine"])
+        self.assertEqual(home.open_to("bureau", kept), [])
+        self.assertNotIn("espaces", home.of_sheet(SHEET))
 
     def test_the_losses_against_a_home_of_its_period(self):
         kept = home.of_sheet(SHEET)

@@ -324,6 +324,7 @@ class HeatingCoordinator:
                         trop_chaud=self.settings.get("trop_chaud_ecart"),
                         poele_pieces_exclues=self.settings.get("poele_pieces_exclues") or [],
                         poele_maison=self.settings.get("poele_maison") or "suggestion",
+                        espaces=self.sheet.get("espaces"),
                         poele_apprend=self.house_journal.stove_reach(),
                         simulateur=self.settings.get("pilote_simulateur") is True,
                         autorises=self.settings.get("planning_autorises") or [],
