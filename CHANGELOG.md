@@ -5,7 +5,8 @@
 ### Améliorations
 - **Le gaz du chauffage compte dans la carte de la maison.** Depuis la 1.1.0b7, Hestia sait dire quelle part du gaz compté par Hestia Énergie sert à chauffer. Cette part ne servait qu’à une ligne de la carte et au coût donné à Hestia Énergie. Elle entre maintenant dans chaque jour passé : le coût, les barres des 7 et des 30 derniers jours (une couleur pour le gaz), « à froid égal », le besoin de chaleur, l’efficacité et les pertes de la maison. Avant, une maison chauffée par une chaudière gaz gardait ces chiffres vides.
 - **Le gaz est réparti entre les pièces que la chaudière chauffe.** Ce sont les pièces dont le thermostat est réglé sur « vanne » ou « plancher » dans Réglages › Thermostats. Chaque pièce reçoit sa part selon son temps de chauffe et la puissance de ses radiateurs, celle déclarée dans Versatile Thermostat. Si une pièce n’a pas de puissance déclarée, seul le temps de chauffe compte. Ces pièces ne reçoivent plus de part d’électricité.
-- **Le gaz d’un jour n’est connu qu’une fois le jour fini.** La carte l’écrit pour aujourd’hui, au lieu de montrer 0 €. Un jour dont le gaz n’est pas encore compté porte un tiret et reste hors de la moyenne : il n’est jamais compté sans son gaz.
+- **Sans compteur lu en direct, le gaz d’un jour n’est connu qu’une fois le jour fini.** La carte l’écrit pour aujourd’hui, au lieu de montrer 0 €. Un jour dont le gaz n’est pas encore compté porte un tiret et reste hors de la moyenne : il n’est jamais compté sans son gaz.
+- **Un compteur de gaz lu en direct.** Si un capteur de Home Assistant compte le gaz du chauffage en direct (un compteur à impulsions, par exemple), choisissez-le dans Réglages › La maison. La carte montre alors le gaz d’aujourd’hui sans attendre la fin du jour, ce que la chaudière brûle en ce moment, en kW, et sa part entre les pièces qui chauffent à cet instant. La marque « hier à la même heure » compte aussi le gaz. Le compteur peut être en m³, en litres ou en kWh. Hestia ne fait que le lire.
 - **« Votre maison » ne dit plus que la chaudière gaz n’est pas mesurée** quand Hestia retrouve le chauffage dans le gaz.
 
 ### Corrections
@@ -14,7 +15,9 @@
 ### À savoir
 - La chaleur donnée par le gaz est comptée à 90 % du gaz brûlé (une chaudière à condensation fait un peu mieux, une ancienne moins bien). L’efficacité compte le gaz brûlé, fois 1, comme le DPE.
 - La part de chaque pièce est une estimation : Hestia ne mesure pas l’eau qui passe dans chaque radiateur.
-- Rien n’est gardé en plus dans le journal : le gaz de chaque jour est relu depuis Hestia Énergie. L’interface `cout_chauffage` ne change pas.
+- Le gaz brûlé « en ce moment » vient des deux derniers pas du compteur : avec un pas de 10 litres, c’est une moyenne sur une à deux minutes. Sa part par pièce suit la puissance des radiateurs qui chauffent, comme pour les jours passés. Si le gaz brûle alors qu’aucune pièce ne chauffe, il n’est donné à aucune : c’est l’eau chaude, ou la chaudière seule.
+- Si le compteur choisi compte aussi l’eau chaude, elle est dans le chiffre d’aujourd’hui tant que le jour n’est pas fini. Le jour fini, Hestia reprend la part du chauffage, comme avant. Pour un compteur en m³, les kWh d’un m³ sont ceux de Hestia Énergie ; si elle compte le gaz en kWh, un compteur en m³ ne montre rien.
+- Rien n’est gardé en plus dans le journal : le gaz de chaque jour est relu depuis Hestia Énergie, celui d’aujourd’hui depuis le compteur. L’interface `cout_chauffage` ne change pas.
 
 ## 1.2.0b26 — Une cuisine ouverte sur le salon du poêle
 

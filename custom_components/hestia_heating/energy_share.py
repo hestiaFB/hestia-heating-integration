@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import energy_share
+from .engine import energy_share, gas_live
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ class EnergyShare:
         self._place: str | None = None
         self._asked: dict[date, date] = {}
         self.share: dict = {"etat": "attend"}
+        # 1.2.0b27: the kWh of a m³ of gas, as Hestia Énergie counts them (for a gas counter read live in m³).
+        self.kwh_per_m3: float | None = None
         self._unsubs: list = []
         self._busy = False
 
@@ -78,6 +80,7 @@ class EnergyShare:
         if not rows:
             self.share = {"etat": "sans_donnees"}
             return
+        self.kwh_per_m3 = gas_live.kwh_per_m3(rows)
         weather = self.c.weather or {}
         if weather.get("etat") != "oui":
             self.share = {"etat": "sans_meteo"}
@@ -142,8 +145,12 @@ class EnergyShare:
         if not self.gas_heats():
             return None
         kwh = (self.share["gaz"].get("jours") or {}).get(day)
+        return {"kwh": kwh, "eur": self.gas_eur(kwh)}
+
+    def gas_eur(self, kwh: float | None) -> float | None:
+        """The euros of a gas at Hestia Énergie's price; None without a price: never free."""
         price = self.share.get("prix_gaz")
-        return {"kwh": kwh, "eur": None if kwh is None or price is None else round(kwh * price, 2)}
+        return None if kwh is None or price is None else round(kwh * price, 2)
 
     def gas_heats(self) -> bool:
         """Whether the heating is told in the house's gas: Hestia Énergie counts it, and the cold explains it."""

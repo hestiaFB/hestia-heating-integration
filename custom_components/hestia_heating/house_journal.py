@@ -19,7 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import bilan, granules, home, house_stats, journal, money, profiles, reach, sources, tuning
+from .engine import bilan, gas_live, granules, home, house_stats, journal, money, profiles, reach, sources, tuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -169,6 +169,8 @@ class HouseJournal:
         now = dt_util.now()
         midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
         hours, kwh, kg = await self._hours(midnight, now, live=True)
+        # 1.2.0b27: the heating's gas counter chosen in Réglages, read with the same reading.
+        await self.c.gas_live.async_refresh(now)
         if self.today is None or self.today.get("jour") != now.date().isoformat():
             return
         self.today.update(kwh=round(sum(kwh), 3), kg=round(sum(kg), 3), argent=self._money_of(hours, kwh, kg, now),
@@ -345,7 +347,33 @@ class HouseJournal:
         found = self.c.energy_share.gas(day["jour"])
         if found is None:
             return day
-        return {**day, "gaz_kwh": found["kwh"], "argent": {**(day.get("argent") or {}), "gaz": found["eur"]}}
+        out = {**day, "gaz_kwh": found["kwh"], "argent": {**(day.get("argent") or {}), "gaz": found["eur"]}}
+        # A gas counter read live (Réglages, gas_live.py): today's gas so far, before Hestia Énergie counts the day;
+        # and the gas hour by hour, for « hier à la même heure ».
+        live = self.c.gas_live
+        if found["kwh"] is None and (so_far := live.day_kwh(day["jour"])) is not None:
+            out.update(gaz_kwh=so_far, gaz_direct=True)
+            out["argent"]["gaz"] = self.c.energy_share.gas_eur(so_far)
+        if (by_hour := live.hours(day["jour"])) is not None:
+            out["gaz_h"] = by_hour
+        return out
+
+    def _gas_now(self) -> tuple[float | None, dict[str, float]]:
+        """The gas the boiler burns now (kW, from the counter read live), and its share between the rooms on the
+        boiler whose thermostat heats now, each by the power of its radiators. An estimate: no radiator's water is
+        measured. Gas that burns while no room heats is not shared: the hot water's, or the boiler's own."""
+        if not self.c.energy_share.gas_heats():
+            return None, {}
+        kw = self.c.gas_live.now_kw()
+        water = self._water_rooms()
+        if not kw or not water:
+            return kw, {}
+        view = self.c.data or {}
+        kinds = {s["id"]: s.get("type") for s in view.get("sources") or []}
+        heats = {s["id"] for s in view.get("sources") or [] if s.get("etat") == "chauffe"}
+        heating = {r["id"]: water[r["id"]] for r in view.get("pieces") or [] if r["id"] in water
+                   and any(i in heats and kinds.get(i) in sources.WATER for i in r.get("sources") or [])}
+        return kw, gas_live.share(kw, heating)
 
     def _water_rooms(self) -> dict[str, float]:
         """The rooms the boiler heats, for the share of its gas: those whose thermostat drives a radiator or a floor
@@ -434,12 +462,18 @@ class HouseJournal:
         if stove_room:
             minutes_today[stove_room] = max(minutes_today.get(stove_room, 0), round(sum(today.get("poele_min") or [])))
         warming = house_stats.warming(recent, rooms, stove_room)
+        gas_kw, gas_rooms = self._gas_now()
         out = {
             "maintenant": {"cout_h": per_hour, "periode": (price_now or {}).get("periode"),
                            "couleur": (price_now or {}).get("couleur"), "poele_kw": stove_now_kw,
                            "electrique_kw": electric_kw, "dehors": outdoor_now(self._climates(), None, now),
-                           "consigne_moyenne": round(sum(set_points) / len(set_points), 1) if set_points else None},
+                           "consigne_moyenne": round(sum(set_points) / len(set_points), 1) if set_points else None,
+                           # 1.2.0b27: the gas burnt now and its share between the rooms that heat (a counter read
+                           # live); None without one.
+                           "gaz_kw": gas_kw, "gaz_pieces": [{"id": rid, "nom": rooms.get(rid, rid), "kw": kw}
+                                                           for rid, kw in sorted(gas_rooms.items(), key=lambda x: -x[1])]},
             "aujourdhui": {"jusqua": now.strftime("%H:%M"), "kwh": today.get("kwh"), "kg": today.get("kg"),
+                           "gaz_kwh": today.get("gaz_kwh"), "gaz_direct": bool(today.get("gaz_direct")),
                            "argent": today.get("argent"),
                            "poele_min": round(sum(today.get("poele_min") or [])),
                            "autres_min": sum(v for k, v in minutes_today.items() if k != stove_room),

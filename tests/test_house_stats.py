@@ -261,6 +261,17 @@ class AHouseHeatedWithGas(unittest.TestCase):
         self.assertEqual(hs.same_time(y, 13, 4.0), {"base": "eur", "valeur": 1.0, "electrique": 1.0, "granules": 0.0})
         self.assertIsNone(hs.same_time(self.gas_day("2026-11-25"), 13, 4.0), "nothing known by the hour")
 
+    def test_yesterday_at_the_same_time_with_a_gas_counter_read_live(self):
+        """A gas counter read live gives the gas hour by hour (`gaz_h`): yesterday's mark then holds its gas."""
+        y = self.gas_day("2026-11-25", gas=40.0, eur=4.0)
+        y["gaz_h"] = [1.0] * 6 + [2.0] * 6 + [0.0] * 12
+        self.assertEqual(hs.same_time(y, 6, 4.0), {"base": "eur", "valeur": 1.33, "electrique": 0.0,
+                                                   "granules": 0.0, "gaz": 1.33}, "6 of the 18 counted by 6 h")
+        self.assertEqual(hs.same_time(y, 12, 4.0)["gaz"], 4.0)
+        y["argent"] = {}
+        self.assertEqual(hs.same_time(y, 12, 4.0), {"base": "kwh", "valeur": 36.0, "electrique": 0.0, "granules": 0.0,
+                                                    "gaz": 36.0}, "no price: the heat the gas gave, 90 % of it")
+
 
 if __name__ == "__main__":
     unittest.main()

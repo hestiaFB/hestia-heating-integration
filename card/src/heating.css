@@ -622,6 +622,8 @@ ha-card.small.folded { cursor:pointer; }
 .csplit p span { flex:1; } .csplit p b { font-variant-numeric:tabular-nums; }
 .csplit .sw { width:12px; height:12px; border-radius:4px; }
 .csplit .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+/* 1.2.0b27: what the boiler burns now, and its share by room (a gas counter read live). */
+.gnow { margin-top:14px; } .gnow p.r { box-sizing:border-box; padding-left:20px; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
 .pill { padding:4px 10px; border-radius:99px; font-size:var(--nw-fs-small); font-weight:700; background:color-mix(in oklab, var(--nw-fg) 8%, transparent); }
 .pill.good { color:color-mix(in oklab, var(--nw-calm) var(--nw-ink), var(--nw-fg)); background:color-mix(in oklab, var(--nw-calm) 22%, transparent); }
 .pill.bad { color:color-mix(in oklab, var(--nw-alert) var(--nw-ink), var(--nw-fg)); background:color-mix(in oklab, var(--nw-alert) 16%, transparent); }

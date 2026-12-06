@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 from . import home_sheet, reader, stove_errors
 from .house_journal import HouseJournal
 from .energy_share import EnergyShare
+from .gas_live import GasLive
 from .const import API_KEY, DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
 from .engine import driver, granules, health, home, home_planning, house, money, phrases, pilot, profiles, sources, tuning
 
@@ -59,7 +60,9 @@ DEFAULTS = {"sources": {}, "extensions": {}, "poele_thermostat": None, "poele_pr
             "poele_pieces_exclues": [], "poele_maison": "suggestion",
             # 1.2.0b18 (issue 38): each thermostat's power sensor (it heats over 50 W) and its energy counter, chosen
             # on its room's page when Hestia cannot tell. Only read.
-            "puissances": {}, "compteurs": {}}
+            "puissances": {}, "compteurs": {},
+            # 1.2.0b27: the heating's gas counter, read live (gas_live.py). Only read.
+            "compteur_gaz": None}
 # What heats a house, as the guide asks it (1.0.0b3).
 EQUIPMENT = ("radiateur", "poele", "clim", "plancher")
 # What the pellets settings may be (Réglages): the fire pot's threshold, a bag's price and weight.
@@ -143,6 +146,7 @@ class HeatingCoordinator:
         self.house_journal = HouseJournal(self)
         # The heating's share of the gas and the electricity Hestia Énergie counts (1.1.0b7).
         self.energy_share = EnergyShare(self)
+        self.gas_live = GasLive(self)
         # « Ma maison » (socle 1.25, 1.2.0b22): what the household said on the hub, read only (engine/home.py).
         self.sheet: dict = {}
 
@@ -234,12 +238,14 @@ class HeatingCoordinator:
             _LOGGER.warning("Hestia Chauffage ne suit pas la fiche « Ma maison »", exc_info=True)
         self.house_journal.start()
         self.energy_share.start()
+        self.gas_live.follow()
 
     async def async_stop(self) -> None:
         # Reloaded: the count of the last minutes is written now, before the new brick reads it.
         await self.state_store.async_save(self._state())
         await self.house_journal.async_stop()
         await self.energy_share.async_stop()
+        self.gas_live.stop()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -916,6 +922,9 @@ class HeatingCoordinator:
                     isinstance(k, str) and k.startswith("climate.") and isinstance(v, str) and v.startswith("sensor.")
                     for k, v in chosen.items()):
                 raise ValueError(f"{words} d’un thermostat illisible")
+        gas = changes.get("compteur_gaz")
+        if gas is not None and not (isinstance(gas, str) and gas.startswith("sensor.")):
+            raise ValueError("compteur de gaz illisible")
         kit = changes.get("equipements")
         if kit is not None and not (isinstance(kit, list) and all(k in EQUIPMENT for k in kit)):
             raise ValueError("ce qui chauffe la maison : illisible")
@@ -936,6 +945,10 @@ class HeatingCoordinator:
         self.settings = settings
         tuning.set_values(settings.get("avance"), settings.get("poele_eco_stop"))
         await self.store.async_save(settings)
+        if settings.get("compteur_gaz") != self.gas_live.entity:
+            self.gas_live.follow()
+            self.house_journal.forget()
+            self.hass.async_create_background_task(self.house_journal.async_refresh(), "hestia_heating gas counter")
         self._started()
 
     async def async_auto(self, on: bool) -> str:

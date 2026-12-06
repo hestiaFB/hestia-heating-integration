@@ -241,8 +241,10 @@ def at_equal_cold(days: list[dict], today: dict, hours_today: int, kwh_per_kg: f
 def same_time(day: dict | None, hours: float, kwh_per_kg: float) -> dict | None:
     """A day up to the same time (yesterday, for today's bar): its electricity and its pellets, each spread over the
     hours as its own kWh and kilos were (`kwh_h`, `kg_h`), else as the radiators' and the stove's minutes were. In
-    euros when the day has its prices, else in kWh of heat. Never the gas: it is not known by the hour, nor today's."""
-    if not day or (not day.get("kwh") and not day.get("kg")):
+    euros when the day has its prices, else in kWh of heat. The gas only when it is known by the hour (`gaz_h`, a
+    gas counter read live): today's bar then holds its gas too."""
+    gas_hours = day.get("gaz_h") if day and day.get("gaz_kwh") else None
+    if not day or (not day.get("kwh") and not day.get("kg") and not gas_hours):
         return None
     hours = max(0.0, min(float(journal.HOURS), hours))
 
@@ -259,13 +261,22 @@ def same_time(day: dict | None, hours: float, kwh_per_kg: float) -> dict | None:
     stove = share(day.get("kg_h")) if day.get("kg_h") else share(day.get("poele_min"))
     elec = hours / journal.HOURS if elec is None else elec
     stove = hours / journal.HOURS if stove is None else stove
+    gas = share(gas_hours) if gas_hours else None
     money = day.get("argent") or {}
-    total = cost(day, gas=False)
+    total = cost(day, gas=gas is not None)
     if total is not None:
         e, g = (money.get("electrique") or 0.0) * elec, (money.get("granules") or 0.0) * stove
-        return {"base": "eur", "valeur": round(e + g, 2), "electrique": round(e, 2), "granules": round(g, 2)}
+        out = {"base": "eur", "valeur": round(e + g, 2), "electrique": round(e, 2), "granules": round(g, 2)}
+        if gas is not None:
+            z = (money.get("gaz") or 0.0) * gas
+            out.update(valeur=round(e + g + z, 2), gaz=round(z, 2))
+        return out
     e, g = (day.get("kwh") or 0.0) * elec, (day.get("kg") or 0.0) * kwh_per_kg * stove
-    return {"base": "kwh", "valeur": round(e + g, 1), "electrique": round(e, 1), "granules": round(g, 1)}
+    out = {"base": "kwh", "valeur": round(e + g, 1), "electrique": round(e, 1), "granules": round(g, 1)}
+    if gas is not None:
+        z = (gas_heat(day) or 0.0) * gas
+        out.update(valeur=round(e + g + z, 1), gaz=round(z, 1))
+    return out
 
 
 def _day_before(day: str) -> str:

@@ -571,8 +571,9 @@ async def day_history(hass: HomeAssistant, start: datetime, end: datetime, wante
 
 
 # The units the long-term statistics are asked in, by the unit the cards show.
-STAT_UNITS = {"kWh": {"energy": "kWh"}, "kg": {"mass": "kg"}}
-FACTORS = {"Wh": 0.001, "kWh": 1.0, "MWh": 1000.0, "g": 0.001, "kg": 1.0}
+# 1.2.0b27: a gas counter in m³ (gas_live.py).
+STAT_UNITS = {"kWh": {"energy": "kWh"}, "kg": {"mass": "kg"}, "m³": {"volume": "m³"}}
+FACTORS = {"Wh": 0.001, "kWh": 1.0, "MWh": 1000.0, "g": 0.001, "kg": 1.0, "m³": 1.0, "L": 0.001}
 
 
 async def _counter(hass: HomeAssistant, stat: str, unit: str, start: datetime, now: datetime,
