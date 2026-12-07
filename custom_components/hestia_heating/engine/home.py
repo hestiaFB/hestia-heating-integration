@@ -38,10 +38,11 @@ ROOF_SAVES = 0.2
 WORSE_FROM = 1.25
 HEATING_WORDS = {"poele_granules": "un poêle à granulés", "radiateurs": "des radiateurs électriques",
                  "plancher": "un plancher chauffant électrique", "pac": "une pompe à chaleur air-eau",
+                 "pac_geo": "une pompe à chaleur géothermique",
                  "clim": "une clim réversible", "gaz": "une chaudière gaz", "fioul": "une chaudière fioul",
                  "bois": "un chauffage au bois"}
 # The main heatings Chauffage does not measure by itself (no thermostat counter, no stove profile).
-UNSEEN = ("gaz", "fioul", "bois", "pac")
+UNSEEN = ("gaz", "fioul", "bois", "pac", "pac_geo")
 
 
 def of_sheet(home: dict | None) -> dict:
