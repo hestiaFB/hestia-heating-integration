@@ -561,7 +561,7 @@ ha-card.small.folded { cursor:pointer; }
 /* The gas and the electricity found against the cold (1.1.0b7), under the « who heats » bar. */
 .wholines.daily { margin-top:6px; }
 .wholines.daily small { font-size:var(--nw-fs-label); color:var(--nw-fg2); }
-.sw.gz { background:var(--hc-gaz, color-mix(in oklab, var(--nw-cold) 60%, var(--nw-act))); }
+.sw.gz, .mcols .gz, .wcols .wfill .gz { background:var(--hc-gaz, color-mix(in oklab, var(--nw-cold) 60%, var(--nw-act))); }
 
 /* 1.2.0b1 · Le bilan : letters A to G (the DPE's colours, never called DPE), the house's note and tiles, the rooms,
    the tips; the room's small note on its card and its Bilan tab. */

@@ -1,5 +1,21 @@
 # Changements
 
+## 1.2.0b27 — Une maison chauffée au gaz, avec des radiateurs à eau
+
+### Améliorations
+- **Le gaz du chauffage compte dans la carte de la maison.** Depuis la 1.1.0b7, Hestia sait dire quelle part du gaz compté par Hestia Énergie sert à chauffer. Cette part ne servait qu’à une ligne de la carte et au coût donné à Hestia Énergie. Elle entre maintenant dans chaque jour passé : le coût, les barres des 7 et des 30 derniers jours (une couleur pour le gaz), « à froid égal », le besoin de chaleur, l’efficacité et les pertes de la maison. Avant, une maison chauffée par une chaudière gaz gardait ces chiffres vides.
+- **Le gaz est réparti entre les pièces que la chaudière chauffe.** Ce sont les pièces dont le thermostat est réglé sur « vanne » ou « plancher » dans Réglages › Thermostats. Chaque pièce reçoit sa part selon son temps de chauffe et la puissance de ses radiateurs, celle déclarée dans Versatile Thermostat. Si une pièce n’a pas de puissance déclarée, seul le temps de chauffe compte. Ces pièces ne reçoivent plus de part d’électricité.
+- **Le gaz d’un jour n’est connu qu’une fois le jour fini.** La carte l’écrit pour aujourd’hui, au lieu de montrer 0 €. Un jour dont le gaz n’est pas encore compté porte un tiret et reste hors de la moyenne : il n’est jamais compté sans son gaz.
+- **« Votre maison » ne dit plus que la chaudière gaz n’est pas mesurée** quand Hestia retrouve le chauffage dans le gaz.
+
+### Corrections
+- **Les pavés de chauffe d’une pièce restaient vides avec une tête thermostatique.** Un Versatile Thermostat qui pilote une vanne de radiateur ne donne pas sa demande en pour cent. Hestia lit alors ce que le thermostat dit faire (il chauffe ou non) : l’horloge de la pièce montre enfin quand elle a chauffé.
+
+### À savoir
+- La chaleur donnée par le gaz est comptée à 90 % du gaz brûlé (une chaudière à condensation fait un peu mieux, une ancienne moins bien). L’efficacité compte le gaz brûlé, fois 1, comme le DPE.
+- La part de chaque pièce est une estimation : Hestia ne mesure pas l’eau qui passe dans chaque radiateur.
+- Rien n’est gardé en plus dans le journal : le gaz de chaque jour est relu depuis Hestia Énergie. L’interface `cout_chauffage` ne change pas.
+
 ## 1.2.0b26 — Une cuisine ouverte sur le salon du poêle
 
 ### Améliorations

@@ -4,7 +4,7 @@ save. Pure Python, from the journal's closed days (engine/journal.py) and the fi
 
 - Efficiency, « façon DPE » (never called DPE: the DPE is computed from plans and counts the hot water and the light
   too): the heat of a degree-day, over 14 days, times the degree-days of a normal year, as primary energy
-  (electricity ×1.9, pellets ×1 on their kWh a kilo, as the DPE counts them since 2026), for each m² heated.
+  (electricity ×1.9, pellets and gas ×1 on the kWh burnt, as the DPE counts them since 2026), for each m² heated.
 - Insulation: the watts the house loses for each degree between inside and outside, for each m².
 - Inertia: the hours the house takes to lose 1 °C with nothing heating and 15 °C less outside (house_stats.inertia).
 - Comfort held: the share of the hours a room is within 0.5 °C of its set point (or above it).
@@ -13,6 +13,12 @@ save. Pure Python, from the journal's closed days (engine/journal.py) and the fi
 
 Efficiency, insulation and inertia are read over 14 days whatever the period: over one day they move too much. A tile
 without what it needs (no surface, no price, too few hours) has no letter and does not count in the note.
+
+1.2.0b27: a house heated by a gas boiler. Its days carry the gas burnt to heat (`gaz_kwh`, `argent.gaz`, see
+engine/house_stats.py): it counts in the efficiency, the insulation and the cost like the electricity and the pellets,
+and it is shared between the rooms the boiler heats (`water`: the rooms whose thermostat drives a radiator or a floor
+fed with water, each with the power of its radiators), by their heating minutes times that power. Those rooms take
+no share of the electricity. A day whose gas is not known yet is left out, never counted without it.
 """
 from __future__ import annotations
 
@@ -41,6 +47,7 @@ WEIGHTS = {"cout": 2, "confort": 1, "reglages": 1, "isolation": 1}
 ROOM_WEIGHTS = {"confort": 2, "montee": 1, "reglages": 1}
 PRIMARY_ELEC = 1.9
 PRIMARY_PELLETS = 1.0
+PRIMARY_GAS = 1.0
 DJU_YEAR = 2200          # the degree-days (base 18 °C) of a normal year, when Réglages give none: France's mean
 OVER_C = 1.0             # a room this much above its set point while it heats: heat for nothing
 MORNING = range(5, 10)
@@ -146,24 +153,38 @@ def _cold_when(cold_at: list[int]) -> str | None:
     return name if sum(cold_at[h] for h in hours) >= total / 2 else None
 
 
-def _room_money(days: list[dict], stove_room: str | None) -> dict[str, dict]:
+def _room_money(days: list[dict], stove_room: str | None, water: dict[str, float] | None = None) -> dict[str, dict]:
     """Each room's share of the heating, from its heating minutes: the electricity of the radiators shared by their
-    minutes, the pellets to the stove's room. kWh of heat and euros (None without prices)."""
+    minutes, the pellets to the stove's room. kWh of heat and euros (None without prices). 1.2.0b27: the gas of the
+    boiler shared between the rooms it heats (`water`: {room: the power of its radiators}), by their minutes times
+    that power; they take no share of the electricity. A day whose gas is not known yet gives them nothing."""
+    water = water or {}
     out: dict[str, dict] = {}
     for day in days:
         rooms = day.get("pieces") or {}
         mins = {rid: sum(r.get("min") or []) for rid, r in rooms.items() if rid != stove_room}
-        total = sum(mins.values())
         money = day.get("argent") or {}
         elec_eur = money.get("electrique")
+        total = sum(m for rid, m in mins.items() if rid not in water)
         for rid, m in mins.items():
-            if not total:
+            if not total or rid in water:
                 continue
             part = out.setdefault(rid, {"kwh": 0.0, "eur": 0.0, "prix": True})
             part["kwh"] += (day.get("kwh") or 0.0) * m / total
             if elec_eur is None and day.get("kwh"):
                 part["prix"] = False
             part["eur"] += (elec_eur or 0.0) * m / total
+        gas, gas_eur = day.get("gaz_kwh"), money.get("gaz")
+        weights = {rid: m * water[rid] for rid, m in mins.items() if rid in water}
+        total = sum(weights.values())
+        for rid, w in weights.items():
+            if not total or gas is None:
+                continue
+            part = out.setdefault(rid, {"kwh": 0.0, "eur": 0.0, "prix": True})
+            part["kwh"] += gas * hs.GAS_HEAT * w / total
+            if gas_eur is None and gas:
+                part["prix"] = False
+            part["eur"] += (gas_eur or 0.0) * w / total
         if stove_room and (day.get("kg") or 0) > 0:
             part = out.setdefault(stove_room, {"kwh": 0.0, "eur": 0.0, "prix": True})
             part["kg"] = part.get("kg", 0.0) + day["kg"]
@@ -179,16 +200,18 @@ def _dj(days: list[dict]) -> float:
 
 def _efficiency(days: list[dict], surface: float | None, dju: float, kwh_kg_raw: float) -> dict:
     """kWh of primary energy for each m² over a normal year, from the heated days of the last 14."""
-    elec = kg = dj = 0.0
+    elec = kg = gas = dj = 0.0
     n = 0
     for d in days[-hs.STATS_DAYS:]:
         g = hs.degree_days(d)
-        if g is None or g < hs.DJ_MIN or (d.get("kwh") is None and d.get("kg") is None):
+        if g is None or g < hs.DJ_MIN or hs.gas_unknown(d) or \
+                (d.get("kwh") is None and d.get("kg") is None and d.get("gaz_kwh") is None):
             continue
-        elec, kg, dj, n = elec + (d.get("kwh") or 0.0), kg + (d.get("kg") or 0.0), dj + g, n + 1
+        elec, kg, gas = elec + (d.get("kwh") or 0.0), kg + (d.get("kg") or 0.0), gas + (d.get("gaz_kwh") or 0.0)
+        dj, n = dj + g, n + 1
     if n < hs.COMPARE_MIN_DAYS or not dj:
         return _tile("efficacite", None, sur=hs.STATS_DAYS)
-    primary_dj = (elec * PRIMARY_ELEC + kg * kwh_kg_raw * PRIMARY_PELLETS) / dj
+    primary_dj = (elec * PRIMARY_ELEC + kg * kwh_kg_raw * PRIMARY_PELLETS + gas * PRIMARY_GAS) / dj
     year = primary_dj * dju
     if not surface:
         return {"valeur": None, "lettre": None, "sur": hs.STATS_DAYS, "an_kwh": round(year), "manque": "surface"}
@@ -306,14 +329,16 @@ def house_period(days: list[dict], period: str, names: dict[str, str], stove_roo
     return {"jours": len(part), "tuiles": tiles, "qui": qui, "note": note(tiles, WEIGHTS, HOUSE_LEAST)}
 
 
-def room_period(days: list[dict], period: str, rid: str, stove_room: str | None, warming: dict[str, int]) -> dict:
+def room_period(days: list[dict], period: str, rid: str, stove_room: str | None, warming: dict[str, int],
+                water: dict[str, float] | None = None) -> dict:
     """A room's tiles and note over a period: set point held, warming up (14 days), heat for nothing, its share of
     the heating's euros (no letter: a room's surface is not known yet)."""
     part = _period(days, period)
     r = _room_hours(part, rid, stove_room)
     held = round(100 * r["tenues"] / r["connues"]) if r["connues"] >= 12 else None
-    money = _room_money(part, stove_room).get(rid)
-    dj = _dj(part)
+    money = _room_money(part, stove_room, water).get(rid)
+    # A room the boiler heats: its euros are those of the days whose gas is known, its cold too.
+    dj = _dj([d for d in part if not hs.gas_unknown(d)] if rid in (water or {}) else part)
     cost = None
     if money and money["prix"] and dj >= hs.DJ_MIN:
         cost = {"valeur": None, "lettre": None, "eur": round(money["eur"], 2), "eur_dj": round(money["eur"] / dj, 2)}
@@ -343,14 +368,14 @@ def _duration(minutes: float) -> str:
 
 
 def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str | None, warming: dict[str, int],
-         kwh_per_kg: float, kg_price: float | None) -> list[dict]:
+         kwh_per_kg: float, kg_price: float | None, water: dict[str, float] | None = None) -> list[dict]:
     """At most three tips, the ones that save the most first, each with its gain in euros a month when it has one.
     A tip that only brings comfort comes after."""
     part = _period(days, period)
     if not part:
         return []
     per_month = 30 / len(part)
-    money = _room_money(part, stove_room)
+    money = _room_money(part, stove_room, water)
     found: list[dict] = []
     for rid, name in names.items():
         # 1.2.0b13: never the stove's room: the stove runs on its own probe, not on the room's.
@@ -397,9 +422,11 @@ def _hours_a_day(hours: float, days: int) -> str:
 
 
 def report(days: list[dict], names: dict[str, str], stove_room: str | None, surface: float | None, dju: float | None,
-           kwh_per_kg: float, kwh_kg_raw: float, kg_price: float | None, warming: list[dict] | None = None) -> dict:
+           kwh_per_kg: float, kwh_kg_raw: float, kg_price: float | None, warming: list[dict] | None = None,
+           water: dict[str, float] | None = None) -> dict:
     """The whole report: the house and each room over each period, the tips. `days`: the closed days, oldest first
-    (today left out: a day is graded once it is over)."""
+    (today left out: a day is graded once it is over). `water` (1.2.0b27): the rooms a gas boiler heats, each with
+    the power of its radiators (see `_room_money`)."""
     dju = dju or DJU_YEAR
     speed = {w["id"]: w["min_par_degre"] for w in warming or []}
     known = [d for d in days if journal.known_hours(d)]
@@ -409,9 +436,9 @@ def report(days: list[dict], names: dict[str, str], stove_room: str | None, surf
         if len(known) < NOTE_DAYS:
             house["note"] = None
         out["maison"][period] = house
-        out["conseils"][period] = tips(known, period, names, stove_room, speed, kwh_per_kg, kg_price)
+        out["conseils"][period] = tips(known, period, names, stove_room, speed, kwh_per_kg, kg_price, water)
         for rid in names:
-            room = room_period(known, period, rid, stove_room, speed)
+            room = room_period(known, period, rid, stove_room, speed, water)
             if len(known) < NOTE_DAYS:
                 room["note"] = None
             out["pieces"].setdefault(rid, {})[period] = room

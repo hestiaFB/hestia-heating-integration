@@ -997,17 +997,24 @@ class HeatingCoordinator:
                 wanted += [("temperature", room["principal"], "current_temperature"),
                            ("consigne", room["principal"], "temperature"),
                            ("demande", room["principal"], "power_percent")]
+                main = next((s for s in self.data.get("sources") or [] if s["id"] == room["principal"]), None) or {}
+                # 1.2.0b27: a thermostat that gives no demand (a Versatile Thermostat over a radiator valve): what it
+                # says it does, read only for it.
+                if main.get("demande_pct") is None:
+                    wanted.append(("action", room["principal"], "hvac_action"))
                 # 1.2.0b20 (issue 38): a thermostat that gives no demand, its power sensor chosen on the room's page.
-                power = next((s.get("puissance_capteur") for s in self.data.get("sources") or []
-                              if s["id"] == room["principal"]), None)
+                power = main.get("puissance_capteur")
                 if power:
                     wanted.append(("puissance", power, None))
-        series = await reader.day_history(self.hass, start, now, wanted, text=("etat",)) if wanted else {}
+        series = await reader.day_history(self.hass, start, now, wanted, text=("etat", "action")) if wanted else {}
+        action = series.pop("action", None)
         if "puissance" in series:
             measured = series.pop("puissance")
             if not any(v is not None for _, v in series.get("demande") or []) and measured:
                 unit = getattr(self.hass.states.get(wanted[-1][1]), "attributes", {}).get("unit_of_measurement")
                 series["demande"] = sources.demand_of_power(measured, unit)
+        if action and not any(v is not None for _, v in series.get("demande") or []):
+            series["demande"] = sources.demand_of_action(action)
         if "etat" in series:
             profile = next((p for p in self.profiles if p.id == (self.data.get("poele") or {}).get("profil")), None)
             series["flamme"] = _burning_only(series.get("flamme") or [], series.pop("etat"), profile)

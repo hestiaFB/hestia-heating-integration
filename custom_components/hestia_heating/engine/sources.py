@@ -44,6 +44,17 @@ def is_vt(platform: str | None, attrs: dict) -> bool:
 # What a thermostat may be said to drive in Réglages (1.0.0b3), when the guess is wrong: « plancher » for a floor or
 # radiators fed with water.
 KINDS = ("radiateur", "clim", "pac", "vanne", "plancher", "autre")
+# The kinds a boiler feeds with water (1.2.0b27): in a house whose gas heats, their heat is the boiler's gas, never
+# electricity.
+WATER = ("vanne", "plancher")
+
+
+def demand_of_action(points: list[tuple]) -> list[tuple]:
+    """A thermostat's recorded `hvac_action` as its demand (1.2.0b27: a Versatile Thermostat over a radiator valve
+    gives no `power_percent`, and the clock of its room drew no heating at all): 100 % while it heats, else 0 %; None
+    where it said nothing."""
+    return [(at, None if action in (None, "", "unknown", "unavailable") else
+             100.0 if action in ("heating", "preheating") else 0.0) for at, action in points]
 
 
 def kind(platform: str | None, attrs: dict) -> str:
@@ -92,6 +103,11 @@ def demand_of_power(points: list[tuple], unit) -> list[tuple]:
         w = watts(value, unit)
         out.append((at, None if w is None else 100.0 if w >= POWER_ON_W else 0.0))
     return out
+
+
+def declared_watts(attrs: dict) -> float | None:
+    """The power a Versatile Thermostat was told its radiator has (its `device_power`); None when it says none."""
+    return _number(_vt_part(attrs, "power_manager").get("device_power"))
 
 
 def state_of(state: str, attrs: dict) -> str:
@@ -179,7 +195,7 @@ def read(climate: dict) -> dict:
         "humidite": _number(attrs.get("current_humidity")),
         "demande_pct": None if demand is None else round(max(0.0, min(100.0, demand))),
         "puissance_w": None if watts is None else round(watts),
-        "puissance_max_w": _number(power.get("device_power")),
+        "puissance_max_w": declared_watts(attrs),
         "puissance_capteur": climate.get("puissance"),
         "fenetre": window.get("window_state") == "on" or window.get("window_auto_state") == "on",
         "fenetre_capteur": window.get("window_sensor_entity_id"),

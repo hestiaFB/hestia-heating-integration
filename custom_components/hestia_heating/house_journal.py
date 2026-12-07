@@ -329,11 +329,41 @@ class HouseJournal:
                 "inertie": {"repere_h": home.inertia_yardstick(sheet), "murs": sheet.get("murs"),
                             "mesure_h": round(1 / inertia["a_15"], 1) if inertia and inertia.get("a_15") else None}
                 if home.inertia_yardstick(sheet) else None,
-                "chauffage": home.unseen_heating(sheet, bool((self.c.data or {}).get("poele")))}
+                "chauffage": home.unseen_heating(sheet, bool((self.c.data or {}).get("poele")),
+                                                 self.c.energy_share.gas_heats())}
 
     def forget(self) -> None:
         """The house card's figures counted again at the next look (« Ma maison » changed)."""
         self._cache = None
+
+    # --- a house heated by a gas boiler (1.2.0b27) ---------------------------------------------------------------
+
+    def _with_gas(self, day: dict) -> dict:
+        """A past day with the gas it burnt to heat and its euros (energy_share.py), for the house card's figures.
+        A copy: the journal never stores them, the heating is told again from the gas each hour. The day as it is for
+        a house whose gas says nothing of the heating."""
+        found = self.c.energy_share.gas(day["jour"])
+        if found is None:
+            return day
+        return {**day, "gaz_kwh": found["kwh"], "argent": {**(day.get("argent") or {}), "gaz": found["eur"]}}
+
+    def _water_rooms(self) -> dict[str, float]:
+        """The rooms the boiler heats, for the share of its gas: those whose thermostat drives a radiator or a floor
+        fed with water (« vanne », « plancher » in Réglages), each with the power of its radiators as its thermostat
+        says it; every room the same when one of them says none. No room while the gas says nothing of the heating."""
+        view = self.c.data or {}
+        if not self.c.energy_share.gas_heats():
+            return {}
+        kinds = {s["id"]: s.get("type") for s in view.get("sources") or []}
+        rooms: dict[str, float | None] = {}
+        for room in view.get("pieces") or []:
+            fed = [i for i in room.get("sources") or [] if kinds.get(i) in sources.WATER]
+            if fed:
+                watts = [sources.declared_watts(s.attributes) if (s := self.hass.states.get(i)) else None for i in fed]
+                rooms[room["id"]] = sum(watts) if all(watts) else None
+        if any(w is None for w in rooms.values()):
+            return {rid: 1.0 for rid in rooms}
+        return rooms
 
     # --- the house card's figures --------------------------------------------------------------------------------
 
@@ -371,7 +401,10 @@ class HouseJournal:
         for key in ("kwh", "kg", "argent"):
             if self.today and key in self.today:
                 today[key] = self.today[key]
-        past = [self.days[d] for d in sorted(self.days) if d < today["jour"] and not self.days[d].get("vide")]
+        # 1.2.0b27: each day with the gas the boiler burnt to heat; today's is not known before the day is over.
+        past = [self._with_gas(self.days[d]) for d in sorted(self.days)
+                if d < today["jour"] and not self.days[d].get("vide")]
+        today = self._with_gas(today)
         recent = past[-house_stats.STATS_DAYS:]
         rooms = {r["id"]: r["nom"] for r in view.get("pieces") or []}
         heated = {r["id"]: r["nom"] for r in view.get("pieces") or [] if r.get("sources")}
@@ -431,7 +464,7 @@ class HouseJournal:
             # 1.2.0b1: the report card, the house and each room graded over a day, a week, a month, and the tips.
             "bilan": bilan.report(past, heated, stove_room, area,
                                   self.c.settings.get("dju_an"), kwh_kg, float(tuning.get("kwh_kg")), kg_price,
-                                  warming),
+                                  warming, self._water_rooms()),
         }
         out["fiche"] = self._sheet(out)
         self._cache = (time.monotonic(), out)

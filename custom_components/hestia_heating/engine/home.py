@@ -151,13 +151,14 @@ def against_dpe(sheet: dict, measured: str | None) -> dict | None:
             "verdict": "comme" if gap == 0 else "mieux" if gap < 0 else "moins bien"}
 
 
-def unseen_heating(sheet: dict, has_stove: bool) -> dict | None:
+def unseen_heating(sheet: dict, has_stove: bool, gas_seen: bool = False) -> dict | None:
     """What the sheet says heats the house that Chauffage does not see: a boiler or a heat pump it does not measure
-    (« nommer »), a pellet stove it was not given (« proposer »)."""
+    (« nommer »), a pellet stove it was not given (« proposer »). `gas_seen` (1.2.0b27): the heating is told in the
+    gas Hestia Énergie counts, a gas boiler is then measured."""
     main = sheet.get("chauffage")
     extras = sheet.get("appoint") or []
     out: dict = {}
-    if main in UNSEEN:
+    if main in UNSEEN and not (main == "gaz" and gas_seen):
         out["principal"] = {"cle": main, "texte": HEATING_WORDS[main]}
     if not has_stove and (main == "poele_granules" or "poele" in extras):
         out["poele_a_ajouter"] = True

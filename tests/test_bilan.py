@@ -223,5 +223,79 @@ class Quick(unittest.TestCase):
         self.assertLess(time.perf_counter() - start, 0.1)
 
 
+def boiler_day(name, gas=40.0, eur=4.8, out=5.0, sejour=30.0, chambre=10.0, kwh=None, elec=None):
+    """A closed day of a house heated by a gas boiler, without stove: each room's heating minutes an hour."""
+    d = {"jour": name, "dehors": [out] * 24, "poele_min": [0.0] * 24,
+         "pieces": {"sejour": {"t": [20.0] * 24, "c": [20.0] * 24, "min": [sejour] * 24},
+                    "chambre": {"t": [19.0] * 24, "c": [19.0] * 24, "min": [chambre] * 24}},
+         "gaz_kwh": gas, "argent": {"gaz": eur}}
+    if kwh is not None:
+        d["kwh"] = kwh
+        d["argent"]["electrique"] = elec
+    return d
+
+
+def boiler_report(days, water=None, surface=110.0):
+    return bilan.report(days, NAMES, None, surface, 2200, 4.18, 4.8, None, None, water)
+
+
+class AGasBoiler(unittest.TestCase):
+    """1.2.0b27: the gas burnt to heat counts in the house's tiles and is shared between the rooms the boiler heats."""
+
+    def test_the_gas_counts_in_the_cost_the_efficiency_and_the_insulation(self):
+        tiles = boiler_report([boiler_day(n) for n in names(14)])["maison"]["semaine"]["tuiles"]
+        self.assertEqual(tiles["cout"]["eur"], round(4.8 * 7, 2))
+        self.assertEqual(tiles["cout"]["an_eur"], round(4.8 / 13 * 2200))
+        self.assertEqual(tiles["cout"]["valeur"], round(4.8 / 13 * 2200 / 110, 1))
+        # Primary energy: the gas burnt, times 1 (the electricity is times 1.9).
+        self.assertEqual(tiles["efficacite"]["an_kwh"], round(40 / 13 * 2200))
+        self.assertEqual(tiles["efficacite"]["valeur"], round(40 / 13 * 2200 / 110))
+        # The walls lose the heat the boiler gave, not the gas it burnt.
+        self.assertEqual(tiles["isolation"]["w_par_degre"], round(1000 * 40 * 0.9 / ((19.5 - 5.0) * 24)))
+
+    def test_the_gas_is_shared_by_the_minutes_times_the_power_of_the_radiators(self):
+        # The séjour heats three times longer with radiators three times stronger: nine tenths of the gas.
+        r = boiler_report([boiler_day(n) for n in names(7)], {"sejour": 1500.0, "chambre": 500.0})
+        cost = {rid: r["pieces"][rid]["semaine"]["tuiles"]["cout"] for rid in NAMES}
+        self.assertEqual(cost["sejour"]["eur"], round(4.8 * 7 * 0.9, 2))
+        self.assertEqual(cost["chambre"]["eur"], round(4.8 * 7 * 0.1, 2))
+        self.assertEqual(cost["sejour"]["eur_dj"], round(4.8 * 7 * 0.9 / (13 * 7), 2))
+        # The same power everywhere: by the minutes alone.
+        r = boiler_report([boiler_day(n) for n in names(7)], {"sejour": 1.0, "chambre": 1.0})
+        self.assertEqual(r["pieces"]["chambre"]["semaine"]["tuiles"]["cout"]["eur"], round(4.8 * 7 * 0.25, 2))
+
+    def test_a_room_on_the_boiler_takes_no_electricity_and_a_radiator_no_gas(self):
+        days = [boiler_day(n, kwh=10.0, elec=2.0) for n in names(7)]
+        r = boiler_report(days, {"sejour": 1200.0})
+        self.assertEqual(r["pieces"]["sejour"]["semaine"]["tuiles"]["cout"]["eur"], round(4.8 * 7, 2))
+        self.assertEqual(r["pieces"]["chambre"]["semaine"]["tuiles"]["cout"]["eur"], round(2.0 * 7, 2))
+        self.assertEqual(r["maison"]["semaine"]["tuiles"]["cout"]["eur"], round(6.8 * 7, 2), "the house counts both")
+
+    def test_without_a_thermostat_on_the_boiler_s_radiators_the_gas_stays_to_the_house(self):
+        r = boiler_report([boiler_day(n) for n in names(7)])
+        self.assertEqual(r["maison"]["semaine"]["tuiles"]["cout"]["eur"], round(4.8 * 7, 2))
+        self.assertEqual(r["pieces"]["sejour"]["semaine"]["tuiles"]["cout"]["eur"], 0.0, "no room is given the gas")
+
+    def test_a_day_whose_gas_is_not_known_yet_is_left_out(self):
+        days = [boiler_day(n) for n in names(14)]
+        days[-1] = boiler_day(days[-1]["jour"], gas=None, eur=None)
+        r = boiler_report(days, {"sejour": 1000.0, "chambre": 1000.0})
+        week = r["maison"]["semaine"]["tuiles"]
+        self.assertEqual(week["cout"]["eur"], round(4.8 * 6, 2), "six known days of the seven")
+        self.assertEqual(week["cout"]["eur_dj"], round(4.8 / 13, 2), "for the cold of those six days")
+        self.assertEqual(week["efficacite"]["an_kwh"], round(40 / 13 * 2200))
+        self.assertIsNone(r["maison"]["jour"]["tuiles"]["cout"]["valeur"], "yesterday alone: not known yet")
+        room = r["pieces"]["sejour"]["semaine"]["tuiles"]["cout"]
+        self.assertEqual(room["eur"], round(4.8 * 6 * 0.75, 2))
+        self.assertEqual(room["eur_dj"], round(4.8 * 6 * 0.75 / (13 * 6), 2))
+
+    def test_a_gas_without_price_gives_no_euros_but_its_tiles_in_kwh(self):
+        r = boiler_report([boiler_day(n, eur=None) for n in names(14)], {"sejour": 1000.0, "chambre": 1000.0})
+        tiles = r["maison"]["semaine"]["tuiles"]
+        self.assertIsNone(tiles["cout"]["valeur"])
+        self.assertIsNotNone(tiles["efficacite"]["valeur"])
+        self.assertNotIn("eur", r["pieces"]["sejour"]["semaine"]["tuiles"]["cout"])
+
+
 if __name__ == "__main__":
     unittest.main()

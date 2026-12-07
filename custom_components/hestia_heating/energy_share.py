@@ -135,6 +135,20 @@ class EnergyShare:
             out["electrique_prise_eur"] = self._electricity_eur(heat["electrique_prise_kwh"], day)
         return out
 
+    def gas(self, day: str) -> dict | None:
+        """The gas a day burnt to heat and its euros, for the house card's figures (1.2.0b27): {kwh, eur}, each None
+        while it is not known (the day not counted yet, no price). None for a house whose gas says nothing of the
+        heating (no gas, too few days, or a gas the cold does not explain)."""
+        if not self.gas_heats():
+            return None
+        kwh = (self.share["gaz"].get("jours") or {}).get(day)
+        price = self.share.get("prix_gaz")
+        return {"kwh": kwh, "eur": None if kwh is None or price is None else round(kwh * price, 2)}
+
+    def gas_heats(self) -> bool:
+        """Whether the heating is told in the house's gas: Hestia Énergie counts it, and the cold explains it."""
+        return self.share.get("etat") == "pret" and (self.share.get("gaz") or {}).get("etat") == "pret"
+
     def _electricity_eur(self, kwh: float, day: str) -> float | None:
         api = self.hass.data.get(reader.ENERGY_API)
         try:

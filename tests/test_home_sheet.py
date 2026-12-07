@@ -90,6 +90,9 @@ class TheSheet(unittest.TestCase):
         self.assertIsNone(home.unseen_heating(kept, has_stove=True))
         gas = home.unseen_heating({"chauffage": "gaz"}, has_stove=False)
         self.assertEqual(gas["principal"], {"cle": "gaz", "texte": "une chaudière gaz"})
+        # 1.2.0b27: the heating told in the gas Hestia Énergie counts: the boiler is measured, no longer « unseen ».
+        self.assertIsNone(home.unseen_heating({"chauffage": "gaz"}, has_stove=False, gas_seen=True))
+        self.assertEqual(home.unseen_heating({"chauffage": "fioul"}, False, gas_seen=True)["principal"]["cle"], "fioul")
         self.assertEqual(home.inertia_yardstick(kept), 4.0)
         self.assertIsNone(home.inertia_yardstick({}))
 
