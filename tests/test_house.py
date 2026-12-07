@@ -81,6 +81,14 @@ class House(unittest.TestCase):
                          [(0, 100.0), (1, 0.0), (2, None)])
         self.assertEqual(sources.demand_of_power([(0, 49.0), (1, 50.0)], "W"), [(0, 0.0), (1, 100.0)])
 
+    def test_what_a_thermostat_says_it_does_as_a_demand(self):
+        # 1.2.0b27: the clock of a Versatile Thermostat over a radiator valve, which gives no demand.
+        from engine import sources
+        self.assertEqual(sources.demand_of_action([(0, "idle"), (1, "heating"), (2, "preheating"), (3, "off"),
+                                                   (4, None), (5, "unavailable")]),
+                         [(0, 0.0), (1, 100.0), (2, 100.0), (3, 0.0), (4, None), (5, None)])
+        self.assertEqual(sources.WATER, ("vanne", "plancher"))
+
     def test_nobody_there_the_buttons_say_the_away_set_points(self):
         # 1.1.0b10 (28 November): Versatile Thermostat's presence sensor « off », it holds confort at comfort_away
         # (18 °C), not comfort (19 °C): the buttons say what it applies, as on its own card.

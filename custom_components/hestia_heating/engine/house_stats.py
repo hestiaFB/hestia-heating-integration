@@ -10,6 +10,11 @@ Each figure is None until enough useful hours are known: never a figure from two
 - Heating time: a day's minutes of the stove burning and of the thermostats heating (the rooms added up).
 - Set point held: the share of the hours a room is within 0.5 °C of its set point (hors gel and off left out).
 - At equal cold: what a day cost (or its heat, without prices) for each degree-day, against the days before.
+
+1.2.0b27: a house heated by a gas boiler. Its days carry `gaz_kwh`, the gas burnt to heat that day (the heating
+found in Hestia Énergie's gas, engine/energy_share.py), and its euros in `argent.gaz`: both are added when the days
+are read (house_journal.py), never stored. A day whose gas is not known yet (`gaz_kwh` there, but None) has no heat
+and no cost: a part of a day is never said for the whole of it.
 """
 from __future__ import annotations
 
@@ -30,6 +35,7 @@ HELD_FROM_C = 12.0       # a set point below this is hors gel: not a set point t
 STATS_DAYS = 14
 COMPARE_MIN_DAYS = 3
 TODAY_MIN_HOURS = 4
+GAS_HEAT = 0.9           # the share of a boiler's gas that heats the house (a condensing one a little more, an old less)
 
 
 def _mean(values) -> float | None:
@@ -54,23 +60,46 @@ def degree_days(day: dict, hours: int = journal.HOURS) -> float | None:
     return None if out is None else round(max(0.0, BASE_C - out) * hours / journal.HOURS, 2)
 
 
-def heat_kwh(day: dict, kwh_per_kg: float) -> float | None:
-    """The day's heat: its electricity, and its pellets as the heat they give."""
-    kwh, kg = day.get("kwh"), day.get("kg")
-    if kwh is None and kg is None:
+def gas_unknown(day: dict) -> bool:
+    """A day of a house heated with gas whose gas is not known yet (it is counted once the day is over, often a day
+    or two later)."""
+    return "gaz_kwh" in day and day["gaz_kwh"] is None
+
+
+def gas_heat(day: dict) -> float | None:
+    """The heat the day's gas gave to the house; None without gas."""
+    gas = day.get("gaz_kwh")
+    return None if gas is None else round(gas * GAS_HEAT, 2)
+
+
+def known_heat(day: dict, kwh_per_kg: float) -> float | None:
+    """The heat known of a day, for the card's bars: its electricity, its pellets and its gas as the heat they give,
+    the gas left out while it is not known."""
+    kwh, kg, gas = day.get("kwh"), day.get("kg"), gas_heat(day)
+    if kwh is None and kg is None and gas is None:
         return None
-    return round((kwh or 0.0) + (kg or 0.0) * kwh_per_kg, 2)
+    return round((kwh or 0.0) + (kg or 0.0) * kwh_per_kg + (gas or 0.0), 2)
 
 
-def cost(day: dict) -> float | None:
-    """The day's euros: electricity and pellets, None when one of them has no price."""
+def heat_kwh(day: dict, kwh_per_kg: float) -> float | None:
+    """The day's heat: its electricity, and its pellets and its gas as the heat they give. None while the gas of a
+    house heated with gas is not known."""
+    return None if gas_unknown(day) else known_heat(day, kwh_per_kg)
+
+
+def cost(day: dict, gas: bool = True) -> float | None:
+    """The day's euros: electricity, pellets and gas, None when one of them has no price or while the gas is not
+    known. `gas` False: the electricity and the pellets only (yesterday at the same time: no gas by the hour)."""
     money = day.get("argent") or {}
     elec, pellets = money.get("electrique"), money.get("granules")
+    burnt = money.get("gaz") if gas else None
+    if gas and (gas_unknown(day) or (day.get("gaz_kwh") and burnt is None)):
+        return None
     if (day.get("kwh") and elec is None) or (day.get("kg") and pellets is None):
         return None
-    if elec is None and pellets is None:
+    if elec is None and pellets is None and burnt is None:
         return None
-    return round((elec or 0.0) + (pellets or 0.0), 2)
+    return round((elec or 0.0) + (pellets or 0.0) + (burnt or 0.0), 2)
 
 
 def _heating(day: dict) -> list[bool]:
@@ -178,7 +207,10 @@ def at_equal_cold(days: list[dict], today: dict, hours_today: int, kwh_per_kg: f
     """Today so far, yesterday and the week before, each for one degree-day: in euros when every one of them has its
     price, else in kWh of heat. Today against yesterday and against the week; yesterday's cold against today's."""
     past = [d for d in days if d["jour"] < today["jour"]]
-    use_money = all(cost(d) is not None for d in [today] + past[-8:] if d.get("kwh") or d.get("kg"))
+    # A day whose gas is not known yet (today's, in a house heated with gas) is not compared, nor does it decide
+    # between euros and kWh.
+    use_money = all(cost(d) is not None for d in [today] + past[-8:]
+                    if (d.get("kwh") or d.get("kg") or d.get("gaz_kwh")) and not gas_unknown(d))
 
     def value(d, hours=journal.HOURS):
         v = cost(d) if use_money else heat_kwh(d, kwh_per_kg)
@@ -209,7 +241,7 @@ def at_equal_cold(days: list[dict], today: dict, hours_today: int, kwh_per_kg: f
 def same_time(day: dict | None, hours: float, kwh_per_kg: float) -> dict | None:
     """A day up to the same time (yesterday, for today's bar): its electricity and its pellets, each spread over the
     hours as its own kWh and kilos were (`kwh_h`, `kg_h`), else as the radiators' and the stove's minutes were. In
-    euros when the day has its prices, else in kWh of heat."""
+    euros when the day has its prices, else in kWh of heat. Never the gas: it is not known by the hour, nor today's."""
     if not day or (not day.get("kwh") and not day.get("kg")):
         return None
     hours = max(0.0, min(float(journal.HOURS), hours))
@@ -228,7 +260,7 @@ def same_time(day: dict | None, hours: float, kwh_per_kg: float) -> dict | None:
     elec = hours / journal.HOURS if elec is None else elec
     stove = hours / journal.HOURS if stove is None else stove
     money = day.get("argent") or {}
-    total = cost(day)
+    total = cost(day, gas=False)
     if total is not None:
         e, g = (money.get("electrique") or 0.0) * elec, (money.get("granules") or 0.0) * stove
         return {"base": "eur", "valeur": round(e + g, 2), "electrique": round(e, 2), "granules": round(g, 2)}
@@ -268,12 +300,17 @@ def season(stove_kwh: float | None, electric_kwh: float | None, name: str | None
 
 
 def month(days: list[dict], kwh_per_kg: float) -> list[dict]:
-    """The last thirty days for the card's bars: electricity and pellets (euros, else kWh and kilos), the cold."""
+    """The last thirty days for the card's bars: electricity and pellets (euros, else kWh and kilos), the cold.
+    1.2.0b27: the gas burnt to heat too (`gaz_kwh`, `eur_gaz`, and `chaleur_gaz_kwh`, the heat it gave), None for a
+    day that has none or whose gas is not known yet (`gaz_inconnu`: the card then writes no figure rather than 0);
+    `chaleur_kwh` is the heat known of the day."""
     out = []
     for d in days[-30:]:
         money = d.get("argent") or {}
         out.append({"jour": d["jour"], "kwh": d.get("kwh"), "kg": d.get("kg"),
                     "eur_elec": money.get("electrique"), "eur_gran": money.get("granules"),
-                    "chaleur_kwh": heat_kwh(d, kwh_per_kg), "dehors": None if (o := outside_mean(d)) is None else round(o, 1),
+                    "gaz_kwh": d.get("gaz_kwh"), "eur_gaz": money.get("gaz"), "chaleur_gaz_kwh": gas_heat(d),
+                    "gaz_inconnu": gas_unknown(d),
+                    "chaleur_kwh": known_heat(d, kwh_per_kg), "dehors": None if (o := outside_mean(d)) is None else round(o, 1),
                     "dj": degree_days(d)})
     return out

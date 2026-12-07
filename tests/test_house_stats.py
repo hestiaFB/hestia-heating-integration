@@ -193,5 +193,74 @@ class TheDaysMoney(unittest.TestCase):
         self.assertIsNone(out["electrique"])
 
 
+class AHouseHeatedWithGas(unittest.TestCase):
+    """1.2.0b27: the gas a boiler burnt to heat a day (`gaz_kwh`, `argent.gaz`) counts in the day's heat and cost."""
+
+    def gas_day(self, name, gas=30.0, eur=3.6, **more):
+        d = day(name, **more)
+        d["gaz_kwh"] = gas
+        d["argent"] = {**d.get("argent", {}), "gaz": eur}
+        return d
+
+    def test_the_gas_counts_in_the_heat_and_in_the_cost(self):
+        d = self.gas_day("2026-11-25", kwh=2.0, argent={"electrique": 0.5})
+        self.assertEqual(hs.heat_kwh(d, 4.18), round(2.0 + 30.0 * hs.GAS_HEAT, 2))
+        self.assertEqual(hs.cost(d), 4.1)
+        self.assertEqual(hs.cost(d, gas=False), 0.5, "the electricity and the pellets alone, when asked")
+        alone = self.gas_day("2026-11-25")
+        self.assertEqual((hs.heat_kwh(alone, 4.18), hs.cost(alone)), (27.0, 3.6), "a house with nothing but its boiler")
+
+    def test_a_gas_without_price_leaves_the_day_without_euros(self):
+        d = self.gas_day("2026-11-25", eur=None, kwh=2.0, argent={"electrique": 0.5})
+        self.assertIsNone(hs.cost(d))
+        self.assertEqual(hs.heat_kwh(d, 4.18), 29.0, "its heat is still known")
+
+    def test_a_day_whose_gas_is_not_known_yet_says_nothing(self):
+        d = self.gas_day("2026-11-25", gas=None, eur=None, kwh=2.0, argent={"electrique": 0.5})
+        self.assertTrue(hs.gas_unknown(d))
+        self.assertIsNone(hs.heat_kwh(d, 4.18), "never a part of the day for the whole of it")
+        self.assertIsNone(hs.cost(d))
+        self.assertEqual(hs.known_heat(d, 4.18), 2.0, "the bars still draw what is known")
+
+    def test_a_house_without_gas_counts_as_before(self):
+        d = day("2026-11-25", kwh=2.0, kg=3.0, argent={"electrique": 0.5, "granules": 1.2})
+        self.assertFalse(hs.gas_unknown(d))
+        self.assertEqual(hs.heat_kwh(d, 4.0), 14.0)
+        self.assertEqual(hs.cost(d), 1.7)
+        row = hs.month([d], 4.0)[0]
+        self.assertEqual((row["chaleur_kwh"], row["gaz_kwh"], row["gaz_inconnu"]), (14.0, None, False))
+
+    def test_the_thirty_days_give_the_gas_apart(self):
+        late = self.gas_day("2026-11-25", gas=None, eur=None, kwh=2.0, argent={"electrique": 0.5})
+        rows = hs.month([self.gas_day("2026-11-24", kwh=2.0, argent={"electrique": 0.5}), late], 4.0)
+        self.assertEqual((rows[0]["gaz_kwh"], rows[0]["eur_gaz"], rows[0]["chaleur_gaz_kwh"]), (30.0, 3.6, 27.0))
+        self.assertEqual(rows[0]["chaleur_kwh"], 29.0)
+        self.assertEqual((rows[1]["gaz_kwh"], rows[1]["eur_gaz"], rows[1]["chaleur_gaz_kwh"]), (None, None, None))
+        self.assertEqual(rows[1]["chaleur_kwh"], 2.0)
+        self.assertEqual([r["gaz_inconnu"] for r in rows], [False, True], "the card writes no figure for a day that waits")
+
+    def test_the_need_reads_the_gas(self):
+        days = [self.gas_day(n, out=5.0) for n in names(5)]
+        self.assertEqual(hs.need(days, 4.0)["kwh_dj"], round(27.0 / 13.0, 2))
+
+    def test_today_is_not_compared_while_its_gas_is_not_known(self):
+        past = [self.gas_day(n, out=5.0) for n in names(8, "2026-11-25")]
+        today = self.gas_day("2026-11-26", gas=None, eur=None, out=5.0, kwh=1.0, argent={"electrique": 0.2})
+        found = hs.at_equal_cold(past, today, 12, 4.0)
+        self.assertEqual(found["base"], "eur")
+        self.assertIsNone(found["aujourdhui"], "today's electricity alone is not set against days with their gas")
+        self.assertEqual(found["hier"], round(3.6 / 13.0, 3))
+        self.assertEqual(found["hier_vs_semaine"], 0)
+        # Yesterday's gas not counted yet: nothing to compare, and the days before keep their euros.
+        past[-1] = self.gas_day("2026-11-25", gas=None, eur=None, out=5.0)
+        self.assertIsNone(hs.at_equal_cold(past, today, 12, 4.0))
+
+    def test_yesterday_at_the_same_time_leaves_the_gas_out(self):
+        y = self.gas_day("2026-11-25", kwh=4.0, argent={"electrique": 1.0})
+        y["kwh_h"] = [0.0] * 12 + [4.0] + [0.0] * 11
+        self.assertEqual(hs.same_time(y, 13, 4.0), {"base": "eur", "valeur": 1.0, "electrique": 1.0, "granules": 0.0})
+        self.assertIsNone(hs.same_time(self.gas_day("2026-11-25"), 13, 4.0), "nothing known by the hour")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -74,7 +74,8 @@ type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string
  maison:{inertie:{a_15:number;demi_vie_h:number;heures:number}|null;besoin:{kwh_dj:number;avant:number|null;jours:number}|null;
   montee:{id:string;nom:string;min_par_degre:number;poele:boolean}[];temps:{poele_min:number;autres_min:number;jours:number}|null;
   tenue:{pct:number}|null;creuses:{pct:number;kwh:number}|null;saison:{pct_poele:number;poele_kwh:number;electrique_kwh:number;saison:string|null;pct_gaz?:number;gaz_kwh?:number}|null;jours:number};
- jours:{jour:string;kwh:number|null;kg:number|null;eur_elec:number|null;eur_gran:number|null;chaleur_kwh:number|null;dehors:number|null;dj:number|null}[];
+ jours:{jour:string;kwh:number|null;kg:number|null;eur_elec:number|null;eur_gran:number|null;chaleur_kwh:number|null;dehors:number|null;dj:number|null;
+  gaz_kwh?:number|null;eur_gaz?:number|null;chaleur_gaz_kwh?:number|null;gaz_inconnu?:boolean}[];
  apprend:boolean;energies?:Energies|null;bilan?:Report;
  hier_meme_heure?:{base:'eur'|'kwh';valeur:number;electrique:number;granules:number}|null;
  fiche?:{isolation:{w_m2:number;logement:string;mesure:number;rapport:number;verdict:string}|null;
@@ -108,6 +109,15 @@ const dur=(m:number)=>{const r=Math.round(m);return r<60?`${r} min`:`${Math.floo
 const hm=(d:Date)=>d.getMinutes()?`${d.getHours()} h ${String(d.getMinutes()).padStart(2,'0')}`:`${d.getHours()} h`;
 const DAYS=['dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'];
 const DAY_SHORT=['di','lu','ma','me','je','ve','sa'];
+/** A day's bar, part by part: electricity, pellets and, since 1.2.0b27, the gas a boiler burnt to heat; in euros when
+    every day has its prices, else in kWh of heat. */
+function dayParts(days:HouseFig['jours']){
+ type D=HouseFig['jours'][0];
+ const euros=days.every(d=>(d.kwh==null||d.eur_elec!=null)&&(d.kg==null||d.eur_gran!=null)&&(d.gaz_kwh==null||d.eur_gaz!=null));
+ const el=(d:D)=>(euros?d.eur_elec:d.kwh)??0,gz=(d:D)=>(euros?d.eur_gaz:d.chaleur_gaz_kwh)??0;
+ const gr=(d:D)=>euros?d.eur_gran??0:Math.max(0,(d.chaleur_kwh??0)-(d.kwh??0)-(d.chaleur_gaz_kwh??0));
+ return {euros,el,gr,gz,all:(d:D)=>el(d)+gr(d)+gz(d),fmt:(x:number)=>euros?eur(x):`${num(x,0)} kWh`};
+}
 const LETTER_COLOR:Record<string,string>={A:'#1a8f4c',B:'#4caf50',C:'#a6c63a',D:'#f2dc2f',E:'#f0b429',F:'#e9792f',G:'#d9332c'};
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function when(iso:string){const d=new Date(iso),now=new Date(),t=new Date(now);t.setDate(t.getDate()+1);
@@ -479,7 +489,9 @@ class HestiaHeatingCard extends LitElement {
  private _cost(v:View,f:HouseFig){
   const t=f.aujourdhui,m=t.argent??{},euros=m.electrique!=null||m.granules!=null,stove=!!v.poele&&(m.granules??0)>0;
   const total=(m.electrique??0)+(v.poele?m.granules??0:0);
-  const value=euros?eur(total):t.kwh!=null?`${num(t.kwh)} kWh`:'—';
+  // 1.2.0b27: a house heated by a gas boiler; today's gas is counted once the day is over, never said as 0 €.
+  const gas=f.energies?.gaz?.etat==='pret',onlyGas=gas&&!total&&!t.kwh;
+  const value=onlyGas?'—':euros?eur(total):t.kwh!=null?`${num(t.kwh)} kWh`:'—';
   const pct=euros&&total>0&&stove?Math.round((m.granules??0)/total*1000)/10:euros&&total>0?0:null;
   const c=f.froid_egal,x=c?.vs_hier;
   const out=c?.dehors_vs_hier!=null&&Math.abs(c.dehors_vs_hier)>=0.3?`il fait ${num(Math.abs(c.dehors_vs_hier))} °C de ${c.dehors_vs_hier>0?'plus':'moins'} qu’hier`:'';
@@ -488,30 +500,31 @@ class HestiaHeatingCard extends LitElement {
    <div class="cnow"><div class="donut" style=${`--p:${pct??0}`} role="img" aria-label=${`Aujourd’hui ${value}`}>
      <div class="disc"><b>${value}</b><span>jusqu’à ${t.jusqua.replace(/^0/,'').replace(':',' h ')}</span></div></div>
     <div class="csplit">${euros?html`${v.poele?html`<p><i class="sw st"></i><span>Poêle</span><b>${eur(m.granules??0)}</b></p>`:nothing}
-      <p><i class="sw el"></i><span>Électrique</span><b>${eur(m.electrique??0)}</b></p>`:html`<p class="k">prix du kWh à donner dans Réglages</p>`}
+      ${onlyGas?nothing:html`<p><i class="sw el"></i><span>Électrique</span><b>${eur(m.electrique??0)}</b></p>`}`:onlyGas?nothing:html`<p class="k">prix du kWh à donner dans Réglages</p>`}
+     ${gas?html`<p><i class="sw gz"></i><span>Gaz</span><b class="k">une fois la journée finie</b></p>`:nothing}
      ${vs}${out?html`<span class="k">${out}</span>`:nothing}</div></div>
    ${this._week(f)}${this._dailyEnergies(f)}</section>`;
  }
- /** The last seven days, today last: electricity and pellets stacked, today's yesterday-at-the-same-time mark. */
+ /** The last seven days, today last: electricity, pellets and gas stacked, today's yesterday-at-the-same-time mark. */
  private _week(f:HouseFig){
   const days=f.jours.slice(-7);
   if(days.length<2)return nothing;
-  const euros=days.every(d=>(d.kwh==null||d.eur_elec!=null)&&(d.kg==null||d.eur_gran!=null));
-  const el=(d:HouseFig['jours'][0])=>(euros?d.eur_elec:d.kwh)??0,gr=(d:HouseFig['jours'][0])=>(euros?d.eur_gran:(d.chaleur_kwh??0)-(d.kwh??0))??0;
-  const fmt=(x:number)=>euros?eur(x):`${num(x,0)} kWh`;
+  const {euros,el,gr,gz,all,fmt}=dayParts(days);
   const y=f.hier_meme_heure,mark=y&&(y.base==='eur')===euros?y.valeur:null;
-  const max=Math.max(0.01,mark??0,...days.map(d=>el(d)+gr(d))),n=days.length,sum=days.reduce((a,d)=>a+el(d)+gr(d),0);
-  const past=days.slice(0,-1),mean=past.reduce((a,d)=>a+el(d)+gr(d),0)/past.length;
+  const max=Math.max(0.01,mark??0,...days.map(all)),n=days.length,sum=days.reduce((a,d)=>a+all(d),0);
+  // A day whose gas is not counted yet (1.2.0b27) is written « — », never 0, and stays out of the mean.
+  const past=days.slice(0,-1).filter(d=>!d.gaz_inconnu),mean=past.length?past.reduce((a,d)=>a+all(d),0)/past.length:null;
+  const anyGas=days.some(d=>gz(d)>0);
   // The last day is today's, still running (house_journal.house: the past days, then today).
   const word=(d:string,i:number)=>i===n-1?'auj.':DAY_SHORT[new Date(d+'T12:00').getDay()];
   return html`<div class="week" role="img" aria-label=${`${n} jours : ${fmt(sum)}`}>
-   <div class="wh"><b>${n} derniers jours · ${fmt(sum)}</b><span class="k">moyenne ${fmt(mean)} par jour</span></div>
-   <div class="wcols" style=${`--n:${n}`}>${days.map((d,i)=>{const v=el(d)+gr(d),now=i===n-1;
-    return html`<div class=${now?'today':''}><span class="wv">${fmt(v)}</span>
+   <div class="wh"><b>${n} derniers jours · ${fmt(sum)}</b>${mean!=null?html`<span class="k">moyenne ${fmt(mean)} par jour</span>`:nothing}</div>
+   <div class="wcols" style=${`--n:${n}`}>${days.map((d,i)=>{const v=all(d),now=i===n-1;
+    return html`<div class=${now?'today':''}><span class="wv">${d.gaz_inconnu&&!v?'—':fmt(v)}</span>
      <span class="wbar">${now&&mark!=null?html`<i class="ymark" style=${`bottom:${(mark/max*100).toFixed(1)}%`} title=${`Hier à la même heure : ${fmt(mark)}`}></i>`:nothing}
-      <span class="wfill" style=${`height:${Math.max(2,Math.round(v/max*100))}%`}>${gr(d)>0?html`<i class="st" style=${`flex:${gr(d)}`}></i>`:nothing}${el(d)>0?html`<i class="el" style=${`flex:${el(d)}`}></i>`:nothing}</span></span>
+      <span class="wfill" style=${`height:${Math.max(2,Math.round(v/max*100))}%`}>${gz(d)>0?html`<i class="gz" style=${`flex:${gz(d)}`}></i>`:nothing}${gr(d)>0?html`<i class="st" style=${`flex:${gr(d)}`}></i>`:nothing}${el(d)>0?html`<i class="el" style=${`flex:${el(d)}`}></i>`:nothing}</span></span>
      <span class="wd">${word(d.jour,i)}</span></div>`;})}</div>
-   <div class="mlegend">${days.some(d=>gr(d)>0)?html`<span><i class="sw st"></i>granulés</span>`:nothing}<span><i class="sw el"></i>électrique</span>
+   <div class="mlegend">${anyGas?html`<span><i class="sw gz"></i>gaz</span>`:nothing}${days.some(d=>gr(d)>0)?html`<span><i class="sw st"></i>granulés</span>`:nothing}${!anyGas||days.some(d=>el(d)>0)?html`<span><i class="sw el"></i>électrique</span>`:nothing}
     ${mark!=null?html`<span><i class="sw ym"></i>hier à la même heure (${fmt(mark)})</span>`:nothing}</div></div>`;
  }
  /** 3 · Quelque chose à faire ? Two tips at most, from the last 7 days, only when there is really something to do. */
@@ -633,23 +646,22 @@ class HestiaHeatingCard extends LitElement {
   return this._drawer('maison','Votre maison','ce qui ne change pas d’un jour à l’autre',false,()=>lines.length?html`<div class="house-says">${lines}</div>`
    :html`<p class="note">${f.apprend?'Hestia relit les jours passés de la maison…':'Il faut encore quelques jours de chauffe pour la connaître.'}</p>`,'hfold');
  }
- /** « 30 derniers jours » (folded): each day's electricity and pellets, the cold outside as a dotted line. */
+ /** « 30 derniers jours » (folded): each day's electricity, pellets and gas, the cold outside as a dotted line. */
  private _monthFold(f:HouseFig){
   const days=f.jours;
   if(!days.length)return nothing;
-  const euros=days.every(d=>(d.kwh==null||d.eur_elec!=null)&&(d.kg==null||d.eur_gran!=null));
-  const el=(d:HouseFig['jours'][0])=>(euros?d.eur_elec:d.kwh)??0,gr=(d:HouseFig['jours'][0])=>(euros?d.eur_gran:(d.chaleur_kwh??0)-(d.kwh??0))??0;
-  const sumE=days.reduce((a,d)=>a+el(d),0),sumG=days.reduce((a,d)=>a+gr(d),0),max=Math.max(0.01,...days.map(d=>el(d)+gr(d)));
-  const fmt=(x:number)=>euros?eur(x):`${num(x,0)} kWh`;
-  const say=`${fmt(sumE+sumG)}${sumG?` · ${fmt(sumE)} électrique · ${fmt(sumG)} granulés`:''}`;
+  const {euros,el,gr,gz,all,fmt}=dayParts(days);
+  const sumE=days.reduce((a,d)=>a+el(d),0),sumG=days.reduce((a,d)=>a+gr(d),0),sumZ=days.reduce((a,d)=>a+gz(d),0),max=Math.max(0.01,...days.map(all));
+  const say=sumZ?`${fmt(sumE+sumG+sumZ)}${sumE||sumG?` · ${fmt(sumZ)} gaz${sumE?` · ${fmt(sumE)} électrique`:''}${sumG?` · ${fmt(sumG)} granulés`:''}`:''}`
+   :`${fmt(sumE+sumG)}${sumG?` · ${fmt(sumE)} électrique · ${fmt(sumG)} granulés`:''}`;
   const dj=days.map(d=>d.dj),djMax=Math.max(1,...dj.map(x=>x??0)),n=days.length;
   const pts=dj.map((x,i)=>x==null?null:`${((i+.5)/n*100).toFixed(2)},${(100-x/djMax*92).toFixed(2)}`);
   const line=pts.filter(Boolean).join(' ');
   return this._drawer('mois',`${n} dernier${n>1?'s':''} jour${n>1?'s':''}`,say,false,()=>html`<div class="month" role="img" aria-label=${`${n} jours : ${say}`}>
-   <div class="mcols" style=${`--n:${n}`}>${days.map((d,i)=>html`<span class=${i===n-1?'today':''} title=${`${d.jour.slice(8)}/${d.jour.slice(5,7)} : ${fmt(el(d)+gr(d))}${d.dehors!=null?`, ${num(d.dehors)} °C dehors`:''}`}
-     style=${`height:${Math.round((el(d)+gr(d))/max*100)}%`}>${gr(d)>0?html`<i class="st" style=${`flex:${gr(d)}`}></i>`:nothing}${el(d)>0?html`<i class="el" style=${`flex:${el(d)}`}></i>`:nothing}</span>`)}
+   <div class="mcols" style=${`--n:${n}`}>${days.map((d,i)=>html`<span class=${i===n-1?'today':''} title=${`${d.jour.slice(8)}/${d.jour.slice(5,7)} : ${d.gaz_inconnu&&!all(d)?'gaz pas encore compté':fmt(all(d))}${d.dehors!=null?`, ${num(d.dehors)} °C dehors`:''}`}
+     style=${`height:${Math.round(all(d)/max*100)}%`}>${gz(d)>0?html`<i class="gz" style=${`flex:${gz(d)}`}></i>`:nothing}${gr(d)>0?html`<i class="st" style=${`flex:${gr(d)}`}></i>`:nothing}${el(d)>0?html`<i class="el" style=${`flex:${el(d)}`}></i>`:nothing}</span>`)}
     ${line?svg`<svg class="cold" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points=${line} fill="none" vector-effect="non-scaling-stroke"></polyline></svg>`:nothing}</div>
-   <div class="mlegend">${sumG?html`<span><i class="sw st"></i>granulés</span>`:nothing}<span><i class="sw el"></i>électrique</span><span><i class="sw cold"></i>froid dehors</span></div>
+   <div class="mlegend">${sumZ?html`<span><i class="sw gz"></i>gaz</span>`:nothing}${sumG?html`<span><i class="sw st"></i>granulés</span>`:nothing}${!sumZ||sumE?html`<span><i class="sw el"></i>électrique</span>`:nothing}<span><i class="sw cold"></i>froid dehors</span></div>
    ${!euros?html`<p class="note">En kWh de chaleur : sans le prix de chaque jour, les euros ne sont pas comptés.</p>`:nothing}</div>`,'hfold');
  }
 

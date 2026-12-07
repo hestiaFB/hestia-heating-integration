@@ -726,6 +726,117 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
             self.hass.data.pop(reader.WEATHER_API, None)
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_a_gas_boiler_s_days_reach_the_house_card(self):
+        """1.2.0b27: a house heated by a gas boiler through radiators fed with water. The gas each past day burnt to
+        heat (told from Hestia Énergie's gas and Hestia Weather's cold) joins the house card's days, its tiles and the
+        rooms the boiler heats; the journal stores none of it, and `cout_chauffage` still counts it once."""
+        from custom_components.hestia_heating import reader
+        entry, c = await self._setup()
+        today = dt_util.now().date()
+        cold = {today - timedelta(days=n): (12.0 if n % 2 else 9.0) if n < 200 else 0.0 for n in range(1, 366)}
+
+        class Energy:
+            version = 1
+
+            def tariff(self, at=None):
+                return None
+
+            def days(self, start, end):
+                return [{"day": d, "gas_kwh": 8 + 6 * v, "gas_complete": True} for d, v in cold.items()
+                        if start <= d <= end]
+
+            def gas_price(self):
+                return 0.12
+
+        class Weather:
+            version = 1
+
+            def places(self):
+                return [{"entry_id": "lieu", "title": "Maison"}]
+
+            async def degree_days(self, day, place):
+                return {"heating": cold[day]} if day in cold else None
+        j = c.house_journal
+        self.assertEqual(j._water_rooms(), {}, "no gas told yet: no room on a boiler")
+        self.hass.data[reader.ENERGY_API] = Energy()
+        self.hass.data[reader.WEATHER_API] = Weather()
+        try:
+            c.weather = {"etat": "oui", "lieu": "lieu", "nom": "Maison"}
+            await c.energy_share.async_update(dt_util.now())
+            self.assertTrue(c.energy_share.gas_heats())
+            # The bureau's thermostat drives a radiator fed with water (Réglages › Thermostats).
+            await c.async_set_settings({"types": {"climate.vt_bureau": "vanne"}})
+            await self.hass.async_block_till_done()
+            self.assertEqual(j._water_rooms(), {"bureau": 1500.0}, "with the power its thermostat declares")
+            # Fourteen past days as the journal holds them: the bureau heats 20 minutes an hour, 6 °C outside.
+            for n in range(1, 15):
+                day = (today - timedelta(days=n)).isoformat()
+                j.days[day] = {"jour": day, "dehors": [6.0] * 24, "poele_min": [0.0] * 24, "source": "historique",
+                               "lecture": 2, "pieces": {"bureau": {"t": [19.0] * 24, "c": [19.0] * 24, "min": [20.0] * 24}}}
+            j.forget()
+            house = j.house()
+            yesterday = (today - timedelta(days=1)).isoformat()
+            row = next(d for d in house["jours"] if d["jour"] == yesterday)
+            self.assertAlmostEqual(row["gaz_kwh"], 6 * cold[today - timedelta(days=1)], delta=1)
+            self.assertAlmostEqual(row["eur_gaz"], row["gaz_kwh"] * 0.12, delta=0.01)
+            self.assertAlmostEqual(row["chaleur_gaz_kwh"], row["gaz_kwh"] * 0.9, delta=0.01)
+            self.assertIsNone(house["jours"][-1]["gaz_kwh"], "today's gas is not known before the day is over")
+            self.assertTrue(house["jours"][-1]["gaz_inconnu"])
+            self.assertFalse(row["gaz_inconnu"])
+            self.assertNotIn("gaz_kwh", j.days[yesterday], "the journal stores none of it")
+            week = house["bilan"]["maison"]["semaine"]["tuiles"]
+            gas_week = sum(d["eur_gaz"] for d in house["jours"][-8:-1])
+            self.assertAlmostEqual(week["cout"]["eur"], gas_week, delta=0.02)
+            self.assertIsNotNone(week["efficacite"]["an_kwh"])
+            self.assertAlmostEqual(house["bilan"]["pieces"]["bureau"]["semaine"]["tuiles"]["cout"]["eur"], gas_week,
+                                   delta=0.02, msg="the only room on the boiler takes all its gas")
+            cost = self.hass.data[API_KEY].cout_chauffage(yesterday)
+            self.assertEqual(cost["chauffage_eur"], cost["gaz_eur"], "the interface counts the gas once, as before")
+            self.assertEqual(self.calls, [], "reading sends nothing")
+        finally:
+            self.hass.data.pop(reader.ENERGY_API, None)
+            self.hass.data.pop(reader.WEATHER_API, None)
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
+    async def test_the_clock_of_a_thermostat_without_demand_reads_what_it_does(self):
+        """1.2.0b27: a Versatile Thermostat over a radiator valve gives no `power_percent`: its room's clock drew no
+        heating. Its `hvac_action` is read instead, for it only."""
+        from custom_components.hestia_heating import reader
+        entry, c = await self._setup()
+        wanted = []
+        start = dt_util.now() - timedelta(hours=3)
+
+        async def history(hass, first, end, asked, text=()):
+            wanted.append([(name, attribute) for name, _, attribute in asked])
+            self.assertIn("action", text, "kept as text")
+            return {name: [(start, "idle"), (start + timedelta(hours=1), "heating"), (start + timedelta(hours=2), "idle")]
+                    if name == "action" else [] for name, _, _ in asked}
+        with patch.object(reader, "day_history", side_effect=history):
+            with_demand = await c.async_day("piece/bureau", 24)
+        self.assertNotIn(("action", "hvac_action"), wanted[0], "a thermostat that gives its demand is read as before")
+        self.assertNotIn("action", with_demand["series"])
+        state = self.hass.states.get("climate.vt_bureau")
+        self.hass.states.async_set("climate.vt_bureau", state.state,
+                                   {k: v for k, v in state.attributes.items() if k != "power_percent"})
+
+        def demand():
+            return next(x for x in c.data["sources"] if x["id"] == "climate.vt_bureau")["demande_pct"]
+        # The change is followed after a short pause: waited for, a slow machine included.
+        for _ in range(60):
+            await asyncio.sleep(0.1)
+            await self.hass.async_block_till_done()
+            if demand() is None:
+                break
+        self.assertIsNone(demand())
+        c._days.clear()
+        with patch.object(reader, "day_history", side_effect=history):
+            day = await c.async_day("piece/bureau", 24)
+        self.assertIn(("action", "hvac_action"), wanted[1])
+        self.assertEqual([v for _, v in day["series"]["demande"]], [0.0, 100.0, 0.0])
+        self.assertNotIn("action", day["series"])
+        self.assertEqual(self.calls, [], "reading sends nothing")
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
     async def test_the_price_of_a_kwh_is_a_setting(self):
         entry, c = await self._setup()
         self.assertIsNone(card_view(c.data)["prix_kwh"])
