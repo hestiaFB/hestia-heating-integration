@@ -7,7 +7,6 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
 from .const import DOMAIN
-from . import gas_live
 from .engine import sources, tuning
 
 VIEW_VERSION = 1
@@ -18,7 +17,7 @@ SETTING_KEYS = ("sources", "extensions", "poele_thermostat", "poele_prise", "wea
                 "granules_poids_sac", "pilote_notifier", "poele_prise_switch", "couper_prise", "prix_kwh",
                 "trop_chaud_ecart", "pilote_ventilation", "pilote_simulateur", "flamme_manuelle", "avance", "types",
                 "poele_eco_stop", "equipements", "surface_chauffee", "dju_an", "poele_pieces_exclues", "poele_maison",
-                "puissances", "compteurs", "compteur_gaz")
+                "puissances", "compteurs")
 # The notify services that are not a phone or a group of phones.
 NOT_PHONES = ("send_message", "persistent_notification")
 # The planning's parts only the tab needs (the plannings, the editor, Scheduler, the journal).
@@ -174,9 +173,6 @@ def ws_settings(hass, connection, msg):
             # Réglages › Avancé (1.0.0b3): each figure's default and bounds; what a thermostat may drive.
             "avance": tuning.defaults(),
             "types": list(sources.KINDS),
-            # 1.2.0b27: the sensors that could be the heating's gas counter, and what Hestia makes of the one chosen.
-            "compteurs_gaz": gas_live.candidates(hass),
-            "gaz_direct": c.gas_live.state(),
         },
     })
 

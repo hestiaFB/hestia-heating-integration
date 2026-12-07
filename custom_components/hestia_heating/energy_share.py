@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from . import reader
 from .const import DOMAIN
-from .engine import energy_share, gas_live
+from .engine import energy_share
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,8 +36,6 @@ class EnergyShare:
         self._place: str | None = None
         self._asked: dict[date, date] = {}
         self.share: dict = {"etat": "attend"}
-        # 1.2.0b27: the kWh of a m³ of gas, as Hestia Énergie counts them (for a gas counter read live in m³).
-        self.kwh_per_m3: float | None = None
         self._unsubs: list = []
         self._busy = False
 
@@ -80,7 +78,6 @@ class EnergyShare:
         if not rows:
             self.share = {"etat": "sans_donnees"}
             return
-        self.kwh_per_m3 = gas_live.kwh_per_m3(rows)
         weather = self.c.weather or {}
         if weather.get("etat") != "oui":
             self.share = {"etat": "sans_meteo"}

@@ -72,15 +72,15 @@ type View={pret:boolean;version:string;maison:House;
 type Found={thermostats:{id:string;nom:string;piece:string}[];coupes:{id:string;nom:string}[];poele:boolean;poele_thermostat:string|null;
   prises:{id:string;nom:string;poele:boolean}[];prise:string|null;thermometres:{id:string;nom:string;maison:boolean}[];interrupteurs?:{id:string;nom:string}[];poele_copie?:boolean;
   notifieurs?:string[];dernier_message?:{a:string;service:string;titre:string|null;erreur:string|null}|null;coupures?:{id:string;nom:string;poele:boolean}[];coupure?:string|null;pilotable?:boolean;meteo:{etat:string;lieu:string|null;nom:string|null;lieux:{id:string;nom:string}[]|null};
-  avance?:Record<string,[number|null,number,number]>;types?:string[];compteurs_gaz?:{id:string;nom:string}[];gaz_direct?:string};
+  avance?:Record<string,[number|null,number,number]>;types?:string[]};
 type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string,boolean>;poele_thermostat:string|null;poele_prise:string|null;weather_place:string|null;planning:Model;pilote:string;pilote_thermometre:string|null;planning_autorises:string[];pilote_flamme_basse:string|null;
   brasier_kg?:number|null;granules_prix_sac?:number|null;granules_poids_sac?:number|null;pilote_notifier?:string|null;poele_prise_switch?:string|null;couper_prise?:boolean;prix_kwh?:number|null;surface_chauffee?:number|null;dju_an?:number|null;
   trop_chaud_ecart?:number|null;pilote_ventilation?:string;pilote_simulateur?:boolean;flamme_manuelle?:boolean;avance?:Record<string,number>;types?:Record<string,string>;puissances?:Record<string,string>;compteurs?:Record<string,string>;
-  poele_eco_stop?:boolean;equipements?:string[]|null;poele_pieces_exclues?:string[];poele_maison?:string;compteur_gaz?:string|null};
+  poele_eco_stop?:boolean;equipements?:string[]|null;poele_pieces_exclues?:string[];poele_maison?:string};
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b27';
+const VERSION='1.2.0b28';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -180,7 +180,7 @@ const FAN_WORD=(x:string|null|undefined)=>x==null?'—':x.toLowerCase()==='auto'
 const flameByHestia=(pilote:string|undefined,manual:boolean|undefined)=>pilote==='flamme'||pilote==='entier'&&manual!==true;
 /** Which settings each page saves (1.0.0b10): « Enregistrer » sends those of the page open. Any other setting is the stove's. */
 const SCOPES:Record<string,string[]>={pieces:['sources','types','planning_autorises','planning','puissances','compteurs'],planning:['planning','planning_autorises'],
- reglages:['equipements','pilote_thermometre','weather_place','prix_kwh','pilote_notifier','surface_chauffee','dju_an','compteur_gaz'],extensions:['extensions','weather_place']};
+ reglages:['equipements','pilote_thermometre','weather_place','prix_kwh','pilote_notifier','surface_chauffee','dju_an'],extensions:['extensions','weather_place']};
 const SCOPE_NAME:Record<string,string>={pieces:'Pièces',planning:'Planning',reglages:'Réglages',extensions:'Extensions',poele:'Poêle'};
 /** The page a setting is changed on, when it is no other page's: the stove's. */
 const scopeOf=(key:string)=>Object.keys(SCOPES).find(k=>k!=='planning'&&k!=='extensions'&&SCOPES[k].includes(key))??(SCOPES.extensions.includes(key)?'extensions':'poele');
@@ -875,13 +875,6 @@ export class HestiaHeatingSetup extends LitElement {
  }
  private houseTab(v:View,s:Settings){
   const f=s.trouve,house=this.val<string|null>('pilote_thermometre'),notifier=this.val<string|null>('pilote_notifier');
-  // 1.2.0b27: the heating's gas counter, read live. Shown when Home Assistant has a gas counter, or one is chosen.
-  const gas=this.val<string|null>('compteur_gaz'),gasNote:Record<string,string>={
-   introuvable:' Ce capteur ne répond pas pour l’instant.',unite:' Son unité n’est pas lue : il faut des m³, des litres ou des kWh.',
-   sans_conversion:' Il compte en m³, et Hestia Énergie ne dit pas les kWh d’un m³ : rien n’est montré tant qu’elle ne compte pas le gaz en m³.'};
-  const gasRow=(f.compteurs_gaz??[]).length||gas?[listRow({label:'Le compteur de gaz du chauffage',control:true,
-   sub:`Un capteur qui compte le gaz en direct, un compteur à impulsions par exemple. La carte montre alors le gaz d’aujourd’hui sans attendre la fin du jour, ce que la chaudière brûle en ce moment, et sa part entre les pièces qui chauffent. S’il compte aussi l’eau chaude, elle est dans le chiffre du jour tant qu’il n’est pas fini. Hestia ne fait que le lire.${gas&&gas===s.reglages.compteur_gaz?gasNote[f.gaz_direct??'']??'':''}`,
-   value:this.entity('Compteur de gaz du chauffage',gas,(f.compteurs_gaz??[]).map(c=>[c.id,c.nom]),'Aucun',x=>this.set('compteur_gaz',x))})]:[];
   return html`${listSection('Ce qui chauffe chez vous',this.kitRows(v,s),{help:'Trouvé seul dans Home Assistant. Un appareil manque ? Hestia voit tout thermostat qui donne une température. Pour un poêle, elle doit connaître sa marque : Micronova aujourd’hui, d’autres ensuite.'})}
    ${this.sheetNotes(v)}
    ${listSection('La maison',[
@@ -898,7 +891,6 @@ export class HestiaHeatingSetup extends LitElement {
        value:numberField({label:'Surface chauffée',value:this.val<number|null>('surface_chauffee'),unit:'m²',step:1,min:10,max:2000,set:x=>this.set('surface_chauffee',x??null)})}),
     listRow({label:'Le froid d’une année',control:true,sub:'Les degrés-jours d’une année normale chez vous (base 18 °C). Vide : 2 200, la moyenne en France. Autour de 1 500 sur la Méditerranée, 2 800 dans l’Est et en montagne.',
      value:numberField({label:'Degrés-jours d’une année',value:this.val<number|null>('dju_an'),unit:'DJ',step:10,min:500,max:5000,set:x=>this.set('dju_an',x??null)})}),
-    ...gasRow,
    ])}
    ${listSection('Les prix',[this.priceRow(v),
     ...(this.kit(v,s).includes('poele')&&s.trouve.poele?[listRow({label:'Les granulés',sub:'Le prix et le poids d’un sac se règlent sur la page du poêle.',
