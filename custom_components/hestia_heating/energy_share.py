@@ -142,8 +142,12 @@ class EnergyShare:
         if not self.gas_heats():
             return None
         kwh = (self.share["gaz"].get("jours") or {}).get(day)
+        return {"kwh": kwh, "eur": self.gas_eur(kwh)}
+
+    def gas_eur(self, kwh: float | None) -> float | None:
+        """The euros of a gas at Hestia Énergie's price; None without a price: never free."""
         price = self.share.get("prix_gaz")
-        return {"kwh": kwh, "eur": None if kwh is None or price is None else round(kwh * price, 2)}
+        return None if kwh is None or price is None else round(kwh * price, 2)
 
     def gas_heats(self) -> bool:
         """Whether the heating is told in the house's gas: Hestia Énergie counts it, and the cold explains it."""

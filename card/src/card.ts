@@ -67,9 +67,9 @@ type History={unite:string|null;stat:string|null;aujourdhui:string;jours:{jour:s
 type Euros={jour:string;total:number|null;hc?:number;hp?:number;base?:number};
 /** The house card's figures (1.1.0b1), from the house's journal: now, today, at equal cold, the house over 14 days,
     the last thirty days. Every figure is null until enough hours are known. */
-type Money={electrique?:number|null;granules?:number|null;gagne?:number|null;prix?:string|null};
-type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string|null;poele_kw:number;electrique_kw:number;dehors:number|null;consigne_moyenne:number|null};
- aujourdhui:{jusqua:string;kwh:number|null;kg:number|null;argent:Money|null;poele_min:number;autres_min:number;pieces:Record<string,number>};
+type Money={electrique?:number|null;granules?:number|null;gaz?:number|null;gagne?:number|null;prix?:string|null};
+type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string|null;poele_kw:number;electrique_kw:number;dehors:number|null;consigne_moyenne:number|null;gaz_kw?:number|null;gaz_pieces?:{id:string;nom:string;kw:number}[]};
+ aujourdhui:{jusqua:string;kwh:number|null;kg:number|null;gaz_kwh?:number|null;gaz_direct?:boolean;argent:Money|null;poele_min:number;autres_min:number;pieces:Record<string,number>};
  froid_egal:{base:'eur'|'kwh';vs_hier:number|null;vs_semaine:number|null;hier_vs_semaine:number|null;dehors_vs_hier:number|null}|null;
  maison:{inertie:{a_15:number;demi_vie_h:number;heures:number}|null;besoin:{kwh_dj:number;avant:number|null;jours:number}|null;
   montee:{id:string;nom:string;min_par_degre:number;poele:boolean}[];temps:{poele_min:number;autres_min:number;jours:number}|null;
@@ -77,7 +77,7 @@ type HouseFig={maintenant:{cout_h:number|null;periode:string|null;couleur:string
  jours:{jour:string;kwh:number|null;kg:number|null;eur_elec:number|null;eur_gran:number|null;chaleur_kwh:number|null;dehors:number|null;dj:number|null;
   gaz_kwh?:number|null;eur_gaz?:number|null;chaleur_gaz_kwh?:number|null;gaz_inconnu?:boolean}[];
  apprend:boolean;energies?:Energies|null;bilan?:Report;
- hier_meme_heure?:{base:'eur'|'kwh';valeur:number;electrique:number;granules:number}|null;
+ hier_meme_heure?:{base:'eur'|'kwh';valeur:number;electrique:number;granules:number;gaz?:number}|null;
  fiche?:{isolation:{w_m2:number;logement:string;mesure:number;rapport:number;verdict:string}|null;
   dpe?:{dpe:string;mesure:string;ecart:number;verdict:string}|null;
   inertie:{repere_h:number;murs:string|null}|null;chauffage:{principal?:{cle:string;texte:string};poele_a_ajouter?:boolean}|null}|null};
@@ -487,11 +487,14 @@ class HestiaHeatingCard extends LitElement {
      electricity, against yesterday at equal cold; then the last seven days as bars, today's with a mark where
      yesterday stood at the same time. */
  private _cost(v:View,f:HouseFig){
-  const t=f.aujourdhui,m=t.argent??{},euros=m.electrique!=null||m.granules!=null,stove=!!v.poele&&(m.granules??0)>0;
-  const total=(m.electrique??0)+(v.poele?m.granules??0:0);
+  const t=f.aujourdhui,m=t.argent??{},stove=!!v.poele&&(m.granules??0)>0;
   // 1.2.0b27: a house heated by a gas boiler; today's gas is counted once the day is over, never said as 0 €.
-  const gas=f.energies?.gaz?.etat==='pret',onlyGas=gas&&!total&&!t.kwh;
-  const value=onlyGas?'—':euros?eur(total):t.kwh!=null?`${num(t.kwh)} kWh`:'—';
+  // With a gas counter read live (Réglages), today's gas so far counts at once, and the card says what burns now.
+  const gas=f.energies?.gaz?.etat==='pret',live=gas&&!!t.gaz_direct&&t.gaz_kwh!=null;
+  const euros=(m.electrique!=null||m.granules!=null||live)&&!(live&&m.gaz==null);
+  const total=(m.electrique??0)+(v.poele?m.granules??0:0)+(live?m.gaz??0:0);
+  const onlyGas=gas&&!live&&!total&&!t.kwh,noElec=onlyGas||live&&!m.electrique&&!t.kwh;
+  const value=onlyGas?'—':euros?eur(total):t.kwh!=null||live?`${num((t.kwh??0)+(live?t.gaz_kwh??0:0))} kWh`:'—';
   const pct=euros&&total>0&&stove?Math.round((m.granules??0)/total*1000)/10:euros&&total>0?0:null;
   const c=f.froid_egal,x=c?.vs_hier;
   const out=c?.dehors_vs_hier!=null&&Math.abs(c.dehors_vs_hier)>=0.3?`il fait ${num(Math.abs(c.dehors_vs_hier))} °C de ${c.dehors_vs_hier>0?'plus':'moins'} qu’hier`:'';
@@ -500,10 +503,19 @@ class HestiaHeatingCard extends LitElement {
    <div class="cnow"><div class="donut" style=${`--p:${pct??0}`} role="img" aria-label=${`Aujourd’hui ${value}`}>
      <div class="disc"><b>${value}</b><span>jusqu’à ${t.jusqua.replace(/^0/,'').replace(':',' h ')}</span></div></div>
     <div class="csplit">${euros?html`${v.poele?html`<p><i class="sw st"></i><span>Poêle</span><b>${eur(m.granules??0)}</b></p>`:nothing}
-      ${onlyGas?nothing:html`<p><i class="sw el"></i><span>Électrique</span><b>${eur(m.electrique??0)}</b></p>`}`:onlyGas?nothing:html`<p class="k">prix du kWh à donner dans Réglages</p>`}
-     ${gas?html`<p><i class="sw gz"></i><span>Gaz</span><b class="k">une fois la journée finie</b></p>`:nothing}
+      ${noElec?nothing:html`<p><i class="sw el"></i><span>Électrique</span><b>${eur(m.electrique??0)}</b></p>`}`:onlyGas||live?nothing:html`<p class="k">prix du kWh à donner dans Réglages</p>`}
+     ${gas?html`<p><i class="sw gz"></i><span>Gaz</span>${live?html`<b>${m.gaz!=null?eur(m.gaz):`${num(t.gaz_kwh??0)} kWh`}</b>`:html`<b class="k">une fois la journée finie</b>`}</p>`:nothing}
      ${vs}${out?html`<span class="k">${out}</span>`:nothing}</div></div>
-   ${this._week(f)}${this._dailyEnergies(f)}</section>`;
+   ${gas?this._gasNow(f):nothing}${this._week(f)}${this._dailyEnergies(f)}</section>`;
+ }
+ /** What the boiler burns now and its share between the rooms that heat (1.2.0b27): only with a gas counter read
+     live, chosen in Réglages. The share is an estimate: by the power of the radiators, no water is measured. */
+ private _gasNow(f:HouseFig){
+  const kw=f.maintenant.gaz_kw,rooms=f.maintenant.gaz_pieces??[];
+  if(kw==null)return nothing;
+  return html`<div class="csplit gnow"><p><i class="sw gz"></i><span>Gaz en ce moment</span><b>${kw>0?`${num(kw)} kW`:'chaudière à l’arrêt'}</b></p>
+   ${rooms.map(r=>html`<p class="r"><span>${r.nom}</span><b>${num(r.kw)} kW</b></p>`)}
+   ${kw>0?html`<span class="k">${rooms.length?'Partagé entre les pièces qui chauffent, selon leurs radiateurs : une estimation.':'Aucune pièce ne chauffe : l’eau chaude, ou la chaudière seule.'}</span>`:nothing}</div>`;
  }
  /** The last seven days, today last: electricity, pellets and gas stacked, today's yesterday-at-the-same-time mark. */
  private _week(f:HouseFig){

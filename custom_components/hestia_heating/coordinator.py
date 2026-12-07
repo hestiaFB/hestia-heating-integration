@@ -23,6 +23,7 @@ from homeassistant.util import dt as dt_util
 from . import home_sheet, reader, stove_errors
 from .house_journal import HouseJournal
 from .energy_share import EnergyShare
+from .gas_live import GasLive
 from .const import API_KEY, DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
 from .engine import driver, granules, health, home, home_planning, house, money, phrases, pilot, profiles, sources, tuning
 
@@ -143,6 +144,8 @@ class HeatingCoordinator:
         self.house_journal = HouseJournal(self)
         # The heating's share of the gas and the electricity Hestia Énergie counts (1.1.0b7).
         self.energy_share = EnergyShare(self)
+        # 1.2.0b28: the home's gas read live, from Hestia Énergie (gas_live.py).
+        self.gas_live = GasLive(self)
         # « Ma maison » (socle 1.25, 1.2.0b22): what the household said on the hub, read only (engine/home.py).
         self.sheet: dict = {}
 

@@ -798,6 +798,103 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
             self.hass.data.pop(reader.WEATHER_API, None)
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_the_gas_read_live_by_hestia_energie(self):
+        """1.2.0b28 (Frank, 7 December: the gas meter is Hestia Énergie's): Hestia Énergie reads the gas meters live
+        and gives `gas_now` and `gas_day`. Today's gas shows before the day is over, the card says what the boiler
+        burns now and shares it between the rooms on the boiler that heat now. Without them nothing changes; nothing
+        is stored, nothing is sent, and Chauffage has no gas setting of its own."""
+        from custom_components.hestia_heating import reader
+        entry, c = await self._setup()
+        today = dt_util.now().date()
+        midnight = dt_util.start_of_local_day()
+        cold = {today - timedelta(days=n): (12.0 if n % 2 else 9.0) if n < 200 else 0.0 for n in range(1, 366)}
+        live = {"kw": None, "days": {}}
+
+        class Energy:
+            version = 1
+
+            def tariff(self, at=None):
+                return None
+
+            def days(self, start, end):
+                return [{"day": d, "gas_kwh": 8 + 6 * v, "gas_quantity": (8 + 6 * v) / 11.2, "gas_unit": "m³",
+                         "gas_complete": True} for d, v in cold.items() if start <= d <= end]
+
+            def gas_price(self):
+                return 0.12
+
+        class EnergyLive(Energy):
+            def gas_now(self):
+                return {"kw": live["kw"], "meters": ["sensor.gaz"]}
+
+            def gas_day(self, when=None):
+                hours = live["days"].get(when or today)
+                if hours is None:
+                    return None
+                kwh = sum(h for _, h in hours)
+                return {"unit": "m³", "kwh_per_unit": 11.2, "quantity": kwh / 11.2, "kwh": kwh, "euros": None,
+                        "complete": True, "hours": [{"start": s, "quantity": h / 11.2, "kwh": h, "live": False}
+                                                    for s, h in hours]}
+
+        class Weather:
+            version = 1
+
+            def places(self):
+                return [{"entry_id": "lieu", "title": "Maison"}]
+
+            async def degree_days(self, day, place):
+                return {"heating": cold[day]} if day in cold else None
+        self.hass.data[reader.ENERGY_API] = Energy()
+        self.hass.data[reader.WEATHER_API] = Weather()
+        j = c.house_journal
+        try:
+            c.weather = {"etat": "oui", "lieu": "lieu", "nom": "Maison"}
+            await c.energy_share.async_update(dt_util.now())
+            await c.async_set_settings({"types": {"climate.vt_bureau": "vanne"}})
+            await self.hass.async_block_till_done()
+            self.assertNotIn("compteur_gaz", c.settings, "no gas setting in Chauffage")
+            j.forget()
+            before = j.house()
+            self.assertIsNone(before["maintenant"]["gaz_kw"], "a Hestia Énergie without gas_now: as before")
+            self.assertIsNone(before["jours"][-1]["gaz_kwh"])
+
+            self.hass.data[reader.ENERGY_API] = EnergyLive()
+            live["kw"] = 6.72
+            live["days"] = {today: [(midnight, 5.6)],
+                            today - timedelta(days=1): [(midnight - timedelta(hours=18), 11.2),
+                                                        (midnight - timedelta(hours=6), 33.6)]}
+            j.forget()
+            house = j.house()
+            now_ = house["maintenant"]
+            self.assertEqual(now_["gaz_kw"], 6.72)
+            heats = next(s for s in c.data["sources"] if s["id"] == "climate.vt_bureau")["etat"] == "chauffe"
+            self.assertEqual([(r["id"], r["kw"]) for r in now_["gaz_pieces"]],
+                             [("bureau", 6.72)] if heats else [],
+                             "the only room on the boiler takes the gas while it heats")
+            last = house["jours"][-1]
+            self.assertEqual(last["gaz_kwh"], 5.6)
+            self.assertFalse(last["gaz_inconnu"], "today's gas is known now")
+            self.assertEqual(last["eur_gaz"], round(5.6 * 0.12, 2))
+            self.assertTrue(house["aujourdhui"]["gaz_direct"])
+            self.assertNotIn("gaz_kwh", j.today, "the journal stores none of it")
+            self.assertEqual(c.gas_live.hours((today - timedelta(days=1)).isoformat())[6], 11.2,
+                             "yesterday's gas hour by hour, for « hier à la même heure »")
+            # The boiler stopped: nothing is shared.
+            live["kw"] = 0.0
+            j.forget()
+            house = j.house()
+            self.assertEqual(house["maintenant"]["gaz_kw"], 0.0)
+            self.assertEqual(house["maintenant"]["gaz_pieces"], [])
+            # A Hestia Énergie in trouble never stops the card.
+            live["days"] = None
+            j.forget()
+            self.assertIsNotNone(j.house())
+            self.assertEqual(self.calls, [], "reading sends nothing")
+        finally:
+            self.hass.data.pop(reader.ENERGY_API, None)
+            self.hass.data.pop(reader.WEATHER_API, None)
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
     async def test_the_clock_of_a_thermostat_without_demand_reads_what_it_does(self):
         """1.2.0b27: a Versatile Thermostat over a radiator valve gives no `power_percent`: its room's clock drew no
         heating. Its `hvac_action` is read instead, for it only."""

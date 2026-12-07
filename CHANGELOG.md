@@ -1,5 +1,16 @@
 # Changements
 
+## 1.2.0b28 — Le gaz d’aujourd’hui, lu en direct par Hestia Énergie
+
+### Améliorations
+- **Le gaz d’aujourd’hui sans attendre la fin du jour.** Quand Hestia Énergie lit un compteur de gaz en direct (depuis sa 1.2.0b1), la carte de la maison montre le gaz d’aujourd’hui au lieu d’un tiret, avec son coût. La marque « hier à la même heure » compte aussi le gaz.
+- **Ce que la chaudière brûle en ce moment**, en kW, et sa part entre les pièces qui chauffent à cet instant, selon la puissance de leurs radiateurs. Si aucune pièce ne chauffe, ce gaz n’est donné à aucune : c’est l’eau chaude, ou la chaudière seule.
+- Ces idées viennent de la PR 72 de Yann. Choix de Frank : le compteur de gaz et son coût sont à Hestia Énergie, qui les lit et les donne ; Hestia Chauffage n’a aucun réglage de compteur et ne fait que dire ce qui chauffe.
+
+### À savoir
+- Le gaz d’aujourd’hui est tout le gaz de la maison, l’eau chaude comprise, tant que le jour n’est pas fini. Le jour fini, Hestia reprend la part du chauffage, comme avant.
+- Sans Hestia Énergie 1.2.0b1 ou plus récente, ou sans compteur de gaz lu en direct, rien ne change. Rien n’est gardé en plus.
+
 ## 1.2.0b27 — Une maison chauffée au gaz, avec des radiateurs à eau
 
 ### Améliorations
