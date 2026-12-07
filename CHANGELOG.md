@@ -1,5 +1,20 @@
 # Changements
 
+## 1.2.0 — Première version stable
+
+Première version stable de Hestia Chauffage. Elle reprend tout ce que les bêtas 1.0, 1.1 et 1.2 ont apporté, détaillé plus bas.
+
+### En bref
+- **Le chauffage de toute la maison**, sur vos thermostats (Versatile Thermostat d’abord), pièce par pièce, avec une horloge de la journée pour chacune.
+- **Le poêle à granulés** : en « Conseil », Hestia dit seulement quoi faire ; en « Par Hestia », il l’allume et l’éteint lui-même, avec des limites fixes (au plus 3 démarrages par jour, arrêt sur le thermostat du poêle, jamais sur la température de la maison).
+- **Les plannings Hestia**, qui changent le mode des thermostats que vous choisissez, et un capteur « Prochain confort » pour Intelligent Heating Pilot.
+- **La carte maison** : ce qui chauffe, le coût du jour et des 7 derniers jours, le bilan noté de A à G, et la part du chauffage dans le gaz et l’électricité, lue chez Hestia Énergie.
+- **La fiche « Ma maison »** partagée avec les autres briques : surface, pièces ouvertes l’une sur l’autre, type de maison. Chauffage la lit sans jamais y écrire.
+- **La surveillance du poêle** : réservoir vide, brasier à nettoyer, sonde figée, avec une notification par souci.
+
+### Corrections
+- Nouvelle copie du socle commun : la fiche « Ma maison » lit mieux les pièces, et la pastille « Lu par » de la question sur l’occupation n’apparaît plus.
+
 ## 1.2.0b26 — Une cuisine ouverte sur le salon du poêle
 
 ### Améliorations
