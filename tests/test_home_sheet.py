@@ -71,6 +71,7 @@ class TheSheet(unittest.TestCase):
         self.assertIsNone(home.against_dpe({}, "C"))
         self.assertIsNone(home.against_dpe({"dpe": "C"}, None))
         self.assertEqual(home.unseen_heating({"chauffage": "pac"}, False)["principal"]["texte"], "une pompe à chaleur air-eau")
+        self.assertEqual(home.unseen_heating({"chauffage": "pac_geo"}, False)["principal"]["texte"], "une pompe à chaleur géothermique")
         self.assertIsNone(home.unseen_heating({"chauffage": "clim"}, False), "a reversible air conditioner has thermostats")
 
     def test_the_roof_tip(self):
