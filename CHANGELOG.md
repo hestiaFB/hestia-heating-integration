@@ -5,6 +5,9 @@
 ### Corrections
 - **L’app Home Assistant pour Mac se fermait en touchant une heure du planning.** Les cases « De » et « à » d’une plage ouvraient la roue des heures de l’iPhone, que cette app ne sait pas afficher (même souci que l’issue 52 de Hestia Énergie). Ce sont maintenant de simples cases où l’on tape l’heure : « 22:00 », « 22h30 », « 2230 » ou « 7 » sont compris ; une heure illisible remet la case comme avant.
 
+### Améliorations
+- **Une pompe à chaleur géothermique dans « Ma maison ».** Nouvelle copie du socle commun (1.28) : la fiche propose la pompe à chaleur géothermique, et Chauffage la nomme parmi ce qu’il ne mesure pas, comme une pompe à chaleur air-eau.
+
 ## 1.2.0b28 — Le gaz d’aujourd’hui, lu en direct par Hestia Énergie
 
 ### Améliorations
