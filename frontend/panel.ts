@@ -1,5 +1,6 @@
 import {LitElement,html,nothing,css,type TemplateResult} from 'lit';
 import {live} from 'lit/directives/live.js';
+import {normHm} from './heures';
 import {customElement,property,state} from 'lit/decorators.js';
 import {hubStyles,modernStyles,pageStyles,listSection,listRow,saveBar,toggle,aboutPage,kpis,noteBox,moreRow,segmented,tabBar,numberField,helpTip,SOCLE} from './socle/ui';
 
@@ -80,7 +81,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b28';
+const VERSION='1.2.0b29';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -747,6 +748,9 @@ export class HestiaHeatingSetup extends LitElement {
    edit(x=>{const r=x.plages[sel.r][sel.i],s=minutesOf(r[0]),e=endOf(r);
     // A start moved past the end takes the end along (the range keeps its length); an end never comes before the start.
     if(k===0){const end=t>=e?Math.min(1440,t+e-s):e;r[0]=clockOf2(Math.min(t,end-15));r[1]=clockOf2(end);}else r[1]=clockOf2(Math.max(t===0?1440:t,s+15));});};
+  // Hours typed as text (Hestia Énergie issue 52): an unreadable hour puts the box back to what it was.
+  const typed=(k:0|1,e:Event)=>{const box=e.target as HTMLInputElement,hm=normHm(box.value);
+   if(hm)setTime(k,hm);else{box.value=cur?(k===0?cur[0]:cur[1]==='24:00'?'00:00':cur[1]):'';}};
   const add=(ri:number)=>{const slots=p.plages[ri],free=(a:number,b:number)=>slots.every(x=>b<=minutesOf(x[0])||a>=endOf(x));
    let start=free(720,780)?720:-1;for(let t=0;start<0&&t+60<=1440;t+=30)if(free(t,t+60))start=t;if(start<0)start=720;
    const lv=hasStove?'boost':p.reste==='confort'?'eco':'confort';
@@ -796,8 +800,8 @@ export class HestiaHeatingSetup extends LitElement {
      ${LEVELS.map(l=>html`<option value=${l} ?selected=${p.reste===l}>${LEVEL_LABEL[l]}</option>`)}</select>
      ${stove?html`<small>Pour le poêle : Boost l’allume, Hors gel l’éteint.</small>`:nothing}</div>
     ${cur&&sel?html`<div class="selbox"><div><b>Plage choisie</b> <span class="hint inline">${rows[sel.r][0]} · ${LEVEL_LABEL[cur[2]]} de ${hourText(minutesOf(cur[0]))} à ${hourText(endOf(cur))}</span></div>
-      <div class="times"><label for="de">De</label><input id="de" type="time" step="900" .value=${cur[0]} @change=${(e:Event)=>setTime(0,(e.target as HTMLInputElement).value)}>
-       <label for="a">à</label><input id="a" type="time" step="900" .value=${cur[1]==='24:00'?'00:00':cur[1]} @change=${(e:Event)=>setTime(1,(e.target as HTMLInputElement).value)}></div>
+      <div class="times"><label for="de">De</label><input id="de" type="text" inputmode="numeric" placeholder="22:00" size="5" .value=${live(cur[0])} @change=${(e:Event)=>typed(0,e)}>
+       <label for="a">à</label><input id="a" type="text" inputmode="numeric" placeholder="22:00" size="5" .value=${live(cur[1]==='24:00'?'00:00':cur[1])} @change=${(e:Event)=>typed(1,e)}></div>
       <div class="lvl" role="group" aria-label="Niveau">${LEVELS.map(l=>html`<button type="button" class=${'lv-'+l} aria-pressed=${String(cur[2]===l)} @click=${()=>edit(x=>{x.plages[sel.r][sel.i][2]=l;})}><i></i>${LEVEL_LABEL[l]}</button>`)}</div>
       ${overlap?html`<span class="warn">Deux plages se chevauchent sur cette ligne : Hestia gardera la plus tardive.</span>`:nothing}
       <button type="button" class="del" @click=${()=>{edit(x=>{x.plages[sel.r].splice(sel.i,1);});this.sel=undefined;}}>Supprimer cette plage</button></div>`
