@@ -1,5 +1,10 @@
 # Changements
 
+## 1.2.0b30 — Prêt pour les appareils enfants de Home Assistant 2026.12
+
+### Corrections
+- **Un avertissement dans le journal de Home Assistant 2026.12** (« accesses ChildDeviceEntry.manufacturer »), qui deviendrait une erreur en 2027.9. Depuis la 2026.12, un appareil peut être l’enfant d’un autre, et n’a alors ni marque ni modèle à lui. Hestia lit maintenant la marque et le modèle du poêle sur son appareil parent quand il en a un, comme Hestia Énergie (son issue 60).
+
 ## 1.2.0b29 — Les heures du planning se tapent, pour l’app Home Assistant sur Mac
 
 ### Corrections

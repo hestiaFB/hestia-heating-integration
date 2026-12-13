@@ -113,14 +113,15 @@ def discover(hass: HomeAssistant, profiles: list[Profile], settings: dict) -> Fo
             if "etat" not in roles:
                 continue
             device = devices.async_get(device_id)
+            maker, model = _maker_model(devices, device)
             found.stove = {"profile": profile, "roles": roles, "entities": [e["entity_id"] for e in ents],
                            "relais": spares(profile, ents),
                            "device_id": device_id,
                            # The stove integration's own entry: its options say how many orders a day it lets through.
                            "entry_id": _entry_of(hass, device, profile.integration),
                            "device": {"name": (device.name_by_user if device else None) or "Poêle",
-                                      "maker": device.manufacturer if device else None,
-                                      "model": device.model if device else None,
+                                      "maker": maker,
+                                      "model": model,
                                       "room": device.area_id if device else None}}
             break
         if found.stove:
@@ -369,6 +370,20 @@ def _writes_cap(hass: HomeAssistant, stove: dict) -> int | None:
     except (TypeError, ValueError):
         return None
     return cap if cap > 0 else None
+
+
+def _maker_model(devices, device) -> tuple[str | None, str | None]:
+    """The maker and model of a device. A child device (Home Assistant 2026.12) has neither: they are its parent's
+    (Hestia Énergie issue 60). Asking a child for them logs a warning and stops working in 2027.9, so they are never
+    asked of it."""
+    if device is None:
+        return None, None
+    parent_id = getattr(device, "parent_device_id", None)
+    if parent_id is not None:
+        device = devices.async_get(parent_id)
+        if device is None or getattr(device, "parent_device_id", None) is not None:
+            return None, None
+    return device.manufacturer, device.model
 
 
 def _power_now(hass: HomeAssistant, entity_id: str | None) -> float | None:
