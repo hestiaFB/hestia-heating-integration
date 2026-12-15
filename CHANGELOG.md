@@ -1,5 +1,10 @@
 # Changements
 
+## 1.2.0b32 — Plus de « fumées revenues » le lendemain
+
+### Corrections
+- **Le message « Les fumées du poêle sont revenues à leur niveau » arrivait bien après le problème.** Après un poêle arrêté le réservoir vide, ce message ne partait qu’une fois le poêle rallumé et ses fumées remontées, parfois le lendemain. Désormais, le souci « Réservoir vide ? » s’efface dès que le poêle se rallume, et sa notification aussi, sans nouveau message.
+
 ## 1.2.0b31 — La sécurité de Hestia sur la carte du poêle, et levée depuis elle
 
 ### Corrections

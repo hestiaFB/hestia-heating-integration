@@ -112,5 +112,22 @@ class TankEmpty(unittest.TestCase):
         self.assertIn("de nouveau des granulés", orders[1]["texte"])
 
 
+    def test_a_new_start_lifts_the_doubt_without_a_word(self):
+        """1.2.0b32 (Frank, 15 December: « le message que les fumées sont bien revenues, mais le problème était
+        d'hier soir »): the stove stopped in doubt, then lit again: the souci goes at the start, its notice is cleared,
+        no « réglé »."""
+        e = Evening()
+        e.burn(60, 120)
+        doubt = e.burn(12, 100)
+        shown, mem, orders = health.check({"reservoir": doubt}, {}, e.now)
+        e.mem, doubt = tank.watch(e.mem, stove(60, etat="alarme"), e.now + timedelta(hours=8))
+        self.assertIn("Le poêle s’est arrêté", doubt["texte"])
+        e.mem, lifted = tank.watch(e.mem, stove(40, etat="allumage"), e.now + timedelta(hours=15))
+        self.assertIsNone(e.mem["doute"])
+        shown, mem, orders = health.check({"reservoir": lifted}, mem, e.now + timedelta(hours=15))
+        self.assertEqual(shown, [])
+        self.assertEqual(orders, [{"geste": "effacer", "sujet": "sante_reservoir"}])
+        self.assertNotIn("reservoir", mem)
+
 if __name__ == "__main__":
     unittest.main()
