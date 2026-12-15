@@ -45,7 +45,7 @@ type Stove={nom:string;modele?:string|null;etat:string;en_feu:boolean;depuis:str
  boutons?:{allumer?:Order;eteindre?:Order};ventilation?:string|null;copie?:boolean;soucis?:Trouble[];entites?:Record<string,string>;
  flamme_min?:number;ventilation_niveaux?:string[];ventilation_choix?:string;eco_stop?:boolean|null;eco_stop_delai?:number|null;consigne_poele?:number|null;air?:number|null;
  flamme_basse?:{entity_id:string;nom:string;on:boolean|null}|null;prise_switch?:{entity_id:string;on:boolean|null}|null;
- phrase?:{texte:string;ton:string}};
+ phrase?:{texte:string;ton:string};securite?:{raison:string;texte:string;alarme?:boolean;brasier?:boolean}|null};
 /** Hestia sets the flame (« Flamme : Automatique », 1.0.0b3). */
 const flameByHestia=(s:Stove)=>s.pilote?.mode==='flamme'||s.pilote?.mode==='entier'&&!s.pilote.flamme_manuelle;
 type Pellets={stock_sacs:number|null;stock_kg:number|null;jours:number|null;kg_par_jour?:number|null};
@@ -163,6 +163,7 @@ const PERIOD_WORD:Record<string,string>={hc:'heures creuses',hp:'heures pleines'
 const SLIDERS=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>`;
 const WAVES=svg`<svg class="wv" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 14c-1.6-1.6 1.6-2.6 0-4.2s1.6-2.6 0-4.2M8 14c-1.6-1.6 1.6-2.6 0-4.2s1.6-2.6 0-4.2M12 14c-1.6-1.6 1.6-2.6 0-4.2s1.6-2.6 0-4.2"></path></svg>`;
 const POWER=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"></path></svg>`;
+const LOCK=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>`;
 const BRUSH=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4l6 6M17 7l-6 6M5 21l4.5-1.5 4-4-3-3-4 4z"></path></svg>`;
 const CLOCK=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>`;
 const RELAY=svg`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7v10M8 7v10M12 7v10M16 7v10M20 7v10M2 19h20M2 5h20"></path></svg>`;
@@ -872,16 +873,25 @@ class HestiaHeatingCard extends LitElement {
   const lit=s.allume??(s.en_feu||s.etat==='allumage'),order=s.boutons?.[lit?'eteindre':'allumer'];
   // 1.2.0b15 (Frank: « le brasier est sale… le bouton allumage me laisse quand même démarrer »): no start while the
   // fire pot is to be cleaned; the integration refuses it too.
-  const pot=s.conso?.brasier,dirty=!lit&&!!pot?.a_nettoyer,locked=!!s.copie||dirty,ask=this._confirm;
-  const why=s.copie?'Poêle recopié d’une autre maison : rien ne lui est envoyé.':dirty?'Brasier à nettoyer : appuyez d’abord sur « J’ai nettoyé ».':'';
+  const pot=s.conso?.brasier,dirty=!lit&&!!pot?.a_nettoyer,ask=this._confirm;
+  // 1.2.0b31 (Frank, 15 December: « rien ne m'empêche ni m'indique cette sécurité… je devrais pouvoir la débrayer depuis
+  // la carte »): Hestia's safety, the stove's thermostat off with « Par Hestia ». Said under the buttons; « Allumer »
+  // becomes « Lever la sécurité » (the thermostat back on, in boost, then Hestia lights the stove), greyed while the
+  // stove is still in alarm.
+  const safe=!lit?s.securite:null,alarm=!!safe?.alarme,locked=!!s.copie||dirty||alarm;
+  const why=s.copie?'Poêle recopié d’une autre maison : rien ne lui est envoyé.':dirty?'Brasier à nettoyer : appuyez d’abord sur « J’ai nettoyé ».'
+   :alarm?'Le poêle est encore en alarme : acquittez-la sur le poêle.':'';
+  const word=lit?'Éteindre':dirty?'Nettoyer avant d’allumer':alarm?(short?'Alarme à acquitter':'Acquitter l’alarme sur le poêle')
+   :safe?(short?'Lever la sécurité':'Lever la sécurité et allumer'):'Allumer';
   return html`<div class="btns" @click=${(e:Event)=>e.stopPropagation()}>
-   ${order?html`<button class=${'btn'+(ask==='power'?' ask':'')} ?disabled=${locked||this._busy==='power'} title=${why}
-     @click=${()=>this._press('power',()=>this._power(s,lit,order),true)}>${POWER}${ask==='power'?lit?'Vraiment éteindre ?':'Vraiment allumer ?':lit?'Éteindre':dirty?'Nettoyer avant d’allumer':'Allumer'}</button>`:nothing}
+   ${order?html`<button class=${'btn'+(ask==='power'?' ask':'')+(safe&&!dirty?' safety':'')} ?disabled=${locked||this._busy==='power'} title=${why||(safe?.texte??'')}
+     @click=${()=>this._press('power',()=>this._power(s,lit,order),true)}>${safe&&!dirty?LOCK:POWER}${ask==='power'?lit?'Vraiment éteindre ?':safe?'Vraiment lever ?':'Vraiment allumer ?':word}</button>`:nothing}
    ${pot?html`<button class=${'btn pot'+(pot.a_nettoyer?' due':pot.bientot?' soon':'')+(ask==='clean'?' ask':'')} ?disabled=${this._busy==='clean'}
      style=${`--fill:${this._potFill(pot)}%`} aria-label=${`${this._potWord(pot)}. J’ai nettoyé le brasier`} title=${pot.texte}
      @click=${()=>this._press('clean',()=>this._hass!.callWS({type:'hestia_heating/brasier_nettoye'}),true)}>${BRUSH}<span class="pot-say"><b>${short?this._potWord(pot,false):this._potWord(pot)}</b>
      <small>${ask==='clean'?'Remettre à zéro ?':short&&this._potWhen(pot)?`J’ai nettoyé · ${this._potWhen(pot).replace('nettoyage ','')}`:'J’ai nettoyé'}</small></span></button>`:nothing}
   </div>
+  ${safe&&!short?html`<p class="note bad safety"><b>Sécurité de Hestia</b> ${safe.texte}</p>`:nothing}
   ${this._powerNote(lit)?html`<p class="note bad">${this._powerNote(lit)}</p>`:nothing}`;
  }
  /* The fire pot on the card's face (1.0.0b6): how full it is, and the days left at the pace since its cleaning; the

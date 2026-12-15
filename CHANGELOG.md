@@ -1,5 +1,14 @@
 # Changements
 
+## 1.2.0b31 — La sécurité de Hestia sur la carte du poêle, et levée depuis elle
+
+### Corrections
+- Avec « Par Hestia », quand le poêle se met en alarme (réservoir vide, A02…) ou que sa pièce est trop chaude, Hestia éteint le thermostat du poêle. Cette sécurité ne se voyait nulle part : la carte proposait « Allumer », le poêle partait, puis Hestia l’arrêtait une seconde après. Désormais :
+  - la carte du poêle dit la sécurité sous ses boutons (« Sécurité de Hestia » et sa raison), et sa phrase aussi (« Éteint : Hestia a éteint son thermostat, le poêle était en alarme ») ;
+  - « Allumer » devient « Lever la sécurité et allumer » : il rallume le thermostat du poêle en boost, puis Hestia allume le poêle avec ses vérifications habituelles ;
+  - tant que le poêle est encore en alarme, le bouton est grisé : « Acquitter l’alarme sur le poêle » ;
+  - la notification « Poêle coupé » dit comment relancer.
+
 ## 1.2.0b30 — Prêt pour les appareils enfants de Home Assistant 2026.12
 
 ### Corrections

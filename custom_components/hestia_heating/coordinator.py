@@ -734,19 +734,27 @@ class HeatingCoordinator:
         # quand même démarrer le poêle »): no start by the card while the fire pot is to be cleaned.
         if gesture == "allumer" and ((stove.get("conso") or {}).get("brasier") or {}).get("a_nettoyer"):
             raise ValueError("Brasier à nettoyer : appuyez d’abord sur « J’ai nettoyé ».")
+        # 1.2.0b31: Hestia's safety (the stove's thermostat off, « Par Hestia »): no start while the stove is still in
+        # alarm; otherwise « Allumer » lifts the safety (its order, built by the view, switches the thermostat on again, in boost).
+        safety = stove.get("securite") or {}
+        if gesture == "allumer" and safety.get("alarme"):
+            raise ValueError("Le poêle est encore en alarme : acquittez-la sur le poêle, puis levez la sécurité.")
         order = (stove.get("boutons") or {}).get(gesture)
         if not order:
             raise ValueError(f"Ce poêle n’a pas d’ordre « {gesture} ».")
-        domain, service = order["service"].split(".", 1)
         profile = (self.found.stove or {}).get("profile") if self.found else None
         names = stove_errors.loggers_of(getattr(profile, "integration", None))
         with stove_errors.catch(names) as said:
-            try:
-                await self.hass.services.async_call(
-                    domain, service, {**(order.get("donnees") or {}), "entity_id": order["entity_id"]},
-                    blocking=True, context=context)
-            except Exception as err:  # noqa: BLE001 - whatever the service raised is the answer to the press
-                return {"ok": False, "erreur": f"le poêle n’a pas pris l’ordre : {err}"}
+            step = order
+            while step:
+                domain, service = step["service"].split(".", 1)
+                try:
+                    await self.hass.services.async_call(
+                        domain, service, {**(step.get("donnees") or {}), "entity_id": step["entity_id"]},
+                        blocking=True, context=context)
+                except Exception as err:  # noqa: BLE001 - whatever the service raised is the answer to the press
+                    return {"ok": False, "erreur": f"le poêle n’a pas pris l’ordre : {err}"}
+                step = step.get("puis")
         why = stove_errors.refusal(said)
         return {"ok": why is None, "erreur": why}
 

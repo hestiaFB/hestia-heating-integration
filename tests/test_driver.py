@@ -561,11 +561,29 @@ class Safety(unittest.TestCase):
         self.assertEqual(p.decision["action"], "couper")
         self.assertEqual(gestures(orders), ["thermostat:turn_off", "notifier:alarme", "eteindre"])
         self.assertEqual(orders[1]["texte"], "Le poêle est en alarme (Dépression) depuis 2 minutes. Hestia a éteint "
-                         "son thermostat et arrête le poêle.")
+                         "son thermostat et arrête le poêle. Pour le relancer : réglez la cause, puis « Lever la "
+                         "sécurité » sur la carte du poêle.")
         self.assertTrue(orders[1]["persistante"])
+        # 1.2.0b31: the cut is a lock, said by the status (the card, the stove's sentence).
+        self.assertEqual(p.status["verrou"], "alarme")
         # Not again at the next look.
         orders = p.look(alarm, thermostat("boost", mode="off"), timedelta(seconds=15))
         self.assertEqual(gestures(orders), ["eteindre"])
+        self.assertEqual(p.status["verrou"], "alarme")
+
+    def test_a_cut_s_lock_is_lifted_by_the_thermostat_on_again(self):
+        """1.2.0b31 (Frank, 15 December: A02, the tank empty): the alarm acknowledged on the stove, « Lever la
+        sécurité » switches the thermostat on again, in boost: the lock goes, and Hestia lights the stove."""
+        p = Pilot()
+        alarm = stove("chauffe", 3, alarme=True, alarme_texte="A02",
+                      alarme_depuis=(NOW - timedelta(minutes=3)).isoformat(), **HOT)
+        p.look(alarm, thermostat("boost"))
+        p.look(stove("eteint", alarme=True, alarme_texte="A02"), thermostat("boost", mode="off"), timedelta(minutes=5))
+        self.assertEqual(p.status["verrou"], "alarme")
+        orders = p.look(stove("eteint"), thermostat("boost"), timedelta(hours=6))
+        self.assertIsNone(p.status["verrou"])
+        self.assertIn("effacer:verrou", gestures(orders), gestures(orders))
+        self.assertEqual(p.decision["action"], "demarrer")
 
     def test_a_silent_stove_is_said_once_with_its_plug(self):
         p = Pilot()
