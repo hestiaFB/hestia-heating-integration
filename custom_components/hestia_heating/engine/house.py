@@ -255,6 +255,7 @@ def build(snap: dict) -> dict:
                                               now)
         # Holding back by itself, its own probe at the temperature set in it (1.0.0b9): the Poêle tab says what to do.
         stove["bride"] = stove_says.bridled(stove)
+        stove["securite"] = _safety(stove, stove_thermostat, mode, copy)
     lanes = _lanes(room_list, srcs, stove_thermostat, lines, naive_now)
     room_names = {r["id"]: r["nom"] for r in room_list}
     plan = _home_planning(plannings, home_lines, srcs, stove_thermostat, room_names, aimed_on, schedules, copies,
@@ -327,6 +328,38 @@ def stove_rooms(rooms: list[dict], left_out=(), learned: dict | None = None, mod
 # What pilot.decide() says Hestia « would » do: in « entier » mode the driver's journal says what it does instead.
 WOULD = ("Hestia démarrerait", "Hestia arrêterait", "Hestia couperait", "Hestia ne démarrerait pas",
          "Hestia demanderait", "Hestia vous préviendrait")
+
+
+SAFETY_WORDS = {"alarme": "Hestia a éteint le thermostat du poêle : le poêle était en alarme.",
+                "surchauffe": "Hestia a éteint le thermostat du poêle : la pièce était trop chaude.",
+                "muet": "Hestia a éteint le thermostat du poêle : le poêle ne répondait pas.",
+                "brasier": "Hestia a éteint le thermostat du poêle : le brasier est à nettoyer."}
+
+
+def _safety(stove: dict, thermostat: dict | None, mode: str, copy: bool) -> dict | None:
+    """Hestia's safety, for the stove's card (1.2.0b31, Frank, 15 December: « rien ne m'empêche ni m'indique cette
+    sécurité, j'ai pu actionner le bouton allumer, et le poêle s'est quand même lancé puis arrêté… je devrais pouvoir
+    débrayer cette sécurité depuis la carte »). With « Par Hestia », the stove's thermostat off means Hestia stops the
+    stove as soon as it burns: the card says so, and its « Allumer » lifts the safety instead (the thermostat back to
+    heat, in boost; Hestia then lights the stove with its checks). Not while the stove is still in alarm, nor for the
+    fire pot (« J'ai nettoyé » lifts that one), nor for a copy."""
+    if mode != "entier" or copy or not thermostat or thermostat.get("mode") != "off":
+        return None
+    lock = ((stove.get("pilote") or {}).get("conduite") or {}).get("verrou")
+    alarm = stove.get("etat") == "alarme" or bool(stove.get("alarme"))
+    text = SAFETY_WORDS.get(lock, "Le thermostat du poêle est éteint.")
+    tail = (" Le poêle est encore en alarme : acquittez-la sur le poêle d’abord." if alarm
+            else " « J’ai nettoyé » le rallumera." if lock == "brasier"
+            else " Tant qu’il est éteint, Hestia arrête le poêle s’il s’allume. « Lever la sécurité » rallume le "
+                 "thermostat en boost, puis Hestia allume le poêle.")
+    target = thermostat.get("entite") or thermostat["id"]
+    out = {"raison": lock or "eteint", "texte": text + tail, "alarme": alarm, "brasier": lock == "brasier"}
+    if not alarm and lock != "brasier" and (stove.get("boutons") or {}).get("allumer"):
+        # The order the card's « Allumer » then sends, with the user's context: two calls on the stove's thermostat.
+        stove["boutons"] = {**stove["boutons"], "allumer": {
+            "service": "climate.set_hvac_mode", "entity_id": target, "donnees": {"hvac_mode": "heat"},
+            "puis": {"service": "climate.set_preset_mode", "entity_id": target, "donnees": {"preset_mode": "boost"}}}}
+    return out
 
 
 def _drive(snap, decision, stove, thermostat, memory, events, now, copy) -> tuple[list, list, dict, float | None]:

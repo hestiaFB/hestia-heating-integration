@@ -231,7 +231,12 @@ def drive(decision: dict, stove: dict, thermostat: dict | None, pilot_mem: dict,
         cut = (decision.get("texte") or "").split(" Le pilote ", 1)[0]
         if mode != "off":
             run.thermostat("turn_off")
-        run.say("alarme", "Poêle coupé", cut + " Hestia a éteint son thermostat et arrête le poêle.", lasting=True)
+        # 1.2.0b31 (Frank, 15 December: A02, the tank empty; « rien ne m'empêche ni m'indique cette sécurité »): the cut
+        # is a lock too, so that the card and the stove's sentence say it, and say how to lift it. The simulator keeps
+        # no lock.
+        mem.update(verrou=None if run.blank else "alarme" if "en alarme" in cut else "surchauffe", verrou_off=None)
+        run.say("alarme", "Poêle coupé", cut + " Hestia a éteint son thermostat et arrête le poêle. Pour le relancer : "
+                "réglez la cause, puis « Lever la sécurité » sur la carte du poêle.", lasting=True)
         run.log(f"Hestia coupe le poêle : {_lower(cut)}")
         _stop_begin(mem, now)
     elif action == "arreter" and before not in ("arreter", "couper"):

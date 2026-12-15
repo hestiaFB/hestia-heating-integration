@@ -1117,6 +1117,39 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
             await c.async_answer("peut-etre")
         self.assertTrue(await hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_the_card_says_hestia_s_safety_and_lifts_it(self):
+        """1.2.0b31 (Frank, 15 December: « rien ne m'empêche ni m'indique cette sécurité… je devrais pouvoir débrayer
+        cette sécurité depuis la carte »): the stove's thermostat off with « Par Hestia » is said on the card, and its
+        « Allumer » switches the thermostat on again, in boost, instead of lighting a stove Hestia would stop."""
+        entry, c = await self._whole_mode("sensor.poele_status", "climate.poele")
+        hass = self.hass
+        hass.states.async_set("climate.vt_poele", "off", {**hass.states.get("climate.vt_poele").attributes})
+        await asyncio.sleep(1.5)
+        await hass.async_block_till_done()
+        safety = c.data["poele"]["securite"]
+        self.assertEqual(safety["raison"], "eteint")
+        self.assertFalse(safety["alarme"])
+        self.assertIn("Hestia arrête le poêle s’il s’allume", safety["texte"])
+        self.sent.clear()
+        self.assertEqual(await c.async_stove_button("allumer"), {"ok": True, "erreur": None})
+        self.assertEqual([s for s in self.sent if s[0] == "climate"], [
+            ("climate", "set_hvac_mode", {"entity_id": "climate.vt_poele", "hvac_mode": "heat"}),
+            ("climate", "set_preset_mode", {"entity_id": "climate.vt_poele", "preset_mode": "boost"})])
+        # Still in alarm: nothing sent, the card says to acknowledge it on the stove first.
+        self.sent.clear()
+        c.data["poele"]["securite"]["alarme"] = True
+        with self.assertRaises(ValueError) as said:
+            await c.async_stove_button("allumer")
+        self.assertIn("encore en alarme", str(said.exception))
+        self.assertEqual(self.sent, [])
+        # The thermostat on again: no safety.
+        hass.states.async_set("climate.vt_poele", "heat", {**hass.states.get("climate.vt_poele").attributes,
+                                                           "preset_mode": "boost"})
+        await asyncio.sleep(1.5)
+        await hass.async_block_till_done()
+        self.assertIsNone(c.data["poele"]["securite"])
+        self.assertTrue(await hass.config_entries.async_unload(entry.entry_id))
+
     async def test_flame_plus_one_goes_to_the_front_fan(self):
         """1.0, Réglages « Ventilation »: the level the driver chose, through the profile's own fan setting."""
         entry, c = await self._whole_mode("sensor.poele_status", "climate.poele")
