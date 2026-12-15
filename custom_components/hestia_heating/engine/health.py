@@ -147,6 +147,9 @@ def check(facts: dict, mem: dict | None, now: datetime) -> tuple[list[dict], dic
             mem.pop(subject, None)
             if kept.get("dit") and not quiet:
                 orders.append({"geste": "effacer", "sujet": "sante_" + subject})
+                if subject == "reservoir" and tank.get("leve"):
+                    # Lifted by a new start (1.2.0b32): the notice goes, no « réglé » about a stop long over.
+                    continue
                 orders.append({"geste": "notifier", "sujet": "sante_" + subject + "_regle", "titre": f"{TITLE} : réglé",
                                "texte": RESOLVED[subject], "actions": [], "persistante": False})
     return shown, mem, orders

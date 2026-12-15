@@ -98,7 +98,7 @@ def build(snap: dict) -> dict:
         bags = granules.bags_of(pellets, chosen_g.get("poids_sac"))
         # The tank empty, seen from the smoke (1.1.0b9): no pellet is counted while in doubt.
         tank_memory, stove["reservoir"] = tank.watch((snap.get("granules_memoire") or {}).get("reservoir"), stove, now)
-        counted = {**stove, "etat": "vide"} if stove["reservoir"] and stove["etat"] == "chauffe" else stove
+        counted = {**stove, "etat": "vide"} if (stove["reservoir"] or {}).get("texte") and stove["etat"] == "chauffe" else stove
         pellet_memory = granules.advance(snap.get("granules_memoire"), counted, bags, now, raw_stove["profile"].rates,
                                          (pellets or {}).get("debut_saison"))
         pellet_memory["reservoir"] = tank_memory

@@ -14,7 +14,7 @@ learnt yet. Then, the stove in « chauffe », the flame unchanged for `reservoir
   and already half of it down: « Réservoir vide ? »; never while the smoke still climbs (a third of the gap or more
   in 10 minutes: a stove warming up after a start, 1.2.0b19);
 - the doubt stays while the stove stops by itself (it said nothing), and goes when the stove burns again with its
-  smoke back near its usual level (the tank filled).
+  smoke back near its usual level (the tank filled), or, without a word, at the next start (1.2.0b32).
 
 `reservoir_ecart_c` at 0: never (a stove whose smoke says nothing of this). The pellets are not counted while in doubt.
 """
@@ -54,7 +54,13 @@ def watch(memory: dict | None, stove: dict | None, now: datetime) -> tuple[dict,
     if state != "chauffe" or not isinstance(flame, int) or smoke is None:
         # Not burning steadily: no reading; a doubt stays while the stove stops by itself.
         mem.update(flamme=None, flamme_a=None, releves=[])
-        if doubt and state not in ("eteint", "extinction", "alarme", "inconnu", "allumage", "nettoyage"):
+        if doubt and state == "allumage":
+            # 1.2.0b32 (Frank, 15 December: « je viens de recevoir le message que les fumées sont bien revenues, mais
+            # le problème était d'hier soir »): a new start after the stop means someone dealt with it (the tank
+            # filled, the alarm acknowledged). The doubt goes at once, without « réglé » the next hour.
+            mem["doute"] = None
+            return mem, {"leve": "allumage"}
+        if doubt and state not in ("eteint", "extinction", "alarme", "inconnu", "nettoyage"):
             doubt = None
         mem["doute"] = doubt
         return mem, _shown(doubt, stove)
