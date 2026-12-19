@@ -1,5 +1,18 @@
 # Changements
 
+## 1.2.0b33 — Prête pour la première stable
+
+Une bêta de finition avant la 1.3.0 : rien ne change dans la conduite du poêle ni dans les plannings.
+
+### Nouveautés
+- **Télécharger les diagnostics** (Paramètres → Appareils et services → Hestia Heating → ⋮) : un fichier à joindre à une issue, qui dit ce que Hestia a trouvé (thermostats, poêle et son profil), ce que son pilote a fait (ses 30 dernières lignes de journal) et la surveillance. Sans vos prix, votre lieu, votre téléphone, votre surface ni vos plannings.
+- **Une icône pour chaque entité**, qui suit son état (le poêle éteint, en chauffe, en alarme ; la pièce en chauffe ; le brasier à nettoyer).
+
+### Améliorations
+- L’écran d’ajout de l’intégration ne dit plus « Elle ne commande rien » : elle ne commande rien que vous ne lui ayez confié (plannings « En pause », pilote sur « Conseil » au départ).
+- README et cahier des charges à jour : le Bilan, Ma maison, le gaz, la sécurité du poêle sur la carte, les entités du brasier et des granulés, et la façon de joindre les diagnostics à une issue.
+- Les tests tournent aussi chaque lundi, pour voir tout de suite si une nouvelle version de Home Assistant casse quelque chose.
+
 ## 1.2.0b32 — Plus de « fumées revenues » le lendemain
 
 ### Corrections

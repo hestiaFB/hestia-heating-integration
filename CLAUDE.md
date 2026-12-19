@@ -36,7 +36,7 @@ python -m unittest discover -s tests -p 'test_*.py'
 cd frontend && npm ci && npm run validate
 cd card && npm ci && npm run validate
 ```
-Node 22. La CI lance aussi `hassfest` et la validation HACS. `card/scripts/test-loading.mjs` (copie du socle) ne connaît encore que les cartes de Weather et Confort : ne pas le lancer ici.
+Node 22. La CI lance aussi `hassfest`, la validation HACS et `cd card && npm run test:loading` (la carte chargée et dessinée dans un navigateur ; copie du socle, qui connaît la carte Chauffage depuis la 1.2.0b33).
 
 ## Publier
 - **Pas de tag, de release ni de push sur `main` sans l'accord de Frank.** Travailler sur une branche, ouvrir une PR.

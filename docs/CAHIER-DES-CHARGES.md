@@ -106,6 +106,10 @@ Peu d’entités, aux identifiants stables (`<entrée>_<clé>`, jamais changés 
 | Flamme du poêle | `poele_flamme` | 1 à 5 (selon le profil) ; en attribut la flamme demandée par le thermostat |
 | Alarme du poêle | `poele_alarme` | oui / non, avec le texte du poêle |
 | Granulés | `poele_granules_jours` | jours restants au rythme de la saison |
+| Granulés brûlés | `poele_granules_brules` | kilos brûlés depuis l’installation, jamais remis à zéro (pour la page Énergie) |
+| Énergie du poêle | `poele_energie` | kWh utiles de ces granulés, à déclarer dans la page Énergie |
+| Brasier | `poele_brasier` | kilos brûlés depuis le dernier nettoyage |
+| Brasier à nettoyer | `poele_brasier_a_nettoyer` | oui au-delà du seuil, inconnu tant qu’aucun nettoyage n’a été dit |
 | Prochain confort (une par thermostat d’un planning Hestia, 1.2.0b23) | `prochain_confort_<thermostat>` | l’heure du prochain passage en confort ou en boost ; en attributs : `planning`, `niveau`, `preset`, et `pourquoi` quand elle est vide |
 
 **Prochain confort, pour un outil de préchauffe (1.2.0b23).** Intelligent Heating Pilot (IHP) apprend combien de temps une pièce met à chauffer et allume plus tôt pour qu’elle soit chaude à l’heure. Il lisait l’heure dans un planning Scheduler ; avec les plannings Hestia, il la lit dans ce capteur, sa « source de réveil ». Le capteur donne l’heure où le planning remonte en confort ou en boost depuis éco ou hors gel (pas le passage de boost à confort, déjà chaud), sur les trois jours qui viennent. Il n’est rempli que si Hestia envoie lui-même ce changement : planning actif, « Hestia change son mode » allumé, thermostat non recopié et pas tenu par un planning Scheduler allumé ; sinon il est vide et `pourquoi` dit la raison. Il ne fait rien d’autre : Hestia ne change rien à ses plannings ni à ses envois, et un confort mis en avance par IHP n’est pas défait, puisque Hestia n’envoie qu’au moment de chaque changement. Réglage d’IHP : « Entités Scheduler » vide, ce capteur en source de réveil, préréglage cible « comfort ».
@@ -116,7 +120,9 @@ Peu d’entités, aux identifiants stables (`<entrée>_<clé>`, jamais changés 
 - `maison()` : l’état de la maison en une phrase et ses chiffres.
 - `add_listener(update, brick="hestia_energy")` : prévenir une brique abonnée, qui apparaît alors « reliée » des deux côtés.
 
-Dans la version 1, une méthode s’ajoute, ne se renomme ni ne se retire. Le contrat est décrit dans [technique.md](technique.md) ; la ligne reste à ajouter au tableau des interfaces d’`ECOSYSTEME.md`.
+Dans la version 1, une méthode s’ajoute, ne se renomme ni ne se retire. Le contrat est décrit dans [technique.md](technique.md) et dans le tableau des interfaces d’`ECOSYSTEME.md`.
+
+**Les diagnostics** (1.2.0b33). « Télécharger les diagnostics », sur l’intégration dans Home Assistant, donne en un fichier à joindre à une issue : la version, les réglages (sans les prix, le lieu, le téléphone, la surface ni les plannings), les thermostats et le poêle trouvés (leurs entités et leur profil), le mode du pilote et ses 30 dernières lignes de journal, la surveillance, le nombre de plannings et leur état, la durée du dernier calcul. Ni nom de planning, ni heure, ni relevé de compteur. Chaque entité a aussi son icône (`icons.json`), qui suit son état.
 
 ## Le profil de poêle
 
@@ -458,7 +464,8 @@ Les questions laissées ouvertes par la maison de référence, tranchées par Fr
 
 ## La suite
 
+- La première stable (1.3.0) : après une semaine en « Par Hestia » sans souci à la maison de référence (pas d’arrêt imprévu, pas d’ordre refusé, moins de 18 écritures par jour au poêle), sur la dernière bêta. Ce critère remplace la semaine d’accord du simulateur, qui ne tourne pas en « Par Hestia ».
 - Les boutons Allumer et Éteindre de la page du poêle (la carte du poêle les a déjà).
+- L’anticipation de la saison douce : allumer assez tôt, apprendre des Oui et des Non.
 - Les autres profils de poêle (Palazzetti, Fumis, Rika, Edilkamin, MCZ…), un par un.
-- Hestia Énergie qui lit Chauffage pour le bilan en euros.
-- L’onglet et les cartes en anglais.
+- L’onglet et les cartes en anglais (Réglages de l’intégration et entités le sont déjà).

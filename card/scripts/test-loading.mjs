@@ -27,6 +27,10 @@ const server = createServer((req, res) => {
 server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 let currentBundle = bundles[0];
+const EXTRA_TAGS = {
+  comfort: ['hestia-comfort-home-card', 'hestia-comfort-card-editor'],
+  heating: ['hestia-heating-card-editor'],
+};
 const engines = process.env.HESTIA_TEST_FIREFOX ? [chromium, firefox] : [chromium];
 try {
   for (const engine of engines) {
@@ -34,9 +38,10 @@ try {
     try {
       for (const bundle of [...bundles]) {
         currentBundle = bundle;
-        const tags = bundle.includes('weather') ? ['hestia-weather-card'] : [
-          'hestia-comfort-card', 'hestia-comfort-home-card', 'hestia-comfort-card-editor',
-        ];
+        // Each brick's card, from its bundle's name (hestia-<brick>-card.js), and the other elements it defines.
+        const brick = bundle.match(/hestia-([a-z]+)-card\.js$/)?.[1] ?? (bundle.includes('weather') ? 'weather' : 'comfort');
+        const main = `hestia-${brick}-card`;
+        const tags = [main, ...(EXTRA_TAGS[brick] ?? [])];
         for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
           const context = await browser.newContext({ viewport });
           const errors = [];
@@ -58,13 +63,13 @@ try {
               const response = page.waitForResponse(r => r.url().includes('/card.js'));
               await page.evaluate(() => { window.cardImport = import('/card.js?v=test'); });
               await response;
-              assert.deepEqual(await page.evaluate(() => ({ tags: customElements.get('hestia-weather-card') || customElements.get('hestia-comfort-card'), lit: window.litElementVersions })), { tags: undefined, lit: undefined }, 'Neither Lit nor the card executes early');
+              assert.deepEqual(await page.evaluate(main => ({ tags: customElements.get(main), lit: window.litElementVersions }), main), { tags: undefined, lit: undefined }, 'Neither Lit nor the card executes early');
             }
             await page.addScriptTag({ url: `${origin}/polyfill.js` });
             await page.evaluate(() => customElements.define('home-assistant', class extends HTMLElement {}));
             if (!early) await page.evaluate(() => { window.cardImport = import('/card.js?v=test'); });
             // A gate stuck on the old registry must fail promptly, not hang the suite.
-            await page.waitForFunction(() => !!customElements.get('hestia-weather-card') || !!customElements.get('hestia-comfort-card'));
+            await page.waitForFunction(main => !!customElements.get(main), main);
             await page.evaluate(() => window.cardImport);
             cachedLoads += await page.evaluate(() => Number(performance.getEntriesByType('resource').some(r => r.name.includes('/card.js?v=test') && r.transferSize === 0)));
             await page.evaluate(async tags => {

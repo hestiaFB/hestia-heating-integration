@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Set up Hestia Heating",
-        "description": "Hestia Heating reads your thermostats (Versatile Thermostat first), your pellet stove and your schedules, and says what heats, why and what comes next. **It controls nothing.**\n\nEverything else is set in the Heating tab of the Hestia-FB panel."
+        "description": "Hestia Heating reads your thermostats (Versatile Thermostat first), your pellet stove and your schedules, and says what heats, why and what comes next. **It controls nothing you have not handed over**: its schedules start « Paused », its stove pilot on « Advice ».\n\nEverything else is set in the Heating tab of the Hestia-FB panel."
       }
     },
     "abort": {
