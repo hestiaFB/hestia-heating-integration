@@ -4,6 +4,7 @@ entities and its interface, and never calls a service. Skipped without Home Assi
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import datetime, time, timedelta
 from pathlib import Path
 import sys
@@ -345,6 +346,20 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertIn(f"{entry.entry_id}_piece_bureau_en_chauffe", unique)
         self.assertEqual(self.calls, [], "nothing is sent while the planning Hestia does not command")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
+    async def test_the_diagnostics_say_what_was_found_without_what_is_private(self):
+        from custom_components.hestia_heating.diagnostics import async_get_config_entry_diagnostics
+        entry, c = await self._setup()
+        await c.async_set_settings({"prix_kwh": 0.25, "surface_chauffee": 120})
+        d = await async_get_config_entry_diagnostics(self.hass, entry)
+        self.assertEqual(d["reglages"]["prix_kwh"], "**REDACTED**")
+        self.assertEqual(d["reglages"]["surface_chauffee"], "**REDACTED**")
+        self.assertIn("climate.vt_poele", {t["entity_id"] for t in d["trouve"]["thermostats"]})
+        self.assertEqual(d["trouve"]["poele"]["profil"], c.found.stove["profile"].id)
+        self.assertEqual(d["pilote"]["mode"], "ombre")
+        self.assertTrue(d["pret"])
+        json.dumps(d)                           # the file Home Assistant writes
+        self.assertEqual(self.calls, [], "the diagnostics send nothing")
 
     async def test_a_change_of_a_thermostat_is_followed(self):
         entry, c = await self._setup()

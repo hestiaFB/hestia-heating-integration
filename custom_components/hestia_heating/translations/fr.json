@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Activer Hestia Chauffage",
-        "description": "Hestia Chauffage lit vos thermostats (Versatile Thermostat d’abord), votre poêle à granulés et votre planning, et dit qui chauffe, pourquoi et ce qui vient ensuite. **Elle ne commande rien.**\n\nTout se règle ensuite dans l’onglet Chauffage du panneau Hestia-FB."
+        "description": "Hestia Chauffage lit vos thermostats (Versatile Thermostat d’abord), votre poêle à granulés et votre planning, et dit qui chauffe, pourquoi et ce qui vient ensuite. **Elle ne commande rien que vous ne lui ayez confié** : ses plannings commencent « En pause », son pilote du poêle sur « Conseil ».\n\nTout se règle ensuite dans l’onglet Chauffage du panneau Hestia-FB."
       }
     },
     "abort": {

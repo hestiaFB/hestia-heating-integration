@@ -1,6 +1,6 @@
 """Hestia Heating (« Hestia Chauffage »): the heating and cooling of the house, read from the thermostats already
-there (Versatile Thermostat first), the pellet stove through its profile, and the planning. Version 0.1 commands
-nothing: no service call, no setting changed in another integration."""
+there (Versatile Thermostat first), the pellet stove through its profile, and the planning. It commands only what
+the person hands over (a planning set to « Actif », the stove's pilot), within the limits written in CLAUDE.md."""
 from homeassistant.const import Platform
 from homeassistant.helpers import config_validation as cv
 

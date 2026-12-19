@@ -24,3 +24,15 @@ class VersionFollowsManifest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IconsFollowEntities(unittest.TestCase):
+    def test_every_entity_named_in_strings_has_an_icon(self):
+        base = BRICK
+        named = json.loads((base / "strings.json").read_text(encoding="utf-8"))["entity"]
+        icons = json.loads((base / "icons.json").read_text(encoding="utf-8"))["entity"]
+        for platform, keys in named.items():
+            for key, words in keys.items():
+                self.assertIn(key, icons.get(platform, {}), f"{platform}.{key} has no icon")
+                for state in (words.get("state") or {}):
+                    self.assertIn(state, icons[platform][key].get("state", {}), f"{platform}.{key}: {state}")

@@ -14,8 +14,10 @@ Un onglet **Chauffage** dans le panneau Hestia-FB :
 - **Pièces** : un tableau de vos pièces, puis une page par pièce avec son planning, ses thermostats (« Hestia change son mode », ce qui chauffe la pièce, la montrer ou non) et ce que Hestia y lit.
 - **Poêle** : une page en quatre onglets. Maintenant (chaque entité lue, ce que Hestia y a changé, le journal du jour), Conduite (la flamme et la ventilation en Automatique ou en Manuel, l’ÉCO Stop, qui allume et éteint le poêle), Granulés et brasier (avec « J’ai nettoyé »), Avancé (tous les chiffres du pilote).
 - **Planning** : la liste de vos plannings. Un planning, c’est une semaine en couleurs (tous les jours pareils, semaine et week-end, ou jour par jour) et les thermostats qu’il règle, « En pause » ou « Actif ». Les plannings de Scheduler sont lus, et se reprennent dans Hestia en un clic.
-- **Réglages** : ce qui vaut pour toute la maison (ce qui chauffe chez vous, sa température, les prix, le téléphone). Un **guide** en cinq étapes passe tout en revue.
+- **Réglages** : ce qui vaut pour toute la maison (ce qui chauffe chez vous, sa température, les prix, le téléphone). Un **guide** en cinq étapes passe tout en revue. Ce que la fiche « Ma maison » du panneau sait déjà (surface, époque, murs, chauffage principal) est repris, sans rien effacer de vos réglages.
 - **Extensions** : les intégrations que la brique lit.
+
+Sur la carte maison, un **Bilan** (hier, 7 jours, 30 jours) note la semaine de A à G : ce que le chauffage a coûté, qui a chauffé, les pièces trop froides et les radiateurs qui ont chauffé pour rien, avec au plus trois conseils chiffrés en euros.
 
 Et une **carte** pour vos tableaux de bord, sous quatre formes :
 
@@ -32,7 +34,7 @@ La carte d’une pièce et celle du poêle sont une **horloge de 24 heures** : l
 
 Sous le nom du poêle, une phrase dit ce qu’il fait, dans la couleur de son état (« Consigne atteinte, le poêle entretient », « 21,5 °C vers 18 h 30 », « Brasier à nettoyer »…) ; la page Poêle commence par elle. Le poêle et une pièce ont aussi une version compacte, environ deux fois moins haute.
 
-La carte d’une pièce a les modes de son thermostat (Hors gel, Éco, Confort, Boost) : c’est vous qui choisissez, la carte les envoie depuis votre navigateur, comme la carte thermostat de Home Assistant. La carte du poêle a deux boutons, Éteindre (ou Allumer) et J’ai nettoyé, et, dans « Le feu et les réglages », la flamme (Auto ou une puissance), la ventilation et l’ÉCO Stop, envoyés de la même façon ; ils sont grisés sur un poêle recopié d’une autre maison.
+La carte d’une pièce a les modes de son thermostat (Hors gel, Éco, Confort, Boost) : c’est vous qui choisissez, la carte les envoie depuis votre navigateur, comme la carte thermostat de Home Assistant. La carte du poêle a deux boutons, Éteindre (ou Allumer) et J’ai nettoyé ; quand Hestia a mis le poêle en sécurité (alarme, pièce trop chaude), la carte le dit et « Allumer » devient « Lever la sécurité et allumer », et, dans « Le feu et les réglages », la flamme (Auto ou une puissance), la ventilation et l’ÉCO Stop, envoyés de la même façon ; ils sont grisés sur un poêle recopié d’une autre maison.
 
 Elle publie aussi quelques entités (l’état de la maison, de chaque pièce et du poêle, la flamme, l’alarme, les jours de granulés, les kilos brûlés, l’énergie du poêle à déclarer dans la page Énergie, le brasier à nettoyer) pour vos automatisations. Le détail est dans [docs/technique.md](docs/technique.md).
 
@@ -40,7 +42,7 @@ Elle publie aussi quelques entités (l’état de la maison, de chaque pièce et
 
 - **Vos thermostats** : Versatile Thermostat d’abord (consigne, demande, puissance, fenêtre, délestage), et tout thermostat ou clim de Home Assistant.
 - **Votre poêle à granulés**, par un profil : Micronova par Agua IOT pour commencer. Les autres poêles viendront un par un.
-- **Suivi Stock Pellet** pour les granulés, **Scheduler** pour les pièces qui le suivent, **Hestia Weather** pour le froid à venir, **Hestia Énergie** pour le prix de l’électricité. Chacun est facultatif.
+- **Suivi Stock Pellet** pour les granulés, **Scheduler** pour les pièces qui le suivent, **Hestia Weather** pour le froid à venir et les degrés-jours, **Hestia Énergie** pour le prix de l’électricité et le gaz (Hestia Chauffage en tire la part qui chauffe). Chacun est facultatif.
 
 Tout est trouvé seul et rangé par pièce, d’après les pièces de Home Assistant.
 
@@ -57,14 +59,19 @@ L’onglet Chauffage apparaît dans le panneau Hestia-FB.
 Hestia Chauffage rejoint [Hestia Weather](https://github.com/hestiaFB/hestia-weather-integration), [Hestia Confort](https://github.com/hestiaFB/hestia-comfort-integration) et [Hestia Énergie](https://github.com/hestiaFB/hestia-energy-integration) dans le panneau « Hestia-FB » de Home Assistant. Chaque brique reste utile seule ; reliées, elles se parlent :
 
 - Hestia Weather lui donne le froid à venir, pour démarrer plus tôt ou pas du tout.
-- Hestia Énergie affiche ce que coûte chaque source de chaleur.
+- Hestia Énergie affiche ce que coûte chaque source de chaleur, et lui donne le gaz brûlé, en direct.
 - Hestia Confort lit l’état réel du chauffage de chaque pièce.
 
 ## Ce qui viendra ensuite
 
-- **D’autres conseils** : quand le poêle chauffe moins cher que l’électrique.
-- **Les boutons Allumer et Éteindre** de la page du poêle.
+- **Une première version stable** (1.3.0), après une semaine d’essai sans souci dans la maison de référence.
+- **La saison douce qui anticipe** : allumer assez tôt, en apprenant de vos réponses.
+- **Les boutons Allumer et Éteindre** de la page du poêle (la carte les a déjà).
 - **D’autres poêles** : un profil par intégration, après Micronova Agua IOT.
+
+## Un souci ?
+
+Ouvrez une [issue](https://github.com/hestiaFB/hestia-heating-integration/issues) et joignez-y les diagnostics : Paramètres → Appareils et services → Hestia Heating → ⋮ → **Télécharger les diagnostics**. Le fichier dit ce que Hestia a trouvé et ce que le pilote a fait, sans vos prix, votre lieu ni vos plannings.
 
 ## Licence
 

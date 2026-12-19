@@ -1,0 +1,19 @@
+{
+  "entity": {
+    "sensor": {
+      "maison_etat": {"default": "mdi:home-thermometer", "state": {"chauffe": "mdi:radiator", "rafraichit": "mdi:snowflake", "repos": "mdi:home-thermometer-outline", "arret": "mdi:radiator-off", "inconnu": "mdi:help-circle-outline"}},
+      "poele_etat": {"default": "mdi:fireplace", "state": {"eteint": "mdi:fireplace-off", "allumage": "mdi:fire-circle", "chauffe": "mdi:fireplace", "nettoyage": "mdi:broom", "extinction": "mdi:fire-off", "alarme": "mdi:alert-circle", "inconnu": "mdi:help-circle-outline"}},
+      "poele_flamme": {"default": "mdi:fire"},
+      "poele_granules_jours": {"default": "mdi:sack"},
+      "poele_granules_brules": {"default": "mdi:sack-percent"},
+      "poele_energie": {"default": "mdi:fire"},
+      "poele_brasier": {"default": "mdi:pot-steam-outline"},
+      "prochain_confort": {"default": "mdi:clock-start"}
+    },
+    "binary_sensor": {
+      "poele_alarme": {"default": "mdi:fireplace", "state": {"on": "mdi:fire-alert"}},
+      "piece_en_chauffe": {"default": "mdi:radiator-off", "state": {"on": "mdi:radiator"}},
+      "poele_brasier_a_nettoyer": {"default": "mdi:pot-outline", "state": {"on": "mdi:pot-steam"}}
+    }
+  }
+}

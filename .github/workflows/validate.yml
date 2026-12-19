@@ -7,6 +7,9 @@ on:
     tags: ["v*"]
   pull_request:
     branches: [main]
+  # Every Monday night, as Hestia Énergie: a new Home Assistant or HACS rule that breaks the brick shows within a week.
+  schedule:
+    - cron: "0 3 * * 1"
 
 permissions:
   contents: read
@@ -52,6 +55,11 @@ jobs:
       - run: npm run validate
         working-directory: card
       - run: git diff --exit-code -- custom_components/hestia_heating/frontend/hestia-heating-card.js
+      # The card loads and draws in a browser with Home Assistant's own scoped registry (socle test, 1.2.0b33).
+      - run: npx playwright install --with-deps chromium
+        working-directory: card
+      - run: npm run test:loading
+        working-directory: card
   hassfest:
     runs-on: ubuntu-latest
     steps:
