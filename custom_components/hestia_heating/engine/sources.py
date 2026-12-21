@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from . import extensions
+
 VT = "versatile_thermostat"
 # A stove named in an entity, a device or a thermostat (« thermostat_poele », « Poêle du salon », « Pellet stove »).
 STOVE_NAME = re.compile(r"po[eê]le|pellet|granul|stove|kachel|ofen", re.I)
@@ -216,6 +218,14 @@ def read(climate: dict) -> dict:
         "prereglages_dispo": [str(m) for m in attrs.get("preset_modes") or [] if m not in (None, "none")],
         "vt": vt,
         "energie_stat": climate.get("energie"),
+        # 1.4.0b1: what Versatile Thermostat says beyond its mode, and the extensions read on it (engine/extensions.py).
+        "derogation": extensions.derogation(attrs) if vt else None,
+        "force": extensions.forced(attrs) if vt else None,
+        "muets": extensions.silent(attrs) if vt else [],
+        "regulation": extensions.regulation(attrs) if vt else None,
+        "energie_vt_kwh": extensions.total_energy(attrs) if vt else None,
+        "smartpi": climate.get("smartpi"),
+        "ihp": climate.get("ihp"),
         "granules_stat": None,
         "vu": climate.get("vu"),
     }

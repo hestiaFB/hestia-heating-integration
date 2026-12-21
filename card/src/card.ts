@@ -40,7 +40,7 @@ type Room={id:string;nom:string;temperature:number|null;consigne:number|null;eta
  ihp?:Preheat|null};
 type Learnt={entite:string;sur:boolean;etape:string;gain_h:number|null;garde_h:number|null;reagit_min:number|null;attend:string|null;mises_a_jour?:number|null};
 type Preheat={entite:string;actif:boolean;demarrage:string|null;cible:string|null;pente:number|null;pente_cible:number|null;
- temps_mort_min:number|null;confiance:number|null;lit_hestia:boolean};
+ temps_mort_min:number|null;confiance:number|null;lit_hestia?:boolean|null};
 type Order={service:string;entity_id:string;donnees?:Record<string,unknown>};
 type FirePot={kg:number|null;seuil_kg:number;a_nettoyer:boolean;bientot?:boolean;texte:string;jours?:number|null};
 type Use={debit_kg_h:number;kg_jour:number;kg_saison:number;prix_kg:number|null;cout_jour:number|null;cout_heure:number|null;brasier?:FirePot};
@@ -1139,7 +1139,7 @@ class HestiaHeatingCard extends LitElement {
   }
   const st=this._ihpStart(r),i=r.ihp;
   if(st&&i)out.push({texte:`IHP démarre la chauffe à ${isoWhen(st,v.planning.jour)} pour ${i.cible?isoWhen(i.cible,v.planning.jour):'le confort'}${i.confiance!=null&&i.confiance<50?' (heure encore incertaine)':''}.`,ton:'',cls:'ihp'});
-  if(i&&!i.lit_hestia)out.push({texte:'IHP ne lit pas le planning Hestia : il vise une autre heure.',ton:'alert',cls:'alert'});
+  if(i&&i.lit_hestia===false)out.push({texte:'IHP ne lit pas le planning Hestia : il vise une autre heure.',ton:'alert',cls:'alert'});
   return out;
  }
  private _vtLines(v:View,r:Room){

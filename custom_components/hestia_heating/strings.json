@@ -67,6 +67,9 @@
       "poele_alarme": {
         "name": "Alarme du poêle"
       },
+      "piece_poele_chauffe": {
+        "name": "{piece} chauffée par le poêle"
+      },
       "piece_en_chauffe": {
         "name": "{piece} en chauffe"
       },

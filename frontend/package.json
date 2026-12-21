@@ -1,6 +1,6 @@
 {
   "name": "hestia-heating-configuration",
-  "version": "1.2.0b33",
+  "version": "1.4.0b1",
   "private": true,
   "type": "module",
   "scripts": {

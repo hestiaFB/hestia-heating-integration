@@ -13,6 +13,7 @@
     "binary_sensor": {
       "poele_alarme": {"default": "mdi:fireplace", "state": {"on": "mdi:fire-alert"}},
       "piece_en_chauffe": {"default": "mdi:radiator-off", "state": {"on": "mdi:radiator"}},
+      "piece_poele_chauffe": {"default": "mdi:fireplace-off", "state": {"on": "mdi:fireplace"}},
       "poele_brasier_a_nettoyer": {"default": "mdi:pot-outline", "state": {"on": "mdi:pot-steam"}}
     }
   }

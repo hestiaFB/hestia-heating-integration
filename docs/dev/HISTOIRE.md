@@ -62,6 +62,15 @@ La v0.1 ne commandait rien. Les versions, et la suite proposée :
 
 ## Décisions prises
 
+Le 21 décembre 2026 (1.4.0b1) :
+
+- Frank veut enrichir les radiateurs électriques avec Versatile Thermostat (ce qui n’était pas encore lu) et deux extensions facultatives, SmartPI (`vtherm_smartpi`) et Intelligent Heating Pilot. Une étude, une maquette, puis une maquette qui fait tourner la vraie carte avant et après ; « tout me convient, passe en 1.4.0b1 ».
+- Chauffage les lit et ne leur envoie rien : une brique par décision, la pièce est apprise par eux, Hestia la dit en mots. SmartPI se trouve par le capteur de diagnostic que nomme le Versatile Thermostat (son bloc `live` n’est pas enregistré par le recorder : la valeur du moment seulement), IHP par ses entrées (le thermostat visé) et les identifiants de ses entités.
+- Une consigne changée à la main (dérogation de Versatile Thermostat) n’est plus effacée par le planning : le changement attend sa fin. Un préréglage temporisé ne l’arrête pas.
+- « Chauffe pour rien » se compte en minutes et sans l’heure d’une baisse de consigne.
+- Une entité par pièce « chauffée par le poêle », pour l’entité de perturbation de SmartPI.
+- Calendrier : 1.4.0b1 publiée comme bêta ; la stable 1.3.0 prévue après la semaine d’essai de la 1.2.0b33 est à redécider (la b33 seule, ou la 1.4.0 après son propre essai).
+
 Le 29 novembre 2026 :
 
 - Frank veut « plus de profondeur dans les conseils » et une note comme celle de Confort, pour connaître sa maison : comment elle chauffe, son inertie, les pièces bien ou mal chauffées, ce que ça coûte. Il n'existe pas de note officielle du chauffage seul. Le DPE (A à G, kWh d'énergie primaire par m² et par an) se calcule sur plan et compte aussi l'eau chaude et l'éclairage. Hestia donne donc une note « façon DPE, estimée », pour le chauffage seul et ramenée aux degrés-jours, sans jamais l'appeler DPE. Une maquette, puis ses choix : une petite note sur chaque carte pièce avec son Bilan dans le volet, les périodes Jour, Semaine et Mois, et les conseils seulement sur la carte maison, sans notification. Il demande aussi de ne pas toucher à l'horloge des cartes. Fait en 1.2.0b1 (`engine/bilan.py`). Le journal garde en plus les minutes de chauffe fenêtre ouverte. La surface se règle dans Réglages en attendant la fiche « Ma maison » du socle.

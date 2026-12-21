@@ -10,7 +10,9 @@ Each look, six checks, each a subject:
 - « ventilation »: the fan by Hestia (flamme + 1) still not at the level Hestia asked 15 minutes after its order;
 - « sonde »: the room's temperature, as the stove's thermostat reads it, unchanged for 2 hours while the stove burns;
 - « enregistrement »: a sensor of Hestia's own the house card counts from, not kept by the recorder;
-- « briques »: Hestia Weather or Hestia Énergie installed and in use, but not answering (for more than 10 minutes).
+- « briques »: Hestia Weather or Hestia Énergie installed and in use, but not answering (for more than 10 minutes);
+- « radiateurs » (1.4.0b1): a radiator a Versatile Thermostat drives that does not answer (its
+  `unavailable_underlying_entities`) for more than 10 minutes: the room may not heat, and nothing said so before.
 
 A subject true long enough is a « souci »: one line on the stove's card, and one notice, once (Home Assistant's
 notifications, and the phones of the notifier chosen in Réglages). When it is no longer true, the notice leaves Home
@@ -27,13 +29,14 @@ DOWN = timedelta(minutes=10)        # an entity unavailable this long, another b
 FAN_LATE = timedelta(minutes=15)    # the fan not at the level asked this long after Hestia's order
 FROZEN = timedelta(hours=2)         # the room's temperature unchanged this long while the stove burns
 TITLE = "Hestia Chauffage"
-SUBJECTS = ("reservoir", "indisponible", "ventilation", "sonde", "enregistrement", "briques")
+SUBJECTS = ("reservoir", "indisponible", "ventilation", "sonde", "enregistrement", "briques", "radiateurs")
 RESOLVED = {"reservoir": "Les fumées du poêle sont revenues à leur niveau : il a de nouveau des granulés.",
             "indisponible": "Les entités du poêle répondent de nouveau.",
             "ventilation": "La ventilation suit de nouveau ce que Hestia demande.",
             "sonde": "La température de la pièce du poêle bouge de nouveau.",
             "enregistrement": "Le recorder enregistre de nouveau les capteurs de Hestia.",
-            "briques": "Les autres briques Hestia répondent de nouveau."}
+            "briques": "Les autres briques Hestia répondent de nouveau.",
+            "radiateurs": "Les radiateurs répondent de nouveau à Versatile Thermostat."}
 
 
 def hour(at: datetime) -> str:
@@ -113,6 +116,17 @@ def _recorder(facts: dict) -> str | None:
             f"Retirez {plural(len(names), 'ce capteur', 'ces capteurs')} des exclusions du recorder.")
 
 
+def _radiators(facts: dict) -> str | None:
+    rows = [r for r in facts.get("radiateurs") or () if r.get("entites")]
+    if not rows:
+        return None
+    parts = [f"{r['piece']} ({_names(r['entites'])})" for r in rows]
+    many = sum(len(r["entites"]) for r in rows) > 1
+    return (f"{plural(len(rows), 'Dans la pièce', 'Dans les pièces')} {_names(parts)}, "
+            f"{'des radiateurs ne répondent' if many else 'un radiateur ne répond'} plus à Versatile Thermostat : "
+            f"la pièce ne chauffe peut-être pas.")
+
+
 def check(facts: dict, mem: dict | None, now: datetime) -> tuple[list[dict], dict, list[dict]]:
     """(the « soucis » to show, the memory to keep, the notices to send). `facts` is what the coordinator read (see
     the keys above); `mem` the memory of the last look: {subject: {depuis, texte, dit}}, the probe's last value and
@@ -125,7 +139,8 @@ def check(facts: dict, mem: dict | None, now: datetime) -> tuple[list[dict], dic
     seen = {"reservoir": (tank_at, tank["texte"], timedelta(0)) if tank_at and tank.get("texte") else None,
             "indisponible": _down(facts, now), "ventilation": _fan(facts, now), "sonde": _probe(facts, mem, now),
             "enregistrement": _seen("enregistrement", _recorder(facts), mem, now, timedelta(0)),
-            "briques": _seen("briques", " ".join(facts.get("briques") or ()) or None, mem, now, DOWN)}
+            "briques": _seen("briques", " ".join(facts.get("briques") or ()) or None, mem, now, DOWN),
+            "radiateurs": _seen("radiateurs", _radiators(facts), mem, now, DOWN)}
     quiet = bool(facts.get("copie"))
     shown, orders = [], []
     for subject in SUBJECTS:

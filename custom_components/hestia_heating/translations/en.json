@@ -67,6 +67,9 @@
       "poele_alarme": {
         "name": "Stove alarm"
       },
+      "piece_poele_chauffe": {
+        "name": "{piece} warmed by the stove"
+      },
       "piece_en_chauffe": {
         "name": "{piece} heating"
       },

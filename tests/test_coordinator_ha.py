@@ -308,6 +308,36 @@ class PlanningHestia(SendsThePlanning, HomeAssistantWithAHouse):
         self.assertIn("Thermostat poêle suit deux plannings", [t["titre"] for t in c.data["a_regler"]])
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_a_set_point_changed_by_hand_waits_for_its_end(self):
+        """1.4.0b1: Versatile Thermostat's « dérogation manuelle » would be cancelled by a preset: the change waits for
+        its end, said once in the journal, then goes."""
+        attrs = dict(self.hass.states.get("climate.vt_sejour").attributes)
+        self.hass.states.async_set("climate.vt_sejour", "heat", {**attrs, "temperature": 21.5, "timed_preset_manager": {
+            "is_active": True, "preset": "none", "is_manual_override": True, "end_time": "2026-12-21T16:00:00+01:00"}})
+        entry, c = await self._planning("climate.vt_sejour")
+        self.assertEqual(self.sent, [])
+        self.assertEqual(c.journal[-1]["statut"], "derogation")
+        said = len(c.journal)
+        c._build()
+        await self.hass.async_block_till_done()
+        self.assertEqual((self.sent, len(c.journal)), ([], said), "said once")
+        self.hass.states.async_set("climate.vt_sejour", "heat", attrs)
+        await self.hass.async_block_till_done()
+        c._build()
+        await self.hass.async_block_till_done()
+        self.assertEqual(self.sent, [("set_preset_mode", {"entity_id": "climate.vt_sejour", "preset_mode": "comfort"})])
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
+    async def test_a_timed_boost_does_not_hold_the_planning(self):
+        """A preset timed by Versatile Thermostat (not by hand) keeps the preset asked for: the change goes."""
+        attrs = dict(self.hass.states.get("climate.vt_sejour").attributes)
+        self.hass.states.async_set("climate.vt_sejour", "heat", {**attrs, "timed_preset_manager": {
+            "is_active": True, "preset": "boost", "original_preset": "eco", "is_manual_override": False,
+            "end_time": "2026-12-21T16:00:00+01:00"}})
+        entry, c = await self._planning("climate.vt_sejour")
+        self.assertEqual(self.sent, [("set_preset_mode", {"entity_id": "climate.vt_sejour", "preset_mode": "comfort"})])
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
     async def test_a_planning_that_cannot_be_read_is_refused_and_nothing_changes(self):
         entry, c = await self._setup()
         bad = {"plannings": {"a": {"nom": "A", "jours": "tous", "reste": "eco", "plages": [[["09:00", "08:00", "confort"]]],
@@ -360,6 +390,53 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertTrue(d["pret"])
         json.dumps(d)                           # the file Home Assistant writes
         self.assertEqual(self.calls, [], "the diagnostics send nothing")
+
+    async def test_smartpi_and_ihp_are_read_and_never_called(self):
+        """1.4.0b1: what SmartPI learnt of the bureau and IHP's next preheating, read on the bureau's room; nothing sent
+        to them, and the stove's « chauffée par le poêle » for SmartPI's perturbation."""
+        hass = self.hass
+        entities = er.async_get(hass)
+        attrs = dict(hass.states.get("climate.vt_bureau").attributes)
+        hass.states.async_set("climate.vt_bureau", "heat", {
+            **attrs, "vtherm_over_switch": {"function": "smartpi"}, "unavailable_underlying_entities": ["switch.radiateur_bureau"],
+            "specific_states": {**(attrs.get("specific_states") or {}), "regulation_diagnostics": "sensor.bureau_smartpi"}})
+        hass.states.async_set("sensor.bureau_smartpi", "stable", {"schema_version": 2, "live": {
+            "model": {"a": 0.08, "tau_min": 900, "deadtime_heat_s": 1200, "confidence": "ab_ok"},
+            "summary": {"step": "ready", "step_progress_percent": 100}}})
+        hass.config.components.update({"intelligent_heating_pilot"})
+        ihp = ConfigEntry(domain="intelligent_heating_pilot", title="IHP bureau", data={"vtherm_entity_id": "climate.vt_bureau"},
+                          options={}, unique_id=None, version=1, minor_version=1, source="user", discovery_keys={},
+                          subentries_data=None)
+        hass.config_entries._entries[ihp.entry_id] = ihp
+        for platform, key, state in (("sensor", "anticipated_start_time", "2026-12-21T06:40:00+01:00"),
+                                     ("sensor", "next_schedule_time", "2026-12-21T07:00:00+01:00"),
+                                     ("sensor", "global_learned_heating_slope", "1.7"), ("sensor", "dead_time", "25"),
+                                     ("sensor", "prediction_confidence", "80"), ("switch", "preheating_enabled", "on")):
+            e = entities.async_get_or_create(platform, "intelligent_heating_pilot", f"{ihp.entry_id}_{key}",
+                                             suggested_object_id=f"ihp_bureau_{key}")
+            hass.states.async_set(e.entity_id, state, {})
+        entry, c = await self._setup()
+        bureau = next(r for r in c.data["pieces"] if r["id"] == "bureau")
+        self.assertEqual((bureau["smartpi"]["gain_h"], bureau["smartpi"]["garde_h"], bureau["smartpi"]["reagit_min"]),
+                         (4.8, 15.0, 20))
+        self.assertEqual((bureau["ihp"]["pente"], bureau["ihp"]["temps_mort_min"], bureau["ihp"]["confiance"]), (1.7, 25, 80))
+        self.assertEqual(bureau["vt"]["muets"], ["switch.radiateur_bureau"])
+        self.assertEqual(bureau["vt"]["regulation"], "régulé par SmartPI")
+        rows = {r["id"]: r for r in c.data["extensions"]}
+        self.assertEqual((rows["vtherm_smartpi"]["trouve"], rows["intelligent_heating_pilot"]["trouve"]), (1, 1))
+        self.assertFalse([x for x in self.calls if x.get("domain") in
+                          ("versatile_thermostat", "intelligent_heating_pilot", "vtherm_smartpi")])
+        # Switched off in Extensions: not read any more.
+        await c.async_set_settings({"extensions": {"vtherm_smartpi": False, "intelligent_heating_pilot": False}})
+        await hass.async_block_till_done()
+        bureau = next(r for r in c.data["pieces"] if r["id"] == "bureau")
+        self.assertEqual((bureau["smartpi"], bureau["ihp"]), (None, None))
+        # The stove burns: its room is warmed by it.
+        self.assertEqual(self.state("binary_sensor.hestia_heating_piece_sejour_poele_chauffe"), "on")
+        heats = {p["id"] for p in ((c.data["poele"].get("chauffe") or {}).get("pieces") or [])}
+        self.assertEqual(self.state("binary_sensor.hestia_heating_piece_bureau_poele_chauffe"),
+                         "on" if "bureau" in heats else "off")
+        self.assertTrue(await hass.config_entries.async_unload(entry.entry_id))
 
     async def test_a_change_of_a_thermostat_is_followed(self):
         entry, c = await self._setup()
