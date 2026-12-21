@@ -1,5 +1,11 @@
 # Changements
 
+## 1.4.0b2 — L’onglet « Appris » se lit en entier
+
+### Corrections
+- Carte d’une pièce, onglet « Appris » : les libellés des tuiles étaient coupés (« monte en préchauffe · I… »). Ils s’affichent en entier, sur deux lignes au besoin.
+- La phrase « Hestia lit ces chiffres, il ne change rien chez SmartPI ni chez IHP » est retirée de la carte.
+
 ## 1.4.0b1 — Ce que vos radiateurs ont appris (Versatile Thermostat, SmartPI, IHP)
 
 Pour les radiateurs électriques. SmartPI et Intelligent Heating Pilot sont facultatifs : sans eux, rien ne change. Hestia les lit seulement, elle ne leur envoie rien.

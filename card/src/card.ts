@@ -1160,7 +1160,6 @@ class HestiaHeatingCard extends LitElement {
    i?(i.confiance!=null&&i.confiance>=50?`IHP prévoit ses démarrages avec ${i.confiance} % de confiance.`:'IHP n’a pas encore mesuré assez de préchauffes pour être sûr de son heure.'):''].filter(Boolean);
   return html`<div class="tiles four">${tiles}</div>
    ${said.map(t=>html`<p class="note left">${t}</p>`)}
-   <p class="note left">Hestia lit ces chiffres, il ne change rien chez SmartPI ni chez IHP.</p>
    <div class="links">${s?html`<button class="link" @click=${()=>this._more(s.entite)}>Voir dans SmartPI</button>`:nothing}${
     i?html`<button class="link" @click=${()=>this._more(i.entite)}>Voir dans IHP</button>`:nothing}</div>`;
  }

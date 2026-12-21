@@ -670,6 +670,8 @@ ha-card.small.folded { cursor:pointer; }
 .vt.act i { background:var(--nw-act, var(--nw-heat)); }
 .vt.alert { color:color-mix(in oklab, var(--nw-alert) 75%, var(--nw-fg)); } .vt.alert i { background:var(--nw-alert); }
 .tiles.four { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+/* 1.4.0b2: the learnt tiles say their whole label, on two lines if need be (Frank: « le texte est tronqué »). */
+.tiles.four .tile .k { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
 .timed { display:flex; justify-content:center; margin-top:6px; }
 .timed .mode { min-width:50%; }
 .links { display:flex; gap:14px; flex-wrap:wrap; margin-top:6px; }
