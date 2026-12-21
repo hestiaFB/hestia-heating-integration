@@ -1,5 +1,11 @@
 # Changements
 
+## 1.4.0b3 — Une vraie page pour chaque extension
+
+### Nouveautés
+- **Extensions › une extension** : la page de détail parle de l’extension elle-même. Ce qu’elle est et comment elle marche, sa version installée chez vous, pourquoi Chauffage s’en sert, ce qu’il y lit et à quoi ça sert, ce qu’il ne fait jamais avec elle (et une astuce quand il y en a), puis les liens : ouvrir dans Home Assistant, le projet sur GitHub, signaler un problème. Pas installée : « Installer avec HACS ».
+- Pour Versatile Thermostat, SmartPI, Intelligent Heating Pilot, le poêle Micronova, Suivi Stock Pellet, Scheduler, Hestia Weather et Hestia Énergie.
+
 ## 1.4.0b2 — SmartPI d’un coup d’œil, et l’onglet « Appris » en entier
 
 ### Nouveautés
