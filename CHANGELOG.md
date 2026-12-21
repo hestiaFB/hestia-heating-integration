@@ -1,5 +1,15 @@
 # Changements
 
+## 1.4.0b2 — SmartPI d’un coup d’œil, et l’onglet « Appris » en entier
+
+### Nouveautés
+- **SmartPI d’un coup d’œil**, dans la ligne sous le nom de la pièce, sans prendre de place : « Radiateur électrique · ✓ SmartPI » en vert quand son modèle est sûr, sinon « SmartPI 40 % » en gris. Un appui ouvre l’onglet « Appris ».
+
+### Corrections
+- Extensions : SmartPI et Intelligent Heating Pilot ont leur section, « Apprentissage des pièces », sous les thermostats (ils étaient rangés parmi les thermostats).
+- Carte d’une pièce, onglet « Appris » : les libellés des tuiles étaient coupés (« monte en préchauffe · I… »). Ils s’affichent en entier, sur deux lignes au besoin.
+- La phrase « Hestia lit ces chiffres, il ne change rien chez SmartPI ni chez IHP » est retirée de la carte.
+
 ## 1.4.0b1 — Ce que vos radiateurs ont appris (Versatile Thermostat, SmartPI, IHP)
 
 Pour les radiateurs électriques. SmartPI et Intelligent Heating Pilot sont facultatifs : sans eux, rien ne change. Hestia les lit seulement, elle ne leur envoie rien.
