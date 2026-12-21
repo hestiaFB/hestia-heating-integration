@@ -95,8 +95,29 @@ class TheHouse(unittest.TestCase):
         hot = [day(n, chambre=(21.0, 19.0, 30.0, 10.0)) for n in names(7)]
         tiles = report(hot)["maison"]["semaine"]["tuiles"]
         self.assertLess(tiles["reglages"]["valeur"], 50)
-        self.assertEqual(tiles["reglages"]["trop_h"], 7 * 24)
+        # 1.4.0b1: the minutes the radiator heated (30 an hour), not the whole hours.
+        self.assertEqual(tiles["reglages"]["trop_min"], 7 * 24 * 30)
+        self.assertEqual(tiles["reglages"]["trop_h"], 7 * 24 / 2)
         self.assertEqual(tiles["reglages"]["fenetre_min"], 7 * 24 * 10)
+
+    def test_a_lower_set_point_is_not_heat_for_nothing(self):
+        # 1.4.0b1 (Frank's Chambre P, F for « 15 h »): confort 20 °C until 22 h then éco 17 °C; a room that keeps its
+        # heat is still at 19,5 °C the hour of the change and the next one, while the radiator heated a few minutes.
+        c = [20.0] * 22 + [17.0] * 2
+        t = [20.0] * 22 + [19.5, 19.0]
+        heat = [20.0] * 22 + [5.0, 5.0]
+        days = [day(n, chambre=(t, c, heat, 0.0)) for n in names(7)]
+        tiles = report(days)["pieces"]["chambre"]["semaine"]["tuiles"]
+        self.assertEqual(tiles["reglages"]["trop_min"], 0)
+        self.assertEqual(tiles["reglages"]["valeur"], 100)
+
+    def test_minutes_heated_above_the_set_point_count(self):
+        t = [20.5] * 24
+        heat = [6.0] * 24
+        days = [day(n, chambre=(t, 19.0, heat, 0.0)) for n in names(7)]
+        r = report(days)["pieces"]["chambre"]["semaine"]["tuiles"]["reglages"]
+        self.assertEqual(r["trop_min"], 7 * 24 * 6)
+        self.assertLess(r["valeur"], 100)
 
     def test_the_rooms_too_cold_with_their_hours(self):
         cold = [day(n, chambre=(17.0, 19.0, 60.0, 0.0)) for n in names(7)]

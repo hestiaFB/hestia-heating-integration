@@ -1,5 +1,28 @@
 # Changements
 
+## 1.4.0b1 — Ce que vos radiateurs ont appris (Versatile Thermostat, SmartPI, IHP)
+
+Pour les radiateurs électriques. SmartPI et Intelligent Heating Pilot sont facultatifs : sans eux, rien ne change. Hestia les lit seulement, elle ne leur envoie rien.
+
+### En bref
+- La carte d’une pièce dit ce que Versatile Thermostat fait vraiment : un boost pour une heure, une consigne changée à la main, une fenêtre ouverte, un radiateur qui ne répond plus.
+- Un onglet « Appris » : la vitesse de chauffe, la tenue de la chaleur et le temps de réaction appris par SmartPI, la préchauffe d’IHP.
+- Le planning n’efface plus une consigne changée à la main.
+
+### Nouveautés
+- **Versatile Thermostat, mieux lu.** Sous l’horloge de la carte, une ligne « pourquoi » : « Boost jusqu’à 14 h 18, puis éco. Le planning attend la fin. », « Fenêtre ouverte : Versatile Thermostat met la pièce en éco », « Radiateur chambre ne répond plus ». La pastille de chauffe dit « boost · jusqu’à 14 h 18 » ou « radiateur muet ». La première ligne de la carte dit « Radiateur électrique · régulé par SmartPI ».
+- **Bouton « Boost 1 h, puis le planning »** sur la carte d’une pièce (pas sur la carte compacte) : un boost d’une heure de Versatile Thermostat, qui revient seul au préréglage du planning. Pendant ce boost : « Arrêter le boost et reprendre le planning ». C’est vous qui appuyez, comme les autres boutons de mode.
+- **SmartPI** ([vtherm_smartpi](https://github.com/kipk/vtherm_smartpi)) : onglet « Appris » de la carte et bloc « Ce que la pièce a appris » de sa page : « + 4,8° par heure à fond », « garde sa chaleur 15 h », « réagit en 20 min », son étape et ce qu’il attend. Lien « Voir dans SmartPI ».
+- **Intelligent Heating Pilot** ([IHP](https://github.com/RastaChaum/Intelligent-Heating-Pilot)) : un point sur l’horloge à l’heure où la préchauffe commence, « Préchauffe à 6 h 40 pour 7 h », sa pente apprise et sa confiance. Si IHP vise une autre heure que le planning Hestia, la carte le dit.
+- **Nouvelle entité par pièce, « chauffée par le poêle »** : oui quand le poêle brûle et chauffe cette pièce. À choisir comme « entité de perturbation » dans SmartPI, pour qu’il n’apprenne pas la chaleur du poêle comme celle du radiateur.
+- **Surveillance** : un radiateur que Versatile Thermostat ne joint plus depuis 10 minutes est dit (et « réglé » quand il répond de nouveau).
+- SmartPI et IHP apparaissent dans Extensions, où chacun se coupe.
+
+### Améliorations
+- **Une consigne changée à la main n’est plus effacée par le planning.** Le changement attend la fin de la dérogation de Versatile Thermostat, le journal le dit (« consigne changée à la main : envoyé à la fin de la dérogation »), puis il part.
+- **Bilan : « Chauffe pour rien » compté en minutes**, sans l’heure qui suit une baisse de consigne (la pièce redescend seule, ce n’est pas du gaspillage). Le conseil et la note en sont plus justes.
+- **Bilan : la montée en température** d’une pièce que Hestia n’a pas encore apprise vient d’IHP quand il l’a apprise (« appris par Intelligent Heating Pilot »).
+
 ## 1.2.0b33 — Prête pour la première stable
 
 Une bêta de finition avant la 1.3.0 : rien ne change dans la conduite du poêle ni dans les plannings.

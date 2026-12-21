@@ -25,7 +25,7 @@ from .house_journal import HouseJournal
 from .energy_share import EnergyShare
 from .gas_live import GasLive
 from .const import API_KEY, DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
-from .engine import driver, granules, health, home, home_planning, house, money, phrases, pilot, profiles, sources, tuning
+from .engine import driver, extensions, granules, health, home, home_planning, house, money, phrases, pilot, profiles, sources, tuning
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -70,7 +70,8 @@ PELLET_LIMITS = {"brasier_kg": (5, 60), "granules_prix_sac": (0.5, 50), "granule
 # What became of a change of a planning Hestia, for each thermostat, as the journal says it.
 FATE = {"envoye": "envoyé", "deja": "déjà réglé", "ombre": "en pause, rien envoyé", "bloque": "bloqué par Scheduler",
         "recopie": "thermostat recopié, jamais commandé", "eteint": "thermostat éteint, laissé tel quel",
-        "sans_prereglage": "préréglage absent du thermostat", "verrou": "pas permis sur la page de sa pièce, rien envoyé"}
+        "sans_prereglage": "préréglage absent du thermostat", "verrou": "pas permis sur la page de sa pièce, rien envoyé",
+        "derogation": "consigne changée à la main : envoyé à la fin de la dérogation"}
 JOURNAL_MAX = 60
 # The stove's pilot in « Conseil » (key ombre): its journal says what Hestia would have done and what the house did. Kept a week,
 # through a restart, so that several days can be weighed (« d'accord 46 fois sur 48 »).
@@ -125,6 +126,8 @@ class HeatingCoordinator:
         self._gestures: asyncio.Task | None = None
         self.settings: dict = dict(DEFAULTS)
         self.model: dict = home_planning.default()
+        # The planning's changes held by a dérogation, by thermostat (1.4.0b1): the change's time, said once.
+        self._held: dict[str, str] = {}
         self.profiles: list[profiles.Profile] = []
         self.found = reader.Found()
         self.weather: dict = {"etat": "non"}
@@ -365,7 +368,7 @@ class HeatingCoordinator:
         now_price = (reader.energy_prices(self.hass, [dt_util.now()]) or [None])[0]
         view["prix_energie"] = {"kwh": now_price["price"], "periode": now_price["period"], "couleur": now_price["color"]} \
             if now_price and now_price.get("price") is not None else None
-        view["extensions"] = self._extensions()
+        view["extensions"] = self._extensions(view.get("pieces"))
         view["changements"] = self._changes(today)
         try:
             self._health(view, snap["now"])
@@ -702,7 +705,12 @@ class HeatingCoordinator:
         if "hestia_energy" in hass.config.components and off.get("hestia_energy") is not False \
                 and getattr(hass.data.get(reader.ENERGY_API), "version", None) != reader.ENERGY_API_VERSION:
             bricks.append("Hestia Énergie ne répond pas : l’argent est compté au prix réglé ici.")
-        return {"pret": hass.state is CoreState.running, "copie": bool(found_stove.get("copie")),
+        # 1.4.0b1: the radiators a Versatile Thermostat drives that no longer answer, room by room (never a copy).
+        copies = {c["entity_id"] for c in found.climates if c["platform"] == reader.REMOTE}
+        radiators = [{"piece": r["nom"], "entites": [names(e) for e in r["vt"]["muets"]]}
+                     for r in view.get("pieces") or [] if (r.get("vt") or {}).get("muets")
+                     and not all(i in copies for i in r.get("sources") or ())]
+        return {"pret": hass.state is CoreState.running, "copie": bool(found_stove.get("copie")), "radiateurs": radiators,
                 "indisponibles": down, "ventilation": fan, "sonde": probe, "non_enregistres": unrecorded,
                 "briques": bricks, "reservoir": stove.get("reservoir")}
 
@@ -774,11 +782,12 @@ class HeatingCoordinator:
     def _save_state(self) -> None:
         self.state_store.async_delay_save(self._state, 5)
 
-    def _extensions(self) -> list[dict]:
+    def _extensions(self, rooms: list[dict] | None = None) -> list[dict]:
         """What the brick reads, installed or not, and switched on or off in Extensions."""
         found, installed = self.found, self.found.installed
         off = self.settings.get("extensions") or {}
         stove = found.stove
+        rooms = rooms if rooms is not None else (self.data or {}).get("pieces") or []
         rows = [
             {"id": reader.VT, "groupe": "Thermostats", "nom": "Versatile Thermostat", "installee": installed.get(reader.VT, False),
              "usage": "Chaque pièce : consigne, demande, puissance, fenêtre, délestage.",
@@ -799,6 +808,17 @@ class HeatingCoordinator:
              "usage": "Le planning des pièces qui le suivent, lu sans rien y changer.",
              "sans": "Pas de prochain changement ni de journée dessinée.",
              "lien": "https://github.com/nielsfaber/scheduler-component", "trouve": len(found.schedules)},
+            {"id": extensions.SMARTPI_DOMAIN, "groupe": "Thermostats", "nom": "Versatile Thermostat SmartPI",
+             "installee": installed.get(extensions.SMARTPI_DOMAIN, False),
+             "usage": "Ce que la pièce a appris : vitesse de chauffe, tenue de la chaleur, temps de réaction. Lu seulement.",
+             "sans": "Pas d’onglet « Appris » pour les radiateurs.", "lien": "https://github.com/kipk/vtherm_smartpi",
+             "trouve": sum(1 for r in rooms if r.get("smartpi"))},
+            {"id": extensions.IHP, "groupe": "Thermostats", "nom": "Intelligent Heating Pilot",
+             "installee": installed.get(extensions.IHP, False),
+             "usage": "L’heure où la préchauffe commence, et la vitesse de montée apprise. Lu seulement.",
+             "sans": "La montée en température vient du journal de Hestia.",
+             "lien": "https://github.com/RastaChaum/Intelligent-Heating-Pilot",
+             "trouve": sum(1 for r in rooms if r.get("ihp"))},
             {"id": "hestia_weather", "groupe": "Briques Hestia-FB", "nom": "Hestia Weather",
              "installee": installed.get("hestia_weather", False), "usage": "Le froid de la nuit et de demain.",
              "sans": "Le froid à venir n’est pas dit.", "lien": "https://github.com/hestiaFB/hestia-weather-integration",
@@ -828,6 +848,16 @@ class HeatingCoordinator:
         for order in due:
             fates: dict[str, list[str]] = {}
             for target in order["cibles"]:
+                # 1.4.0b1: a set point changed by hand on a Versatile Thermostat (its « dérogation manuelle ») would be
+                # cancelled by a preset: the change waits for its end, said once in the journal, then goes.
+                held = (order["actif"] and target["autorise"] and not target["bloque"] and not target["recopie"]
+                        and target.get("vt") and (target.get("derogation") or {}).get("main"))
+                if held:
+                    if self._held.get(target["id"]) != order["a"]:
+                        self._held[target["id"]] = order["a"]
+                        fates.setdefault("derogation", []).append(target["nom"])
+                    continue
+                self._held.pop(target["id"], None)
                 self.applied[target["id"]] = {"a": order["a"], "niveau": order["niveau"], "planning": order["planning"]}
                 if target["bloque"]:
                     fate = "bloque"

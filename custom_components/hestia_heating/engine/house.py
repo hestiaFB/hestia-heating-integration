@@ -9,7 +9,7 @@ import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 
-from . import driver, granules, home, home_planning, mild, phrases, pilot, planning, reach, sources, stove as stove_engine, stove_says, tank
+from . import driver, extensions, granules, home, home_planning, mild, phrases, pilot, planning, reach, sources, stove as stove_engine, stove_says, tank
 from .phrases import degrees, hour
 
 # The tone of each room's chip in the panel and the card (the colours of the charte).
@@ -260,6 +260,12 @@ def build(snap: dict) -> dict:
     room_names = {r["id"]: r["nom"] for r in room_list}
     plan = _home_planning(plannings, home_lines, srcs, stove_thermostat, room_names, aimed_on, schedules, copies,
                           snap.get("applied") or {}, naive_now, now.tzinfo, set(snap.get("autorises") or ()))
+    # 1.4.0b1: does IHP aim at the comfort Hestia's planning has next? Only judged where Hestia sends that comfort.
+    wake_of = {w["id"]: w["a"] for w in plan["reveils"] if w["a"]}
+    for r in room_list:
+        if r.get("ihp"):
+            ref = next((s["id"] for s in srcs if s["id"] in r["sources"] and s.get("ihp") is not None), None)
+            r["ihp"] = {**r["ihp"], "lit_hestia": extensions.reads_hestia(r["ihp"], wake_of.get(ref))}
     for lane in lanes:
         ref = lane.pop("_ref")
         lane["source"] = line_source.get(ref)
@@ -491,6 +497,28 @@ def _room(room: dict, stove: dict | None, stove_thermostat: dict | None, lines: 
         "prochain": None if not nxt else {"a": nxt[0].replace(tzinfo=now.tzinfo).isoformat(),
                                           "texte": _lane_label(nxt[1], stove_lane), "ton": _lane_tone(nxt[1], stove_lane)},
         "appoint": next((s["consigne"] for s in others if stove_src and s["consigne"] is not None), None),
+        # 1.4.0b1: what Versatile Thermostat says beyond its mode, and what SmartPI and IHP learnt (read only).
+        **_extras(srcs, stove_src, main),
+    }
+
+
+def _extras(srcs: list[dict], stove_src: dict | None, main: dict | None) -> dict:
+    """A room's Versatile Thermostat (its dérogation, what it forces, its radiators that no longer answer, who
+    regulates it), SmartPI and IHP: from its main electric thermostat (never the stove's thermostat for SmartPI and
+    IHP, which do not drive a stove)."""
+    vts = [s for s in srcs if s.get("vt")]
+    if not vts:
+        return {"vt": None, "smartpi": None, "ihp": None}
+    ref = main if main is not None and main.get("vt") else vts[0]
+    elec = next((s for s in vts if s is not stove_src and (s.get("smartpi") or s.get("ihp"))), None)
+    silent = [m for s in vts for m in s.get("muets") or ()]
+    reg = (ref.get("regulation") or "")
+    return {
+        "vt": {"derogation": ref.get("derogation"), "force": ref.get("force"), "muets": silent,
+               "regulation": extensions.REGULATION.get(reg), "temporise": ref is not stove_src,
+               "energie_kwh": ref.get("energie_vt_kwh")},
+        "smartpi": (elec or {}).get("smartpi"),
+        "ihp": (elec or {}).get("ihp"),
     }
 
 
@@ -789,7 +817,7 @@ def _home_planning(plannings, home_lines, srcs, stove_thermostat, room_names, ai
                                                     "a": slot[0].isoformat(), "niveau": slot[1], "cibles": []})
             order["cibles"].append({"id": t, "nom": s["nom"], "vt": s["vt"], "preset": home_planning.PRESET[slot[1]],
                                     "consigne": temps[slot[1]], "bloque": aimed_on.get(t), "recopie": t in copies,
-                                    "autorise": t in allowed})
+                                    "autorise": t in allowed, "derogation": s.get("derogation")})
     # The wake-up times (1.2.0b23): for each thermostat in a planning Hestia, when it next goes up to confort or boost,
     # for a preheating tool such as Intelligent Heating Pilot. Only when Hestia really sends that change: the planning
     # active, the thermostat allowed, not copied, not held by a Scheduler schedule. Read-only: nothing is sent for it.

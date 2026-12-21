@@ -460,6 +460,14 @@ class HouseJournal:
         if stove_room:
             minutes_today[stove_room] = max(minutes_today.get(stove_room, 0), round(sum(today.get("poele_min") or [])))
         warming = house_stats.warming(recent, rooms, stove_room)
+        # 1.4.0b1: a room whose full rise Hestia never saw (a regulation that never heats flat out) takes the speed
+        # Intelligent Heating Pilot learnt in its preheatings, said as such.
+        seen = {w["id"] for w in warming}
+        for r in (self.c.data or {}).get("pieces") or []:
+            slope = (r.get("ihp") or {}).get("pente")
+            if r["id"] not in seen and isinstance(slope, (int, float)) and slope > 0.1:
+                warming.append({"id": r["id"], "nom": r["nom"], "min_par_degre": round(60 / slope),
+                                "poele": bool(r.get("poele")), "source": "ihp"})
         gas_kw, gas_rooms = self._gas_now()
         out = {
             "maintenant": {"cout_h": per_hour, "periode": (price_now or {}).get("periode"),

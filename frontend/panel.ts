@@ -21,7 +21,13 @@ type Hass={callWS:<T>(msg:Record<string,unknown>)=>Promise<T>;callService:(domai
 type Badge={texte:string;ton:string};
 type Next={a:string;texte:string;ton:string};
 type Room={id:string;nom:string;temperature:number|null;consigne:number|null;etat:string;poele:boolean;sources:string[];planning:string|null;prochain:Next|null;
- type?:string|null;demande_pct?:number|null;humidite?:number|null;fenetre?:boolean|null;badge?:Badge|null};
+ type?:string|null;demande_pct?:number|null;humidite?:number|null;fenetre?:boolean|null;badge?:Badge|null;vt?:RoomVt|null;smartpi?:Learnt|null;ihp?:Preheat|null};
+/** What Versatile Thermostat says beyond its mode (1.4.0b1): a dérogation and its end, a mode it forces, its radiators
+    that no longer answer, who regulates it. */
+type RoomVt={derogation?:{mode:string|null;consigne:number|null;fin:string|null;main:boolean;reprise:string|null}|null;force?:string|null;muets?:string[];regulation?:string|null};
+/** What SmartPI learnt of the room, and IHP's next preheating (1.4.0b1), read only. */
+type Learnt={entite:string;etape:string|null;sur:boolean;gain_h:number|null;garde_h:number|null;reagit_min:number|null;attend:string|null;progression:number|null};
+type Preheat={entite:string|null;actif:boolean;demarrage:string|null;cible:string|null;pente:number|null;pente_cible:number|null;temps_mort_min:number|null;confiance:number|null;lit_hestia?:boolean|null};
 type Source={id:string;nom:string;type:string;type_devine?:string|null;piece:string|null;etat:string;mode:string;preset:string|null;temperature:number|null;consigne:number|null;
  demande_pct:number|null;puissance_w:number|null;fenetre:boolean|null;humidite:number|null;integration:string|null;entite:string;vu?:string|null;
  energie_stat?:string|null;puissance_capteur?:string|null};
@@ -81,7 +87,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.2.0b33';
+const VERSION='1.4.0b1';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -122,8 +128,10 @@ const PRESET:Record<string,string>={comfort:'confort',boost:'boost',eco:'éco',f
 // The four levels of a planning, as the mock-up shows them; their colours are the classes lv-<level>.
 const LEVELS=['confort','eco','boost','hors_gel'];
 const LEVEL_LABEL:Record<string,string>={confort:'Confort',eco:'Éco',boost:'Boost',hors_gel:'Hors gel'};
+/** Versatile Thermostat's presets, in words (1.4.0b1). */
+const VT_PRESET:Record<string,string>={comfort:'Confort',eco:'Éco',boost:'Boost',frost:'Hors gel',away:'Absent',activity:'Activité'};
 // What became of a change, for each thermostat, in the journal.
-const FATE_TONE:Record<string,string>={envoye:'calm',deja:'off',ombre:'off',bloque:'alert',recopie:'off',eteint:'act',sans_prereglage:'act',verrou:'act'};
+const FATE_TONE:Record<string,string>={envoye:'calm',deja:'off',ombre:'off',bloque:'alert',recopie:'off',eteint:'act',sans_prereglage:'act',verrou:'act',derogation:'act'};
 const WEEK_LONG=['lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche'];
 const ROWS:Record<Week,[string,string][]>={tous:[['Tous les jours','7 jours']],semaine:[['Lundi → vendredi','5 jours'],['Samedi, dimanche','2 jours']],
  chaque:WEEK_LONG.map(d=>[d[0].toUpperCase()+d.slice(1),''] as [string,string])};
@@ -362,7 +370,7 @@ export class HestiaHeatingSetup extends LitElement {
   @media(max-width:720px){.rt-head{display:none}.rt-row{grid-template-columns:minmax(0,1fr) auto 14px;row-gap:4px}
    .rt-name{grid-column:1}.rt-t{grid-column:2;grid-row:1;text-align:right}.rt-row>.nk-chev{grid-column:3;grid-row:1}
    .rt-kind,.rt-plan,.rt-h{grid-column:1 / span 2}.rt-kind{display:none!important}.tiles{grid-template-columns:1fr}}
-  .pending{margin:0 0 18px}.pending button.link{display:inline;min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}`];
+  .pending{margin:0 0 18px}.pending button.link,button.link{display:inline;min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}`];
  @property({attribute:false}) hass?:Hass;
  @property({attribute:false}) route?:{prefix?:string;path:string};
  @property({type:Boolean}) narrow=false;
@@ -967,9 +975,37 @@ export class HestiaHeatingSetup extends LitElement {
   return html`${this.head(room?.nom??lone!.nom,{back:['pieces','Pièces'],chips})}
    ${tiles.length?kpis(tiles):nothing}
    ${st?listSection('Le poêle',[listRow({label:html`<b>${st.nom}</b>`,name:st.nom,sub:'Sa flamme, son allumage, ses granulés et son brasier ont leur page.',value:'Ouvrir le poêle',go:()=>this.go('poele')})]):nothing}
+   ${room?this.learntSection(room):nothing}
    ${ids.map(id=>this.thermSection(v,id,ids.length>1))}
    ${listSection('',[listRow({label:'La pièce',sub:'Elle vient de Home Assistant : la pièce du thermostat, sinon celle de son appareil. Elle se change dans les pièces de Home Assistant.',value:'Pièces de Home Assistant',go:()=>this.openHa('/config/areas/dashboard')})])}`;
  }
+ /** What Versatile Thermostat says beyond its mode, and what SmartPI and IHP learnt of the room (1.4.0b1). Only read:
+     Hestia never changes their settings. */
+ private learntSection(room:Room){
+  const vt=room.vt,sp=room.smartpi,ih=room.ihp,rows:TemplateResult[]=[];
+  const name=(e:string)=>String(this.hass?.states?.[e]?.attributes?.friendly_name??e);
+  const more=(e:string|null|undefined,label:string)=>e?html`<button type="button" class="link" @click=${()=>this.moreInfo(e)}>${label}</button>`:nothing;
+  if(vt?.muets?.length)rows.push(listRow({label:vt.muets.length>1?'Des radiateurs ne répondent plus':'Un radiateur ne répond plus',
+   sub:'Versatile Thermostat ne le joint plus : la pièce peut chauffer moins que prévu. Hestia vous prévient s’il reste muet.',value:vt.muets.map(name).join(' · ')}));
+  if(vt?.force)rows.push(listRow({label:'Versatile Thermostat décide',sub:'Hestia le laisse faire et le dit sur la carte.',value:vt.force}));
+  const d=vt?.derogation;
+  if(d)rows.push(listRow({label:d.main?'Consigne changée à la main':`${VT_PRESET[d.mode??'']??d.mode} pour un moment`,
+   sub:d.main?'Le planning attend la fin pour ne pas l’effacer.':'Le planning reprend à la fin.',
+   value:[d.main&&d.consigne!=null?`${num(d.consigne)}°`:'',d.fin?`jusqu’à ${clockOf(d.fin)}`:''].filter(Boolean).join(' · ')||'en cours'}));
+  if(sp)rows.push(listRow({label:html`Ce que SmartPI a appris ${more(sp.entite,'Voir')}`,
+   sub:sp.sur?'Son modèle est sûr.':[sp.etape?`Il en est à « ${sp.etape} »${sp.progression!=null?` (${num(sp.progression,0)} %)`:''}.`:'',sp.attend?`Il attend ${sp.attend}.`:''].filter(Boolean).join(' ')||undefined,
+   value:[sp.gain_h!=null?`+${num(sp.gain_h)}° par heure à fond`:'',sp.garde_h!=null?`garde sa chaleur ${num(sp.garde_h)} h`:'',sp.reagit_min!=null?`réagit en ${num(sp.reagit_min,0)} min`:''].filter(Boolean).join(' · ')||'encore rien'}));
+  if(ih){
+   const start=ih.actif&&ih.demarrage?`démarre à ${clockOf(ih.demarrage)}${ih.cible?` pour ${clockOf(ih.cible)}`:''}`:ih.actif?'pas de préchauffe prévue':'préchauffe coupée';
+   rows.push(listRow({label:html`Intelligent Heating Pilot ${more(ih.entite,'Voir')}`,
+    sub:ih.lit_hestia===false?'Il ne suit pas le planning Hestia de cette pièce : son heure de départ vise un autre planning.'
+     :[ih.pente!=null?`La pièce monte de ${num(ih.pente)}° par heure.`:'',ih.temps_mort_min!=null?`Elle réagit en ${num(ih.temps_mort_min,0)} min.`:'',ih.confiance!=null?`Sûr à ${ih.confiance} %.`:''].filter(Boolean).join(' ')||undefined,
+    value:start}));
+  }
+  if(vt?.regulation)rows.push(listRow({label:'Régulation',value:vt.regulation.replace(/^régulé par /,'')}));
+  return rows.length?listSection(sp||ih?'Ce que la pièce a appris':'Ce que dit Versatile Thermostat',rows):nothing;
+ }
+ private moreInfo(entityId:string){this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId},bubbles:true,composed:true}));}
  /** One thermostat, in its own frame: its planning and whether Hestia may change its mode, what it drives, whether
      Hestia shows it, what Hestia reads there. */
  private thermSection(v:View,id:string,several:boolean){

@@ -29,7 +29,18 @@ type Room={id:string;nom:string;temperature:number|null;consigne:number|null;eta
  pente:number|null;fenetre:boolean;fenetre_depuis?:string|null;humidite?:number|null;badge:Badge;raison:string|null;planning:string|null;
  prochain:Next|null;type:string|null;principal:string|null;preset:string|null;modes?:string[];recopie?:boolean;appoint?:number|null;
  /** Each mode's set point (1.0.1b2), from Versatile Thermostat's presets: written on the mode buttons. */
- consignes?:Record<string,number>};
+ consignes?:Record<string,number>;
+ /** What Versatile Thermostat says beyond its mode (1.4.0b1): a dérogation (a timed preset, or a set point changed by
+     hand) and what comes back after it, why a mode is forced, its radiators that no longer answer, who regulates it. */
+ vt?:{derogation?:{mode:string|null;consigne?:number|null;fin:string|null;main:boolean;reprise:string|null}|null;force?:string|null;muets?:string[];
+  regulation?:string|null;temporise?:boolean}|null;
+ /** What SmartPI learnt of the room (1.4.0b1, read only, when it regulates this thermostat). */
+ smartpi?:Learnt|null;
+ /** Intelligent Heating Pilot's preheating (1.4.0b1, read only, when it aims at this thermostat). */
+ ihp?:Preheat|null};
+type Learnt={entite:string;sur:boolean;etape:string;gain_h:number|null;garde_h:number|null;reagit_min:number|null;attend:string|null;mises_a_jour?:number|null};
+type Preheat={entite:string;actif:boolean;demarrage:string|null;cible:string|null;pente:number|null;pente_cible:number|null;
+ temps_mort_min:number|null;confiance:number|null;lit_hestia?:boolean|null};
 type Order={service:string;entity_id:string;donnees?:Record<string,unknown>};
 type FirePot={kg:number|null;seuil_kg:number;a_nettoyer:boolean;bientot?:boolean;texte:string;jours?:number|null};
 type Use={debit_kg_h:number;kg_jour:number;kg_saison:number;prix_kg:number|null;cout_jour:number|null;cout_heure:number|null;brasier?:FirePot};
@@ -447,7 +458,18 @@ class HestiaHeatingCard extends LitElement {
    ${modes.map(m=>html`<button type="button" class=${'mode '+(MODE_TONE[m]??'heat')+(m===on?' on':'')} aria-pressed=${m===on} ?disabled=${locked}
      title=${locked?'Thermostat recopié d’une autre maison : rien ne lui est envoyé.':''} @click=${()=>this._setMode(r,m)}><span class="mw">${MODE_WORD[m]??m}</span>${
      at(m)!=null?html`<span class="mt">${num(at(m)!)}°</span>`:nothing}</button>`)}</div>
+   ${r.vt?.temporise&&modes.includes('boost')&&!locked&&!this._config.compacte?html`<div class="timed" @click=${(e:Event)=>e.stopPropagation()}>${r.vt.derogation?.mode?
+    html`<button type="button" class="link" @click=${()=>this._timed(r,null)}>Arrêter le ${(MODE_WORD[r.vt.derogation.mode]??r.vt.derogation.mode).toLowerCase()} et reprendre le planning</button>`:
+    html`<button type="button" class="mode act" @click=${()=>this._timed(r,60)}><span class="mw">Boost 1 h</span><span class="mt">puis le planning</span></button>`}</div>`:nothing}
    ${locked?html`<p class="note">Thermostat recopié d’une autre maison : les modes se choisissent là-bas.</p>`:this._refused?html`<p class="note bad">${this._refused}</p>`:nothing}`;
+ }
+ /** A timed preset of Versatile Thermostat (1.4.0b1): the user's own press, as from its card; it goes back by itself. */
+ private async _timed(r:Room,minutes:number|null){
+  if(!this._hass||!r.principal||r.recopie)return;
+  this._refused=undefined;
+  try{await this._hass.callService('versatile_thermostat',minutes?'set_timed_preset':'cancel_timed_preset',
+   minutes?{entity_id:r.principal,preset:'boost',duration_minutes:minutes}:{entity_id:r.principal});}
+  catch(e){this._refused=`Le thermostat n’a pas pris le boost : ${(e as {message?:string}).message??'pas de réponse'}.`;}
  }
  private async _setMode(r:Room,mode:string){
   if(!this._hass||!r.principal||r.recopie||mode===r.preset)return;
@@ -627,8 +649,8 @@ class HestiaHeatingCard extends LitElement {
    ${n?html`<div class="overall small"><span class=${'lt big lt-'+n.lettre}>${n.lettre}</span><b class="n">${n.note}<small> / 100 · ${n.mot} · ${SPAN_WORD[span]}</small></b></div>`:nothing}
    <div class="gtiles">
     ${tile('confort','Consigne tenue',c.valeur!=null?`${c.valeur} %`:null,c.froid?`sous la consigne surtout ${c.froid}.`:'du temps à 0,5 °C près.')}
-    ${tile('montee','Mise en chauffe',m.valeur!=null?`${dur(m.valeur)} pour +1 °C`:null,'en pleine chauffe, sur 14 jours.')}
-    ${tile('reglages','Chauffe pour rien',s.valeur!=null?`${s.valeur} / 100`:null,s.valeur!=null?[s.trop_h?`${s.trop_h} h au-dessus de la consigne`:'',s.fenetre_min?`${dur(s.fenetre_min as number)} fenêtre ouverte`:''].filter(Boolean).join(', ')||'rien de chauffé pour rien.':'trop chaud, fenêtre ouverte.')}
+    ${tile('montee','Mise en chauffe',m.valeur!=null?`${dur(m.valeur)} pour +1 °C`:null,m.source==='ihp'?'appris par Intelligent Heating Pilot.':m.source==='pente'?'d’après la pente du thermostat, sur 14 jours.':'en pleine chauffe, sur 14 jours.')}
+    ${tile('reglages','Chauffe pour rien',s.valeur!=null?`${s.valeur} / 100`:null,s.valeur!=null?[s.trop_min!=null?`${dur(s.trop_min as number)} de chauffe au-dessus de la consigne`:s.trop_h?`${s.trop_h} h au-dessus de la consigne`:'',s.fenetre_min?`${dur(s.fenetre_min as number)} fenêtre ouverte`:''].filter(Boolean).join(', ')||'rien de chauffé pour rien.':'trop chaud, fenêtre ouverte.')}
     ${tile('cout','Coût',co.eur!=null?eur(co.eur as number):null,co.eur_dj!=null?`${num(co.eur_dj as number,2)} € par degré-jour, estimé d’après son temps de chauffe.`:'sa part du chauffage, avec les prix.')}
    </div>
    ${g.pourquoi?html`<p class="note left"><b>Ce qui coûte des points :</b> ${g.pourquoi}</p>`:nothing}
@@ -1075,26 +1097,79 @@ class HestiaHeatingCard extends LitElement {
    return this._past(h,[heat,h.energy!=null?`${num(h.energy,2)} kWh${price!=null?` · ${eur(h.energy*price)}`:''}`:null,
     h.set!=null?`consigne ${num(h.set)}°`:null,this._plan(h)]);
   };
-  const clock=wheel({span,segments,series:series_,hours:hrs,kind:'demand',marks:[],say,
+  // 1.4.0b1: Intelligent Heating Pilot's start, a dot on the ring where it will start heating for the next comfort.
+  const start=this._ihpStart(r),marks:Mark[]=start?[{at:isoMinute(start),cls:'ihp'}]:[];
+  const clock=wheel({span,segments,series:series_,hours:hrs,kind:'demand',marks,say,
    ...this._picker(),tight:!!this._config.compacte,tap:tap&&tap!=='volet'?{label:what,run:()=>this._act(tap,v)}:undefined,
    label:`Horloge du jour : ${r.nom} à ${deg(r.temperature)}${r.consigne!=null?`, consigne ${deg(r.consigne)}`:''}${next?`, ${this._next(next,v)}`:''}.`},
    this._config.compacte?bare(r.temperature,r.consigne):center(art,r.temperature!=null?`${num(r.temperature)}°`:'—',sub));
+  const lead=this._vtSay(v,r).find(l=>l.cls!=='ihp');
   if(this._config.compacte)return this._compact({tone:this._roomTone(r),title:name,
-   say:r.raison?{texte:r.raison,ton:r.badge.ton==='alert'?'alert':''}:null,pill:html`${this._roomNote(r,true)}${this._roomArtPill(r,art,stove?25:heaterMiddle(r.type,r.etat))}`,clock,
+   say:lead?{texte:lead.texte,ton:lead.ton}:r.raison?{texte:r.raison,ton:r.badge.ton==='alert'?'alert':''}:null,pill:html`${this._roomNote(r,true)}${this._roomArtPill(r,art,stove?25:heaterMiddle(r.type,r.etat))}`,clock,
    side:this._modeButtons(r)?this._modes(r):this._modePill(r),
    legend:this._legend(tones,'température',true,r.poele?null:'demand',5,true),
    body:()=>html`${this._roomDrawer(v,r,true)}${this._foot('pieces/'+r.id,`Ouvrir les réglages de ${r.nom}`,'Réglages de la pièce')}`});
   return html`${this._glow(this._roomTone(r))}<div class="top">
-   ${this._head(name,TYPE_WORD[r.type??'']??'',html`${this._roomNote(r,false)}${this._heatPill(r)}${this._modeButtons(r)?nothing:this._modePill(r)}`)}
+   ${this._head(name,this._kind(r),html`${this._roomNote(r,false)}${this._heatPill(r)}${this._modeButtons(r)||r.vt?.derogation?nothing:this._modePill(r)}`)}
    ${clock}
+   ${this._vtLines(v,r)}
    ${this._legend(tones,(series.temperature??[]).length?'température':null,sets.some(p=>p[1]!=null),r.poele?null:'demand')}
    ${this._modes(r)}
   </div>
   ${this._roomDrawer(v,r)}
   ${this._foot('pieces/'+r.id,`Ouvrir les réglages de ${r.nom}`,'Réglages de la pièce')}`;
  }
+ /** The head's line (1.4.0b1): the kind of heating, and who regulates it when it is not Versatile Thermostat's own TPI. */
+ private _kind(r:Room){
+  const k=TYPE_WORD[r.type??'']??'',reg=r.smartpi?`régulé par SmartPI${r.smartpi.sur?'':' · apprend'}`:r.vt?.regulation??'';
+  return [k,reg].filter(Boolean).join(' · ');
+ }
+ /** Intelligent Heating Pilot's start, when it will preheat for a comfort within the day. */
+ private _ihpStart(r:Room){const i=r.ihp;return i&&i.actif&&i.demarrage&&Date.parse(i.demarrage)>Date.now()-3_600_000&&Date.parse(i.demarrage)-Date.now()<86_400_000?i.demarrage:null;}
+ /** What Versatile Thermostat and IHP add to the room's sentence (1.4.0b1), the most pressing first. */
+ private _vtSay(v:View,r:Room):{texte:string;ton:string;cls:string}[]{
+  const out:{texte:string;ton:string;cls:string}[]=[],vt=r.vt;
+  if(vt?.muets?.length)out.push({texte:`${vt.muets.length>1?'Des radiateurs ne répondent':'Un radiateur ne répond'} plus (${vt.muets.join(', ')}) : la pièce ne chauffe peut-être pas.`,ton:'alert',cls:'alert'});
+  if(vt?.force)out.push({texte:vt.force,ton:'',cls:'act'});
+  const dg=vt?.derogation;
+  if(dg){
+   const what=dg.mode?MODE_WORD[dg.mode]??dg.mode:`Consigne ${dg.consigne!=null?deg(dg.consigne):'changée'} à la main`;
+   const back=dg.reprise?MODE_WORD[dg.reprise]?.toLowerCase()??dg.reprise:'le planning';
+   out.push({texte:`${what}${dg.fin?` jusqu’à ${isoWhen(dg.fin,v.planning.jour)}`:''}, puis ${back}. Le planning attend la fin.`,ton:'',cls:'act'});
+  }
+  const st=this._ihpStart(r),i=r.ihp;
+  if(st&&i)out.push({texte:`IHP démarre la chauffe à ${isoWhen(st,v.planning.jour)} pour ${i.cible?isoWhen(i.cible,v.planning.jour):'le confort'}${i.confiance!=null&&i.confiance<50?' (heure encore incertaine)':''}.`,ton:'',cls:'ihp'});
+  if(i&&i.lit_hestia===false)out.push({texte:'IHP ne lit pas le planning Hestia : il vise une autre heure.',ton:'alert',cls:'alert'});
+  return out;
+ }
+ private _vtLines(v:View,r:Room){
+  const lines=this._vtSay(v,r);
+  if(!lines.length)return nothing;
+  return html`<div class="vtl">${lines.map(l=>html`<p class=${'vt '+l.cls}><i aria-hidden="true"></i>${l.texte}</p>`)}</div>`;
+ }
+ /** « Appris » (1.4.0b1): what SmartPI and IHP learnt of the room, read only, in words. */
+ private _roomLearnt(r:Room){
+  const s=r.smartpi,i=r.ihp,tiles:unknown[]=[];
+  const one=(x:number)=>x.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
+  if(i?.pente!=null)tiles.push(this._tile(one(i.pente),'monte en préchauffe · IHP','°C/h'));
+  if(s?.gain_h!=null)tiles.push(this._tile(one(s.gain_h),'à pleine puissance · SmartPI','°C/h'));
+  if(s?.garde_h!=null)tiles.push(this._tile(`${Math.round(s.garde_h)} h`,'garde sa chaleur · SmartPI'));
+  const dead=s?.reagit_min??i?.temps_mort_min;
+  if(dead!=null)tiles.push(this._tile(dur(dead),`pour réagir · ${s?.reagit_min!=null?'SmartPI':'IHP'}`));
+  const said=[s?(s.sur?`SmartPI est sûr de son modèle${s.mises_a_jour?` (${s.mises_a_jour} mises à jour)`:''}.`:`SmartPI apprend encore${s.attend?` : il attend ${s.attend}`:''}.`):'',
+   i?(i.confiance!=null&&i.confiance>=50?`IHP prévoit ses démarrages avec ${i.confiance} % de confiance.`:'IHP n’a pas encore mesuré assez de préchauffes pour être sûr de son heure.'):''].filter(Boolean);
+  return html`<div class="tiles four">${tiles}</div>
+   ${said.map(t=>html`<p class="note left">${t}</p>`)}
+   <p class="note left">Hestia lit ces chiffres, il ne change rien chez SmartPI ni chez IHP.</p>
+   <div class="links">${s?html`<button class="link" @click=${()=>this._more(s.entite)}>Voir dans SmartPI</button>`:nothing}${
+    i?html`<button class="link" @click=${()=>this._more(i.entite)}>Voir dans IHP</button>`:nothing}</div>`;
+ }
  /* Whether the room heats now, and how much (its thermostat's demand); else what keeps it from heating. */
  private _heatPill(r:Room){
+  if(r.vt?.muets?.length)return html`<span class="pill alert" role="status">radiateur muet</span>`;
+  // 1.4.0b1: a dérogation says its end, once, in the pill that says the mode.
+  const dg=r.vt?.derogation;
+  if(dg&&!r.fenetre)return this._modePill(r);
   if(r.badge.ton==='alert'||r.badge.ton==='act'||r.etat==='arret'||r.etat==='inconnu')
    return html`<span class=${'pill '+r.badge.ton} role="status">${r.badge.texte}</span>`;
   if(r.etat==='chauffe'&&r.poele)return html`<span class="pill stove" role="status"><span class="beat">${WAVES}</span>${r.badge.texte}</span>`;
@@ -1106,6 +1181,9 @@ class HestiaHeatingCard extends LitElement {
   return html`<span class="pill off" role="status">${WAVES}Ne chauffe pas</span>`;
  }
  private _modePill(r:Room){
+  const dg=r.vt?.derogation;
+  if(dg){const m=dg.mode?MODE_WORD[dg.mode]??dg.mode:'consigne';
+   return html`<span class=${'pill '+(dg.mode?MODE_TONE[dg.mode]??'act':'act')}><i class="dot"></i>${m.toLowerCase()}${dg.fin?` · jusqu’à ${isoHm(dg.fin)}`:''}</span>`;}
   const preset=r.preset&&r.preset!=='none'?r.preset:null,word=preset?MODE_WORD[preset]??preset:r.planning;
   if(!word)return nothing;
   return html`<span class=${'pill '+(preset?MODE_TONE[preset]??'heat':'calm')}><i class="dot"></i>${word.toLowerCase()}${r.planning?' · planning':''}</span>`;
@@ -1121,10 +1199,12 @@ class HestiaHeatingCard extends LitElement {
   const h=this._hist?.unite==='kWh'?this._hist:undefined,price=kwhPrice(v),heat=this._heatToday(r);
   const say=this._roomSay(v,r).join(' · ');
   // 1.2.0b1: the Bilan first, once the report knows the room.
-  const TABS:[string,string][]=[...(this._fig?.bilan?.pieces[r.id]?[['bilan','Bilan'] as [string,string]]:[]),['argent','Argent'],['conso','Conso'],['confort','Confort']];
+  const TABS:[string,string][]=[...(this._fig?.bilan?.pieces[r.id]?[['bilan','Bilan'] as [string,string]]:[]),
+   ...(r.smartpi||r.ihp?[['appris','Appris'] as [string,string]]:[]),['argent','Argent'],['conso','Conso'],['confort','Confort']];
   const body=()=>{
    const tab=this._tab('piece',TABS);
    if(tab==='bilan')return html`${this._tabbar('piece',TABS,'Détails de la pièce')}<div role="tabpanel" class="panel">${this._roomReport(r)}</div>`;
+   if(tab==='appris')return html`${this._tabbar('piece',TABS,'Détails de la pièce')}<div role="tabpanel" class="panel">${this._roomLearnt(r)}</div>`;
    return html`${this._tabbar('piece',TABS,'Détails de la pièce')}<div role="tabpanel" class="panel">${
     tab==='argent'?this._roomMoney(v,h,price):tab==='conso'?this._roomUse(h,heat):this._roomComfort(v,r)}</div>`;
   };

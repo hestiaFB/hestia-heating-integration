@@ -17,7 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from homeassistant.util import dt as dt_util
 
-from .engine import planning, sources
+from .engine import extensions, planning, sources
 from .engine.profiles import Profile
 
 _LOGGER = logging.getLogger(__name__)
@@ -97,6 +97,7 @@ def discover(hass: HomeAssistant, profiles: list[Profile], settings: dict) -> Fo
     found = Found(room_names={a.id: a.name for a in areas.async_list_areas()})
     found.installed = {d: d in hass.config.components for d in
                        (VT, SCHEDULER, PELLETS, "hestia_weather", "hestia_energy", "hestia_comfort",
+                        extensions.SMARTPI_DOMAIN, extensions.IHP,
                         *(p.integration for p in profiles))}
     # 1. The stove: the first device of a profile's integration whose entities give the profile's state.
     stove_platforms = {p.integration for p in profiles}
@@ -394,9 +395,46 @@ def _power_now(hass: HomeAssistant, entity_id: str | None) -> float | None:
     return sources.watts(state.state, state.attributes.get("unit_of_measurement"))
 
 
+def smartpi_of(hass: HomeAssistant, attrs) -> dict | None:
+    """What SmartPI learnt of the room (1.4.0b1), from the diagnostic sensor its thermostat names. Read only."""
+    diag = extensions.diagnostic(attrs)
+    if not diag or extensions.regulation(attrs) != extensions.SMARTPI:
+        return None
+    state = hass.states.get(diag)
+    return extensions.smartpi(diag, state.state, dict(state.attributes)) if state is not None else None
+
+
+def ihp_by_climate(hass: HomeAssistant) -> dict[str, dict]:
+    """Intelligent Heating Pilot's devices (1.4.0b1), by the thermostat each one aims at: their sensors' states, found
+    by their unique ids. Read only; nothing when IHP is not installed (a lab copies its entities, not its devices)."""
+    out: dict[str, dict] = {}
+    entries = hass.config_entries.async_entries(extensions.IHP)
+    if not entries:
+        return out
+    registry = er.async_get(hass)
+    for entry in entries:
+        climate = {**entry.data, **entry.options}.get(extensions.IHP_CLIMATE)
+        if not isinstance(climate, str) or not climate.startswith("climate."):
+            continue
+        values: dict = {}
+        for platform, key in [("sensor", k) for k in extensions.IHP_SENSORS] + [("switch", extensions.IHP_SWITCH)]:
+            entity_id = registry.async_get_entity_id(platform, extensions.IHP, f"{entry.entry_id}_{key}")
+            state = hass.states.get(entity_id) if entity_id else None
+            if state is not None:
+                values[key] = state.state
+                if key == "anticipated_start_time":
+                    values["_entite"] = entity_id
+        if values:
+            out[climate] = values
+    return out
+
+
 def snapshot(hass: HomeAssistant, found: Found, settings: dict, hourly: list[dict] | None = None) -> dict:
     """The plain dictionary engine.house.build() works on: the states of what was found, now."""
     climates, window_since = [], {}
+    off_ext = {k for k, v in (settings.get("extensions") or {}).items() if v is False}
+    learns = extensions.SMARTPI_DOMAIN not in off_ext
+    preheats = ihp_by_climate(hass) if extensions.IHP not in off_ext else {}
     for c in found.climates:
         state = hass.states.get(c["entity_id"])
         if state is None:
@@ -406,7 +444,10 @@ def snapshot(hass: HomeAssistant, found: Found, settings: dict, hourly: list[dic
                          "room": c["room"], "name": attrs.get("friendly_name") or c["entity_id"], "energie": c.get("energie"),
                          "puissance": c.get("puissance"), "puissance_mesuree": _power_now(hass, c.get("puissance")),
                          # When it last said something (the panel's « Vos appareils », 1.0.0b3).
-                         "vu": dt_util.as_local(state.last_updated).isoformat()})
+                         "vu": dt_util.as_local(state.last_updated).isoformat(),
+                         # 1.4.0b1: SmartPI and Intelligent Heating Pilot, read only, when they work on this thermostat.
+                         "smartpi": smartpi_of(hass, attrs) if learns and c["platform"] != REMOTE else None,
+                         "ihp": extensions.ihp(preheats.get(c["entity_id"]) or {}) if c["platform"] != REMOTE else None})
         window = attrs.get("window_manager")
         sensor = window.get("window_sensor_entity_id") if isinstance(window, dict) else None
         if sensor and (ws := hass.states.get(sensor)) is not None:
