@@ -1,5 +1,10 @@
 # Changements
 
+## 1.4.0b4 — Les boutons des liens d’une extension
+
+### Corrections
+- Page d’une extension : les boutons « Ouvrir dans Home Assistant », « Le projet sur GitHub » et « Signaler un problème » avaient des coins rognés. Ils sont bien ronds.
+
 ## 1.4.0b3 — Une vraie page pour chaque extension
 
 ### Nouveautés

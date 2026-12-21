@@ -89,7 +89,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.4.0b3';
+const VERSION='1.4.0b4';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -320,7 +320,7 @@ export class HestiaHeatingSetup extends LitElement {
   .eid{font-family:ui-monospace,monospace;font-size:var(--nw-fs-label,11px);color:var(--nk-muted);word-break:break-all}
   .ext-box{padding:4px 18px}
   .ext-p{margin:12px 0;max-width:72ch;line-height:1.55}.ext-p b{font-weight:650}.ext-ok{color:var(--success-color,#2f7d4f);font-weight:650}
-  .nk-list.ext-links{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;padding:14px 18px}
+  .ext-links{display:flex;flex-wrap:wrap;gap:10px;padding:14px 18px}
   .ext-btn{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color);font:inherit;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer}
   .ext-btn.main{background:var(--nk-button,var(--primary-color));border-color:transparent;color:var(--nk-on-button,#fff)}
   .ext-act{display:inline-flex;align-items:center;min-height:32px;padding:5px 12px;border-radius:999px;background:var(--nk-button,var(--primary-color));color:var(--nk-on-button,#fff);font-weight:600;font-size:var(--nw-fs-small,12px);text-decoration:none;white-space:nowrap}
@@ -1367,7 +1367,7 @@ export class HestiaHeatingSetup extends LitElement {
    ${info?listSection('Ce que Chauffage lit',info.lit.map(([t,x])=>listRow({label:html`<b>${t}</b>`,sub:x}))):nothing}
    ${info?listSection('Ce que Chauffage ne fait jamais',[listRow({label:html`<b>${info.jamais[0]}</b>`,sub:info.jamais[1]}),
      ...(info.astuce?[listRow({label:html`<b>Astuce</b>`,sub:info.astuce})]:[])]):nothing}
-   ${links.length?html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>Liens</h2></div><div class="nk-list ext-links">${links}</div></section>`:nothing}`;
+   ${links.length?html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>Liens</h2></div><div class="nk-list"><div class="ext-links">${links}</div></div></section>`:nothing}`;
  }
 
  /* ── À propos ── */
