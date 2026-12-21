@@ -1110,7 +1110,7 @@ class HestiaHeatingCard extends LitElement {
    legend:this._legend(tones,'température',true,r.poele?null:'demand',5,true),
    body:()=>html`${this._roomDrawer(v,r,true)}${this._foot('pieces/'+r.id,`Ouvrir les réglages de ${r.nom}`,'Réglages de la pièce')}`});
   return html`${this._glow(this._roomTone(r))}<div class="top">
-   ${this._head(name,this._kind(r),html`${this._roomNote(r,false)}${this._heatPill(r)}${this._learnPill(r)}${this._modeButtons(r)||r.vt?.derogation?nothing:this._modePill(r)}`)}
+   ${this._head(name,html`${this._kind(r)}${this._learnPill(r)}`,html`${this._roomNote(r,false)}${this._heatPill(r)}${this._modeButtons(r)||r.vt?.derogation?nothing:this._modePill(r)}`)}
    ${clock}
    ${this._vtLines(v,r)}
    ${this._legend(tones,(series.temperature??[]).length?'température':null,sets.some(p=>p[1]!=null),r.poele?null:'demand')}
@@ -1124,13 +1124,14 @@ class HestiaHeatingCard extends LitElement {
   const k=TYPE_WORD[r.type??'']??'',reg=r.smartpi?'':r.vt?.regulation??'';
   return [k,reg].filter(Boolean).join(' · ');
  }
- /** SmartPI at a glance (1.4.0b2, Frank: « quand SmartPI est optimisé, le voir d'un coup d'œil »): « SmartPI
-     optimisé » once its model is sure, else how far it has learnt. A tap opens the « Appris » tab. */
+ /** SmartPI at a glance (1.4.0b2, Frank: « quand SmartPI est optimisé, le voir d'un coup d'œil », « plus discret »): a
+     small mark at the end of the line under the name, « ✓ SmartPI » in green once its model is sure, else « SmartPI
+     40 % » in grey. A tap opens the « Appris » tab. */
  private _learnPill(r:Room){
   const s=r.smartpi;if(!s)return nothing;
   const open=(e:Event)=>{e.stopPropagation();this._tabs={...this._tabs,piece:'appris'};this._drawers={...this._drawers,piece:true};};
-  return s.sur?html`<button type="button" class="pill good learn" @click=${open} aria-label="SmartPI optimisé : voir ce que la pièce a appris"><svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>SmartPI optimisé</button>`
-   :html`<button type="button" class="pill off learn" @click=${open} aria-label="SmartPI apprend encore : voir où il en est">SmartPI apprend${s.progression!=null?` · ${Math.round(s.progression)} %`:''}</button>`;
+  return html`${this._kind(r)?' · ':''}<button type="button" class=${'learn'+(s.sur?' ok':'')} @click=${open}
+   aria-label=${s.sur?'SmartPI optimisé : voir ce que la pièce a appris':'SmartPI apprend encore : voir où il en est'} title=${s.sur?'SmartPI optimisé':'SmartPI apprend encore'}>${s.sur?html`<svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>`:nothing}SmartPI${!s.sur&&s.progression!=null?` ${Math.round(s.progression)} %`:''}</button>`;
  }
  /** Intelligent Heating Pilot's start, when it will preheat for a comfort within the day. */
  private _ihpStart(r:Room){const i=r.ihp;return i&&i.actif&&i.demarrage&&Date.parse(i.demarrage)>Date.now()-3_600_000&&Date.parse(i.demarrage)-Date.now()<86_400_000?i.demarrage:null;}

@@ -3,7 +3,7 @@
 ## 1.4.0b2 — SmartPI d’un coup d’œil, et l’onglet « Appris » en entier
 
 ### Nouveautés
-- **Une pastille SmartPI** en haut de la carte d’une pièce : « ✓ SmartPI optimisé » en vert quand son modèle est sûr, sinon « SmartPI apprend · 40 % ». Un appui ouvre l’onglet « Appris ». La ligne sous le nom ne répète plus « régulé par SmartPI ».
+- **SmartPI d’un coup d’œil**, dans la ligne sous le nom de la pièce, sans prendre de place : « Radiateur électrique · ✓ SmartPI » en vert quand son modèle est sûr, sinon « SmartPI 40 % » en gris. Un appui ouvre l’onglet « Appris ».
 
 ### Corrections
 - Carte d’une pièce, onglet « Appris » : les libellés des tuiles étaient coupés (« monte en préchauffe · I… »). Ils s’affichent en entier, sur deux lignes au besoin.
