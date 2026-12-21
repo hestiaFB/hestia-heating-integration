@@ -1,6 +1,8 @@
 import {LitElement,html,nothing,css,type TemplateResult} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {normHm} from './heures';
+import {EXT_INFO,hacsLink} from './extensions-info';
+import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import {customElement,property,state} from 'lit/decorators.js';
 import {hubStyles,modernStyles,pageStyles,listSection,listRow,saveBar,toggle,aboutPage,kpis,noteBox,moreRow,segmented,tabBar,numberField,helpTip,SOCLE} from './socle/ui';
 
@@ -87,7 +89,7 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.4.0b2';
+const VERSION='1.4.0b3';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -316,6 +318,11 @@ export class HestiaHeatingSetup extends LitElement {
   .modes button.essai[aria-pressed=true]{background:color-mix(in oklab,var(--hc-act) 22%,var(--nk-surface))}.modes button.actif[aria-pressed=true]{background:color-mix(in oklab,var(--hc-calm) 26%,var(--nk-surface))}
   .actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 22px}.actions .grow{flex:1 1 auto}.actions .primary{min-width:150px}
   .eid{font-family:ui-monospace,monospace;font-size:var(--nw-fs-label,11px);color:var(--nk-muted);word-break:break-all}
+  .ext-box{padding:4px 18px}
+  .ext-p{margin:12px 0;max-width:72ch;line-height:1.55}.ext-p b{font-weight:650}.ext-ok{color:var(--success-color,#2f7d4f);font-weight:650}
+  .nk-list.ext-links{display:flex;flex-direction:row;flex-wrap:wrap;gap:10px;padding:14px 18px}
+  .ext-btn{display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--divider-color);background:transparent;color:var(--primary-text-color);font:inherit;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer}
+  .ext-btn.main{background:var(--nk-button,var(--primary-color));border-color:transparent;color:var(--nk-on-button,#fff)}
   .ext-act{display:inline-flex;align-items:center;min-height:32px;padding:5px 12px;border-radius:999px;background:var(--nk-button,var(--primary-color));color:var(--nk-on-button,#fff);font-weight:600;font-size:var(--nw-fs-small,12px);text-decoration:none;white-space:nowrap}
   select{max-width:220px}
   .pot{height:8px;border-radius:999px;background:color-mix(in srgb,var(--nk-muted) 22%,transparent);margin:4px 16px 12px;overflow:hidden}
@@ -385,6 +392,8 @@ export class HestiaHeatingSetup extends LitElement {
  @state() private failed?:string;
  /** The stove's control being sent, greyed out meanwhile. */
  @state() private busy?:string;
+ /** Versions of the installed extensions, read once from Home Assistant (`manifest/get`, 1.4.0b3). */
+ @state() private versions:Record<string,string|null>={};
  @state() private sel?:{r:number;i:number};
  /** « J'ai nettoyé » asks once more before the fire pot's count starts again. */
  @state() private cleaning=false;
@@ -1326,18 +1335,39 @@ export class HestiaHeatingSetup extends LitElement {
     sub:!e.installee?'Pas installée':!this.used(e)?'Pas utilisée':e.usage,
     value:e.installee?toggle('Utiliser '+e.nom,this.used(e),on=>this.setUsed(e,on)):nothing,go:()=>this.go('extensions/'+e.id)}))))}`;
  }
+ /** One extension's page (1.4.0b3, Frank): a technical page on the extension itself, what it is, why Chauffage uses
+     it, what it reads there, what it never does, and its links. Its version comes from Home Assistant. */
  private extensionPage(v:View,id:string){
   const e=v.extensions.find(x=>x.id===id);
   if(!e)return this.extensionsPage(v);
-  const on=this.used(e);
-  return html`${this.head(e.nom,{back:['extensions','Extensions'],lead:e.usage})}
-   ${listSection('',[e.installee?listRow({label:'Utiliser dans Chauffage',control:true,sub:on?undefined:'Chauffage l’ignore, sans rien désinstaller.',value:toggle('Utiliser dans Chauffage',on,x=>this.setUsed(e,x))})
-    :listRow({label:'Pas installée dans Home Assistant',value:e.lien?html`<a class="ext-act" href=${e.lien} target="_blank" rel="noreferrer">Voir le projet</a>`:nothing})])}
+  const on=this.used(e),info=EXT_INFO[e.id];
+  if(e.installee&&!(e.id in this.versions)){this.versions={...this.versions,[e.id]:null};
+   this.hass?.callWS<{version?:string}>({type:'manifest/get',integration:e.id}).then(m=>{this.versions={...this.versions,[e.id]:m?.version??null};}).catch(()=>{});}
+  const version=this.versions[e.id];
+  // Fixed texts of extensions-info.ts, never data: their <b> may be drawn as such.
+  const para=(t:string)=>html`<p class="ext-p">${unsafeHTML(t.replace(/ ([?!:;»])/g,'\u00a0$1').replace(/« /g,'«\u00a0'))}</p>`;
+  const install=info?.hacs&&info.depot?html`<a class="ext-btn main" href=${hacsLink(info.depot)} target="_blank" rel="noreferrer">Installer avec HACS</a>`:nothing;
+  const repo=info?.depot?`https://github.com/${info.depot}`:e.lien;
+  const links=[
+   ...(e.installee?[html`<button type="button" class="ext-btn main" @click=${()=>this.openHa('/config/integrations/integration/'+e.id)}>Ouvrir dans Home Assistant</button>`]:[]),
+   ...(repo?[html`<a class="ext-btn" href=${repo} target="_blank" rel="noreferrer">Le projet sur GitHub</a>`]:[]),
+   ...(info?.depot?[html`<a class="ext-btn" href=${`https://github.com/${info.depot}/issues`} target="_blank" rel="noreferrer">Signaler un problème</a>`]:[])];
+  return html`${this.head(e.nom,{back:['extensions','Extensions'],lead:info?(info.auteur?`${info.resume} Par ${info.auteur}.`:info.resume):e.usage})}
+   ${e.installee?listSection('',[listRow({label:'Utiliser dans Chauffage',control:true,sub:on?undefined:'Chauffage l’ignore, sans rien désinstaller.',value:toggle('Utiliser dans Chauffage',on,x=>this.setUsed(e,x))})])
+    :listSection('',[listRow({label:'Pas installée dans Home Assistant',sub:info?.hacs?'Elle s’installe par HACS. Chauffage la trouve ensuite seul, sans réglage.':undefined,value:install})])}
    ${e.installee&&on&&(e.lieux?.length??0)>1?listSection('Le lieu',[listRow({label:'La maison est',control:true,
      value:html`<select aria-label="Lieu de Hestia Weather" @change=${(ev:Event)=>this.set('weather_place',(ev.target as HTMLSelectElement).value)}>
       ${e.lieux!.map(p=>html`<option value=${p.id} ?selected=${(this.val<string|null>('weather_place')??e.lieu)===p.id}>${p.nom}</option>`)}</select>`})]):nothing}
-   ${listSection('Ce qu’elle change',[...(e.installee&&on?[listRow({label:html`<b>Avec elle</b>`,sub:e.usage,value:e.trouve?String(e.trouve):undefined})]:[]),
-    listRow({label:html`<b>Sans elle</b>`,sub:e.sans})])}`;
+   ${info?html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>L’extension</h2></div><div class="nk-list ext-box">${info.extension.map(para)}</div></section>`:nothing}
+   ${e.installee?listSection('Chez vous',[listRow({label:version?`Installée, version ${version}`:'Installée',
+     sub:!on?'Coupée dans Chauffage.':e.trouve?'Chauffage la lit.':'Installée, mais Chauffage n’y trouve encore rien à lire.',
+     value:on&&e.trouve?html`<span class="ext-ok">✓ lue</span>`:undefined})]):nothing}
+   ${info?html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>${e.installee?'Pourquoi Chauffage s’en sert':'Pourquoi l’installer pour Chauffage'}</h2></div><div class="nk-list ext-box">${info.pourquoi.map(para)}</div></section>`
+    :listSection('Pourquoi Chauffage s’en sert',[listRow({label:e.usage,sub:e.sans})])}
+   ${info?listSection('Ce que Chauffage lit',info.lit.map(([t,x])=>listRow({label:html`<b>${t}</b>`,sub:x}))):nothing}
+   ${info?listSection('Ce que Chauffage ne fait jamais',[listRow({label:html`<b>${info.jamais[0]}</b>`,sub:info.jamais[1]}),
+     ...(info.astuce?[listRow({label:html`<b>Astuce</b>`,sub:info.astuce})]:[])]):nothing}
+   ${links.length?html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>Liens</h2></div><div class="nk-list ext-links">${links}</div></section>`:nothing}`;
  }
 
  /* ── À propos ── */
