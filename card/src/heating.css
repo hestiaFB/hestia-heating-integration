@@ -675,3 +675,7 @@ ha-card.small.folded { cursor:pointer; }
 .timed { display:flex; justify-content:center; margin-top:6px; }
 .timed .mode { min-width:50%; }
 .links { display:flex; gap:14px; flex-wrap:wrap; margin-top:6px; }
+
+/* 1.4.0b2: SmartPI at a glance, a pill that opens the « Appris » tab. */
+.pill.learn { border:0; font-family:inherit; cursor:pointer; }
+.pill.learn .ck { width:13px; height:13px; flex:none; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }

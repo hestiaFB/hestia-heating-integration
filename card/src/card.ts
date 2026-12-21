@@ -38,7 +38,7 @@ type Room={id:string;nom:string;temperature:number|null;consigne:number|null;eta
  smartpi?:Learnt|null;
  /** Intelligent Heating Pilot's preheating (1.4.0b1, read only, when it aims at this thermostat). */
  ihp?:Preheat|null};
-type Learnt={entite:string;sur:boolean;etape:string;gain_h:number|null;garde_h:number|null;reagit_min:number|null;attend:string|null;mises_a_jour?:number|null};
+type Learnt={entite:string;sur:boolean;etape:string;gain_h:number|null;garde_h:number|null;reagit_min:number|null;attend:string|null;progression?:number|null;mises_a_jour?:number|null};
 type Preheat={entite:string;actif:boolean;demarrage:string|null;cible:string|null;pente:number|null;pente_cible:number|null;
  temps_mort_min:number|null;confiance:number|null;lit_hestia?:boolean|null};
 type Order={service:string;entity_id:string;donnees?:Record<string,unknown>};
@@ -1110,7 +1110,7 @@ class HestiaHeatingCard extends LitElement {
    legend:this._legend(tones,'température',true,r.poele?null:'demand',5,true),
    body:()=>html`${this._roomDrawer(v,r,true)}${this._foot('pieces/'+r.id,`Ouvrir les réglages de ${r.nom}`,'Réglages de la pièce')}`});
   return html`${this._glow(this._roomTone(r))}<div class="top">
-   ${this._head(name,this._kind(r),html`${this._roomNote(r,false)}${this._heatPill(r)}${this._modeButtons(r)||r.vt?.derogation?nothing:this._modePill(r)}`)}
+   ${this._head(name,this._kind(r),html`${this._roomNote(r,false)}${this._heatPill(r)}${this._learnPill(r)}${this._modeButtons(r)||r.vt?.derogation?nothing:this._modePill(r)}`)}
    ${clock}
    ${this._vtLines(v,r)}
    ${this._legend(tones,(series.temperature??[]).length?'température':null,sets.some(p=>p[1]!=null),r.poele?null:'demand')}
@@ -1121,8 +1121,16 @@ class HestiaHeatingCard extends LitElement {
  }
  /** The head's line (1.4.0b1): the kind of heating, and who regulates it when it is not Versatile Thermostat's own TPI. */
  private _kind(r:Room){
-  const k=TYPE_WORD[r.type??'']??'',reg=r.smartpi?`régulé par SmartPI${r.smartpi.sur?'':' · apprend'}`:r.vt?.regulation??'';
+  const k=TYPE_WORD[r.type??'']??'',reg=r.smartpi?'':r.vt?.regulation??'';
   return [k,reg].filter(Boolean).join(' · ');
+ }
+ /** SmartPI at a glance (1.4.0b2, Frank: « quand SmartPI est optimisé, le voir d'un coup d'œil »): « SmartPI
+     optimisé » once its model is sure, else how far it has learnt. A tap opens the « Appris » tab. */
+ private _learnPill(r:Room){
+  const s=r.smartpi;if(!s)return nothing;
+  const open=(e:Event)=>{e.stopPropagation();this._tabs={...this._tabs,piece:'appris'};this._drawers={...this._drawers,piece:true};};
+  return s.sur?html`<button type="button" class="pill good learn" @click=${open} aria-label="SmartPI optimisé : voir ce que la pièce a appris"><svg class="ck" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>SmartPI optimisé</button>`
+   :html`<button type="button" class="pill off learn" @click=${open} aria-label="SmartPI apprend encore : voir où il en est">SmartPI apprend${s.progression!=null?` · ${Math.round(s.progression)} %`:''}</button>`;
  }
  /** Intelligent Heating Pilot's start, when it will preheat for a comfort within the day. */
  private _ihpStart(r:Room){const i=r.ihp;return i&&i.actif&&i.demarrage&&Date.parse(i.demarrage)>Date.now()-3_600_000&&Date.parse(i.demarrage)-Date.now()<86_400_000?i.demarrage:null;}
