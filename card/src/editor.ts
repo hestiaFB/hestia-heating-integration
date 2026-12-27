@@ -3,10 +3,10 @@ import {LitElement,html,css,nothing} from 'lit';
 /* The card's editor, laid out as the other bricks' (Hestia Énergie's tiles, then one Home Assistant form as Hestia
    Weather's and Hestia Confort's): what the card shows as tiles (an icon, a name, what it shows), then the room, the
    version and the optional title, and the tap in « Fonctionnalités ». Everything else is set in the « Chauffage » tab. */
-type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string;hold_action?:string};
+type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string;hold_action?:string;couleurs?:string};
 type Room={id:string;nom:string};
 type Hass={language?:string;callWS?:<T>(msg:Record<string,unknown>)=>Promise<T>};
-type Form={piece?:string;version?:string;name?:string;tap_action?:string;hold_action?:string};
+type Form={piece?:string;version?:string;name?:string;couleurs?:string;tap_action?:string;hold_action?:string};
 
 /** What a short or a long press does (1.2.0b7, as on Hestia Weather's card): the choices this card can do. The
     card's own default is not written. */
@@ -18,8 +18,11 @@ export const pressDefault=(card:string,small:boolean,kind:'tap'|'hold')=>kind===
 /** The versions of the clock cards: the whole clock (the default, not written), a compact one, one line (a room). */
 export const VERSIONS:[string,string][]=[['complete','Complète : l’horloge du jour en grand, sa légende'],
  ['compacte','Compacte : l’horloge en petit, à côté de sa phrase'],['ligne','Une ligne : le nom, la température, le mode']];
-const LABELS:Record<string,string>={piece:'Pièce',version:'Version',name:'Titre facultatif',tap_action:'Appui court',hold_action:'Appui long'};
+/** Couleurs (1.4.0b5, the same option in every Hestia card): normales by default, tamisées written only when chosen. */
+export const COLOURS:[string,string][]=[['normales','Normales'],['tamisees','Tamisées']];
+const LABELS:Record<string,string>={piece:'Pièce',version:'Version',name:'Titre facultatif',couleurs:'Couleurs',tap_action:'Appui court',hold_action:'Appui long'};
 const HELPERS:Record<string,string>={name:'Vide : le titre de la carte.',
+ couleurs:'Tamisées : les mêmes couleurs, plus douces.',
  version:'La compacte tient environ deux fois moins de hauteur ; les chiffres de chaque heure restent au survol.',
  tap_action:'Sur la carte, ailleurs que sur un bouton ou une heure de l’horloge.',
  hold_action:'Une demi-seconde sur la carte. Au clavier : Maj + Entrée.'};
@@ -55,6 +58,7 @@ export class HeatingEditor extends LitElement {
  private set(change:Partial<Config>){
   const next:Config={...this.config!,...change};
   if(!next.name)delete next.name;
+  if(next.couleurs!=='tamisees')delete next.couleurs;   // normales: the default, not written
   if(next.card==='maison')delete next.card;      // the default card is not written
   const card=next.card??'maison';
   if(card!=='piece'){delete next.piece;delete next.court;}
@@ -80,6 +84,7 @@ export class HeatingEditor extends LitElement {
    ...(card==='piece'&&rooms.length?[select('piece',rooms)]:[]),
    ...(card==='piece'?[select('version',VERSIONS)]:card==='poele'?[select('version',VERSIONS.slice(0,2))]:[]),
    {name:'name',selector:{text:{}}},
+   select('couleurs',COLOURS),
    ...(card!=='planning'?[{type:'expandable',name:'',title:'Fonctionnalités',icon:'mdi:tune-variant',flatten:true,expanded:false,
      schema:[select('tap_action',pressChoices(card,!!this.config?.compacte)),select('hold_action',pressChoices(card,!!this.config?.compacte))]}]:[]),
   ];
@@ -87,13 +92,13 @@ export class HeatingEditor extends LitElement {
  private changed=(e:CustomEvent<{value:Form}>)=>{
   e.stopPropagation();
   const v=e.detail.value;
-  this.set({...(v.piece?{piece:v.piece}:{}),name:(v.name??'').trim(),court:v.version==='ligne',compacte:v.version==='compacte',
+  this.set({...(v.piece?{piece:v.piece}:{}),name:(v.name??'').trim(),couleurs:v.couleurs,court:v.version==='ligne',compacte:v.version==='compacte',
    ...(v.tap_action?{tap_action:v.tap_action}:{}),...(v.hold_action?{hold_action:v.hold_action}:{})});
  };
  protected render(){
   if(!this.config)return nothing;
   const c=this.config,card=c.card??'maison';
-  const data:Form={piece:c.piece??this.rooms[0]?.id,version:c.court?'ligne':c.compacte?'compacte':'complete',name:c.name??'',
+  const data:Form={piece:c.piece??this.rooms[0]?.id,version:c.court?'ligne':c.compacte?'compacte':'complete',name:c.name??'',couleurs:c.couleurs==='tamisees'?'tamisees':'normales',
    tap_action:c.tap_action??pressDefault(card,!!c.compacte,'tap'),hold_action:c.hold_action??pressDefault(card,!!c.compacte,'hold')};
   return html`<p class="note">Choisissez ce que montre la carte. Les thermostats lus, le poêle et les extensions se règlent dans
     <a href="/hestia/chauffage" @click=${follow}>l’onglet Chauffage</a>.</p>

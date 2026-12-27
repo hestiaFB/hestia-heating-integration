@@ -102,7 +102,7 @@ type Report={surface:number|null;dju:number;jours:number;maison:Record<string,Gr
 /** The heating found in the gas and the electricity Hestia Énergie counts, against the cold (1.1.0b7). */
 type EnergyPart={etat:string;semaine:{kwh:number;jours:number}|null;saison:{kwh:number;jours:number}|null;explique_pct:number|null};
 type Energies={gaz:EnergyPart;electricite:EnergyPart};
-type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string;hold_action?:string};
+type Config={type:string;card?:string;piece?:string;court?:boolean;compacte?:boolean;name?:string;tap_action?:string;hold_action?:string;couleurs?:string};
 const CARDS=['maison','poele','piece','planning'];
 /** A tap on a room's card: its thermostat (Home Assistant's own window, by default), its page in the tab, or nothing. */
 /** What a press does (1.2.0b7, Frank: « choisir les actions comme dans Weather »), short (tap_action) and long
@@ -129,7 +129,10 @@ function dayParts(days:HouseFig['jours']){
  const gr=(d:D)=>euros?d.eur_gran??0:Math.max(0,(d.chaleur_kwh??0)-(d.kwh??0)-(d.chaleur_gaz_kwh??0));
  return {euros,el,gr,gz,all:(d:D)=>el(d)+gr(d)+gz(d),fmt:(x:number)=>euros?eur(x):`${num(x,0)} kWh`};
 }
-const LETTER_COLOR:Record<string,string>={A:'#1a8f4c',B:'#4caf50',C:'#a6c63a',D:'#f2dc2f',E:'#f0b429',F:'#e9792f',G:'#d9332c'};
+/** French spacing in a large sentence: a no-break space before « : ; ? ! », so that a line never starts with one. */
+const tight=(t:string)=>t.replace(/ ([:;?!])/g,'\u00a0$1');
+/** The week's letter in the Crépuscule palette (1.4.0b5), for the ring of the house card. */
+const NOTE_TONE:Record<string,string>={A:'var(--nw-benefit)',B:'var(--nw-benefit)',C:'var(--nw-watch)',D:'var(--nw-watch)',E:'var(--nw-act)',F:'var(--nw-act)',G:'var(--nw-alert)'};
 const MONTHS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 function when(iso:string){const d=new Date(iso),now=new Date(),t=new Date(now);t.setDate(t.getDate()+1);
  if(d.toDateString()===now.toDateString())return hm(d);if(d.toDateString()===t.toDateString())return `demain ${hm(d)}`;return `${DAYS[d.getDay()]} ${hm(d)}`;}
@@ -205,6 +208,8 @@ class HestiaHeatingCard extends LitElement {
   if(!CARDS.includes(card))throw new Error(`card: ${card} ? (${CARDS.join(', ')})`);
   for(const k of ['tap_action','hold_action'] as const)if(config[k]!=null&&!TAPS.includes(config[k]!))throw new Error(`${k}: ${config[k]} ? (${TAPS.join(', ')})`);
   this._config={...config,card};
+  // Couleurs tamisées (1.4.0b5, charte of 27 Dec.): the charter does the rest from this attribute.
+  if(config.couleurs==='tamisees')this.setAttribute('couleurs','tamisees');else this.removeAttribute('couleurs');
  }
  getCardSize(){const c=this._config.card,small=!!this._config.compacte;
   return c==='piece'&&this._config.court?2:c==='piece'?small?6:11:c==='poele'?small?7:13:c==='planning'?6:5;}
@@ -323,16 +328,50 @@ class HestiaHeatingCard extends LitElement {
   }
   return this._artPill(art,'off','Ne chauffe pas','',mid);
  }
- /** The light at the top of a card, in the colour of what it does now, as on Confort's cards. */
- private _glow(tone:string){return html`<div class="glow" style=${`--c:var(${tone})`} aria-hidden="true"></div>`;}
  /** The halo behind a clock card (1.2.0b13, Frank: « orange quand le chauffage est en chauffe, et bleu non »): orange
      while it heats (the stove's orange for its room), red on an alert, blue otherwise. */
  private _roomTone(r:Room){
   if(r.badge.ton==='alert')return '--nw-alert';
-  if(r.etat==='chauffe')return r.poele?'--hc-stove':'--nw-heat';
+  if(r.etat==='chauffe')return '--nw-fire';
   return '--nw-cold';
  }
- private _stoveTone(s:Stove){return s.etat==='alarme'?'--nw-alert':s.en_feu?'--hc-stove':'--nw-cold';}
+ private _stoveTone(s:Stove){return s.etat==='alarme'?'--nw-alert':s.en_feu?'--nw-fire':'--nw-cold';}
+ /** The top of a clock card (1.4.0b5, the charter's « haut de carte », palette « Crépuscule »): its name and pills, a
+     kicker, the sentence large, a line; the colour of what happens behind it, fading over the clock. */
+ private _crest(mood:string,name:string,pills:unknown,kicker:unknown,title:string,line:unknown){
+  return html`<div class="lueur" data-c=${mood} aria-hidden="true"></div><div class="nw-band crest haut" data-c=${mood}>
+   <div class="chead"><div class="ttl"><h2 class="nw-title">${name}</h2></div><div class="pills">${pills}</div></div>
+   <p class="nw-band-kicker">${kicker}</p><p class=${'nw-band-title'+(title.length>22?' long':'')}>${tight(title)}</p>
+   ${line&&line!==nothing?html`<p class="nw-band-line">${line}</p>`:nothing}</div>`;
+ }
+ /** The colour of a room's top: red for an alert, orange for a gesture asked, gold while it heats, blue otherwise. */
+ private _roomMood(r:Room){
+  if(r.badge.ton==='alert')return 'urgent';
+  if(r.badge.ton==='act')return 'action';
+  return r.etat==='chauffe'?'fire':'calm';
+ }
+ /** The stove's: red for an alarm, orange for the fire pot to clean or a question waiting for an answer, gold while it
+     burns; grey for anything else to look at (it does not answer, an order did not go through), blue otherwise. */
+ private _stoveMood(s:Stove){
+  if(s.etat==='alarme'||s.alarme||s.phrase?.ton==='alert')return 'urgent';
+  if(s.conso?.brasier?.a_nettoyer||(s.pilote?.mode==='entier'&&s.pilote.conduite?.question))return 'action';
+  if(s.en_feu)return 'fire';
+  return s.phrase?.ton==='act'?'neutral':'calm';
+ }
+ /** A room's kicker and sentence, from what it does now and its set point. */
+ private _roomWords(r:Room):[string,string]{
+  const t=r.temperature,c=r.consigne;
+  if(r.badge.ton==='alert'||r.badge.ton==='act')return ['À voir',r.raison??cap(r.badge.texte)];
+  if(r.etat==='inconnu')return ['Maintenant','Le thermostat ne répond pas'];
+  if(r.etat==='arret')return ['Maintenant','Thermostat à l’arrêt'];
+  if(r.etat==='chauffe'){
+   const k=r.poele?'Chauffe par le poêle':r.demande_pct!=null?`Chauffe à ${r.demande_pct} %`:'En chauffe';
+   return [k,c==null?'En chauffe':t!=null&&t>=c?`Tient ${deg(c)}`:`Monte vers ${deg(c)}`];
+  }
+  if(r.etat==='rafraichit')return ['Rafraîchit',c!=null?`Descend vers ${deg(c)}`:'Rafraîchit'];
+  if(t!=null&&c!=null&&t<c-.5)return ['Maintenant',`Consigne ${deg(c)}`];
+  return ['Maintenant','À température'];
+ }
  private _drawer(key:string,title:string,say:string,byDefault:boolean,body:()=>unknown,cls=''){
   const open=this._drawers[key]??byDefault;
   // A press in a drawer is never a tap on the card.
@@ -491,20 +530,34 @@ class HestiaHeatingCard extends LitElement {
   const slope=slopes.length?slopes.reduce((a,b)=>a+b,0)/slopes.length:null;
   const flat=slope!=null&&Math.abs(slope)<0.05;
   const week=f?.bilan?.maison?.semaine?.note??null;
-  const chips=[out?.nuit_min!=null?`${deg(out.nuit_min)} cette nuit`:'',
-   ...next.slice(0,2).map(n=>`${when(n.a)} · ${n.texte}`)].filter(Boolean);
-  return html`<div class="head"><h2 class="nw-title">${this._config.name||'Chauffage'}</h2>${this._info('','Ouvrir l’onglet Chauffage')}</div>
-   <div class=${'nw-band nw-glass band hero '+h.etat}>
-    <div class="hero-top"><div class="hero-t"><p class="nw-band-kicker">Maintenant <i>${hm(now)}</i></p>
+  const chips=[...next.slice(0,2).map(n=>`${when(n.a)} · ${n.texte}`)].filter(Boolean);
+  // 1.4.0b5, palette « Crépuscule » (charte, 27 Dec.): the top in the colour of what happens, the temperature large,
+  // the week's note in the charter's ring on its dark disc. Gold while it heats with nothing to do, orange only for a
+  // gesture (the fire pot to clean), red for an alarm.
+  const s=v.poele,alarm=!!s&&(s.etat==='alarme'||!!s.alarme),pot=!!s?.conso?.brasier?.a_nettoyer;
+  const mood=alarm?'urgent':pot?'action':h.etat==='chauffe'?'fire':'calm';
+  const say=alarm?`Le poêle est en alarme${s?.alarme_texte?` : ${s.alarme_texte}`:''}.`:pot?'Le brasier est à nettoyer.':h.titre;
+  const night=out?.nuit_min!=null?`${deg(out.nuit_min)} cette nuit`:'';
+  return html`<div class="nw-band crest fondu maison" data-c=${mood}>
+    <div class="nom"><h2 class="nw-title">${this._config.name||'Chauffage'}</h2>${night?html`<span class="night">${night}</span>`:nothing}${this._info('','Ouvrir l’onglet Chauffage')}</div>
+    <div class="nw-band-row"><div class="nw-band-text"><p class="nw-band-kicker">Dans la maison <i>${hm(now)}</i></p>
       <p class="big">${h.temperature!=null?html`${num(h.temperature)}<small>°C</small>`:'—'}</p>
-      <p class="k">en moyenne dans la maison${slope!=null?html` · <b class=${'slope '+(flat?'':slope>0?'up':'down')}>${flat?'→ stable':`${slope>0?'↗ +':'↘ −'}${num(Math.abs(slope),1)} °C/h`}</b>`:nothing}</p></div>
-     ${week?html`<div class="ring" style=${`--p:${week.note};--g:${LETTER_COLOR[week.lettre]??'var(--nw-calm)'}`} title=${`Note de la semaine : ${week.note}/100, ${week.mot}`}>
-      <div class="disc"><b>${week.lettre}</b><span>${week.note}/100</span></div><span class="k">note de la semaine</span></div>`:nothing}</div>
-    <p class="hero-state"><i class="dot"></i>${h.titre}</p>
+      ${slope!=null?html`<p class="nw-band-line">${flat?'stable':`${slope>0?'monte':'baisse'} de ${num(Math.abs(slope),1)} °C par heure`}</p>`:nothing}</div>
+     ${week?this._noteRing(week):nothing}</div>
+    <p class="etat">${tight(say)}</p>
     ${chips.length?html`<div class="chips">${chips.map(c=>html`<span>${cap(c)}</span>`)}</div>`:nothing}</div>
    <div class="rhead" aria-hidden="true"><span>Pièce et mode</span><span>temp. / consigne</span></div>
    <div class="rooms" role="list">${v.pieces.map(r=>this._houseRoom(r))}</div>
    ${f?html`${this._cost(v,f)}${this._todo(f)}${this._monthFold(f)}${this._report(v,f)}${this._houseFold(v,f)}`:nothing}`;
+ }
+ /** The week's note in the charter's ring (1.4.0b5): its letter and its note on the dark disc, the arc in the palette's
+     colour of the letter (green for A and B, amber for C and D, orange for E and F, red for G). */
+ private _noteRing(w:Note){
+  const c=NOTE_TONE[w.lettre]??'var(--nw-ok)';
+  return html`<span class="nw-band-pic cadran" role="img" aria-label=${`Note de la semaine : ${w.lettre}, ${w.note} sur 100, ${w.mot}`} title=${`Note de la semaine : ${w.note}/100, ${w.mot}`}>
+   <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="fond" cx="60" cy="60" r="50" style=${`stroke:color-mix(in srgb, ${c} 26%, transparent)`}></circle>
+    <circle class="arc" cx="60" cy="60" r="50" pathLength="100" stroke-linecap="round" style=${`stroke:${c}`} stroke-dasharray=${`${Math.max(0,Math.min(100,w.note))} 100`} transform="rotate(-90 60 60)"></circle></svg>
+   <span aria-hidden="true"><b>${w.lettre}</b><small>${w.note}/100</small></span></span>`;
  }
  /** 2 · Combien ça coûte ? (1.2.0b20, Frank: « plus visuel… un joli graphique »): today in a ring, the stove and the
      electricity, against yesterday at equal cold; then the last seven days as bars, today's with a mark where
@@ -811,10 +864,12 @@ class HestiaHeatingCard extends LitElement {
    side:this._stoveButtons(s,true),
    legend:this._legend(tones,'température',true,'flame',max,true),
    body:()=>html`${this._fireDrawer(v,s,room)}${this._pelletDrawer(v,s)}${this._foot('poele','Ouvrir les réglages du poêle','Réglages du poêle')}`});
-  return html`${this._glow(this._stoveTone(s))}<div class="top">
-   ${this._head(this._config.name||s.nom,s.phrase?html`<span class=${'say '+s.phrase.ton}>${s.phrase.texte}</span>`:
-    `Poêle à granulés${s.modele?` · ${s.modele}`:''}`,html`
-    <span class=${'pill '+(s.etat==='alarme'?'alert':s.en_feu?'stove':'off')}>${state}</span>`)}
+  // 1.4.0b5 (« Crépuscule »): the stove's own sentence large on the top in its colour (engine/stove_says.py).
+  const mood=this._stoveMood(s),title=s.phrase?.texte??(why||(STOVE_WORD[s.etat]??''));
+  return html`<div class="top">
+   ${this._crest(mood,this._config.name||s.nom,html`<span class=${'pill '+(s.etat==='alarme'?'alert':s.en_feu?'stove':'off')}>${state}</span>`,
+    s.etat==='alarme'||s.alarme?'Poêle en alarme':s.conso?.brasier?.a_nettoyer?'Brasier':s.en_feu?'Le poêle chauffe':`Poêle à granulés${s.modele?` · ${s.modele}`:''}`,
+    title,s.phrase&&why&&why!==title?why:'')}
    ${clock}
    ${this._legend(tones,(series.temperature??[]).length?`température du ${where.toLowerCase()}`:null,sets.some(p=>p[1]!=null),'flame',max)}
    ${this._stoveButtons(s)}
@@ -1109,8 +1164,11 @@ class HestiaHeatingCard extends LitElement {
    side:this._modeButtons(r)?this._modes(r):this._modePill(r),
    legend:this._legend(tones,'température',true,r.poele?null:'demand',5,true),
    body:()=>html`${this._roomDrawer(v,r,true)}${this._foot('pieces/'+r.id,`Ouvrir les réglages de ${r.nom}`,'Réglages de la pièce')}`});
-  return html`${this._glow(this._roomTone(r))}<div class="top">
-   ${this._head(name,html`${this._kind(r)}${this._learnPill(r)}`,html`${this._roomNote(r,false)}${this._heatPill(r)}${this._modeButtons(r)||r.vt?.derogation?nothing:this._modePill(r)}`)}
+  // 1.4.0b5 (« Crépuscule »): what the room does, large on the top in its colour; its kind and what comes under it.
+  const [kick,title]=this._roomWords(r);
+  return html`<div class="top">
+   ${this._crest(this._roomMood(r),name,html`${this._roomNote(r,false)}${this._modeButtons(r)||r.vt?.derogation?nothing:this._modePill(r)}`,
+    kick,title,html`${this._kind(r)}${next?`${this._kind(r)?', ':''}${this._next(next,v)}`:''}${this._learnPill(r)}`)}
    ${clock}
    ${this._vtLines(v,r)}
    ${this._legend(tones,(series.temperature??[]).length?'température':null,sets.some(p=>p[1]!=null),r.poele?null:'demand')}

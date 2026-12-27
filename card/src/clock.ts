@@ -15,6 +15,8 @@ const CX=220,CY=193,DISC=64,T_IN=76,T_W=40,RING=128,SP_IN=142,SP_L=28,LAB=184,HI
 export const TRACE_MIN=20*60;
 /** The half-size of a compact card's drawing: the steps' outer edge, and a little more. */
 const TIGHT=SP_IN+SP_L+4;
+/** The dark disc the wheel lies on (1.4.0b5, charte « Crépuscule »): wide enough for the hours' names. */
+const PLATE=LAB+15;
 const STEP=5;
 
 /** [minutes since the window's start, value]: the integration's day view (hestia_heating/day, `heures`). */
@@ -181,6 +183,7 @@ export function wheel(w:Wheel,rest:TemplateResult):TemplateResult{
    @pointerleave=${()=>w.onHover(undefined)}>
   <defs><radialGradient id="hcArea" cx=${CX} cy=${CY} r=${T_IN+T_W} gradientUnits="userSpaceOnUse">
    <stop class="gs0" offset=".52"></stop><stop class="gs1" offset="1"></stop></radialGradient></defs>
+  <circle class="plateau" cx=${CX} cy=${CY} r=${w.tight?TIGHT:PLATE}></circle>
   <path class="lit" d=${shown?wedge(DISC+2,SP_IN+SP_L+18,shown.k*60+1,shown.k*60+59):''}></path>
   ${w.hours.map(h=>{const a=h.k*60+3,b=h.k*60+57;
    return svg`<g class=${'cell'+near(h.k)}><path class="t-none" d=${arc(RING,a,b)}></path>${w.segments.filter(g=>g.a>a&&g.de<b)

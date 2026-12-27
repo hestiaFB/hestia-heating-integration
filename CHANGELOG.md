@@ -1,5 +1,16 @@
 # Changements
 
+## 1.4.0b5 — Palette « Crépuscule » et couleurs tamisées
+
+Seul l’aspect des cartes change : aucun ordre, aucun bouton en plus.
+
+### Nouveautés
+- **Le haut des cartes** reprend celui de la charte commune des cartes Hestia, comme Hestia Confort. Carte maison : la température en grand, la note de la semaine dans un anneau sur un rond foncé. Carte du poêle et carte d’une pièce : la phrase en grand (« Monte vers 19 °C », « Brasier à nettoyer : 16 kg brûlés »).
+- **Les couleurs disent ce qu’il y a à faire** : doré quand ça chauffe et qu’il n’y a rien à faire, orange seulement pour un geste (le brasier à nettoyer, une question du poêle), rouge pour une alarme, bleu quand tout est calme.
+- **L’horloge du jour** est posée sur un rond foncé, en thème clair comme en sombre.
+- **Couleurs : Normales / Tamisées**, dans l’éditeur de chaque carte (normales par défaut). Tamisées : les mêmes couleurs, plus douces. Dans la configuration : `couleurs: tamisees`.
+- Nouvelle copie de la charte commune (palette « Crépuscule »).
+
 ## 1.4.0b4 — Les boutons des liens d’une extension
 
 ### Corrections
