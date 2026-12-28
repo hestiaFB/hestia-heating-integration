@@ -26,6 +26,7 @@ type: custom:hestia-heating-card
 card: maison      # maison, poele, piece ou planning
 # piece: bureau   # pour card: piece, l’id de la pièce Home Assistant
 # compacte: true  # le poêle ou une pièce en version compacte (l’horloge en petit, à côté de sa phrase)
+# couleurs: tamisees  # les mêmes couleurs, plus douces (par défaut : normales)
 # court: true     # une pièce sur une ligne
 # tap_action: page  # clic sur une pièce : thermostat (par défaut), page ou none
 ```

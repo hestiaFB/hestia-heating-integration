@@ -1,5 +1,9 @@
 # Changements
 
+## 1.4.0 — Première version stable
+
+La première version stable de Hestia Chauffage : le chauffage et la clim de la maison sur vos thermostats (Versatile Thermostat d’abord), le poêle à granulés, le planning, ce que ça coûte, et des cartes aux couleurs de la charte commune (palette « Crépuscule », couleurs normales ou tamisées). Le détail des bêtas est plus bas.
+
 ## 1.4.0b4 — Les boutons des liens d’une extension
 
 ### Corrections

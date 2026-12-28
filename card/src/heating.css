@@ -1,33 +1,26 @@
 /* Hestia Chauffage's own pieces, on top of the shared charter (ui/hestia-charte.css): the stove's colour, the house
    band, the rooms' list, the planning's lanes (cards' mock-up of 20 Nov. 2026), and the clock cards of the room and the stove
    with their drawers (24 Nov. 2026). */
-:host { display:block; --hc-stove: var(--hestia-stove-color, oklch(.86 .1 80)); --hc-off: color-mix(in srgb, var(--nw-fg) 30%, transparent); }
+:host { display:block; --hc-stove: var(--hestia-stove-color, var(--nw-fire)); --hc-off: color-mix(in srgb, var(--nw-fg) 30%, transparent); }
 ha-card { padding:18px; display:flex; flex-direction:column; gap:12px; container-type:inline-size; min-width:0; box-sizing:border-box; }
 .head { display:flex; align-items:center; gap:10px; min-width:0; }
 .head .nw-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nw-chip.stove { --c:var(--hc-stove); } .nw-chip.heat { --c:var(--nw-heat); } .nw-chip.cold { --c:var(--nw-cold); } .nw-chip.calm { --c:var(--nw-calm); }
 .nw-chip.act { --c:var(--nw-act); } .nw-chip.alert { --c:var(--nw-alert); } .nw-chip.off { --c:var(--hc-off); }
-/* The house's band (1.0.0b8): the charter's (.nw-band, as Confort's « Rien à faire »), tinted by what heats. */
-.band { --c:var(--nw-calm); background:color-mix(in oklab, var(--c) 14%, var(--nw-glass-clear)); }
-.band.chauffe { --c:var(--hc-stove); } .band.rafraichit { --c:var(--nw-cold); }
-.band .nw-band-title { font-size:min(var(--nw-fs-value), 8cqi); }
-/* The house's band, modernised (1.2.0b20): the mean temperature large, the week's note in a ring, what heats, chips. */
-.hero { display:flex; flex-direction:column; gap:12px; }
-.hero-top { display:flex; align-items:center; justify-content:space-between; gap:16px; }
-.hero-t { min-width:0; }
-.hero .big { margin:0; color:var(--nw-fg); font-size:min(var(--nw-fs-temp), 15cqi); font-weight:800; line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
-.hero .big small { font-size:.42em; font-weight:700; letter-spacing:0; margin-left:2px; vertical-align:.95em; }
-.hero .k { margin:4px 0 0; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
-.hero .k .slope { font-weight:700; }
-.ring { display:flex; flex-direction:column; align-items:center; gap:6px; flex:none; }
-.ring .disc { width:clamp(72px, 19cqi, 96px); aspect-ratio:1; border-radius:50%; display:grid; place-content:center; text-align:center; line-height:1;
- background:radial-gradient(closest-side, var(--nw-bg) 79%, transparent 80%), conic-gradient(var(--g) calc(var(--p) * 1%), color-mix(in oklab, var(--g) 22%, var(--nw-bg)) 0); }
-.ring .disc { display:flex; flex-direction:column; align-items:center; }
-.ring .disc b { font-size:min(30px, 8cqi); font-weight:800; color:color-mix(in oklab, var(--g) 70%, var(--nw-fg)); }
-.ring .disc span { margin-top:3px; font-size:var(--nw-fs-small); font-weight:700; color:var(--nw-fg2); }
-.ring > .k { margin:0; font-weight:700; }
-.hero-state { margin:0; display:flex; align-items:center; gap:8px; font-size:var(--nw-fs-title); font-weight:700; line-height:1.3; }
-.hero-state .dot { flex:none; width:9px; height:9px; border-radius:50%; background:var(--c); }
+/* The house's top (1.4.0b5, palette « Crépuscule », the charter's .crest): the colour of what happens from the top right,
+   fading into the card; the mean temperature large, the week's note in the charter's ring, what heats, what comes. */
+.crest.maison { margin:-18px -18px 0; padding:18px 20px 16px; border-radius:var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px) 0 0; display:flex; flex-direction:column; gap:0; }
+.crest .nom { display:flex; align-items:center; gap:10px; margin-bottom:14px; min-width:0; }
+.crest .nom .nw-title { flex:1; min-width:0; margin:0; color:var(--nw-fg); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.crest .nom .night { font-size:13px; color:var(--nw-fg); opacity:.85; white-space:nowrap; }
+.crest .nw-band-text { flex:1; min-width:0; }
+.crest p { margin:0; }
+.crest .big { color:var(--nw-fg); font-size:min(var(--nw-fs-temp), 15cqi); font-weight:750; line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+.crest .big small { font-size:.42em; font-weight:700; letter-spacing:0; margin-left:2px; vertical-align:.95em; }
+.crest .etat { margin-top:14px; font-size:18px; font-weight:700; line-height:1.3; color:var(--nw-fg); text-wrap:pretty; }
+.crest .chips { margin-top:12px; }
+.crest .chips span { background:color-mix(in srgb, var(--nw-fg) 12%, transparent); color:var(--nw-fg); }
+.maison .cadran > span b { font-size:36px; }
 .chips { display:flex; flex-wrap:wrap; gap:6px 8px; }
 .chips span { padding:5px 11px; border-radius:99px; background:color-mix(in oklab, var(--nw-bg) 82%, transparent); font-size:var(--nw-fs-small); font-weight:600; color:var(--nw-fg2); }
 .rooms { display:flex; flex-direction:column; }
@@ -680,3 +673,55 @@ ha-card.small.folded { cursor:pointer; }
 .sub .learn { display:inline-flex; align-items:center; gap:2px; padding:0; border:0; background:none; font:inherit; color:inherit; cursor:pointer; vertical-align:baseline; }
 .sub .learn.ok { color:color-mix(in oklab, var(--nw-calm) 70%, var(--nw-fg)); font-weight:650; }
 .sub .learn .ck { width:12px; height:12px; flex:none; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+
+/* ---------- Palette « Crépuscule » (1.4.0b5, charte of 27 Dec. 2026, maquettes validated by Frank) ---------- */
+/* The top of the room's and the stove's cards: the charter's .crest without its own box; its colour (.lueur) spreads
+   from the top right behind the name, the sentence and the top of the clock, and fades into the card. */
+.top { position:relative; isolation:isolate; }
+.lueur { position:absolute; z-index:-1; pointer-events:none; left:0; right:0; top:0; height:470px;
+  background:radial-gradient(135% 100% at 100% 0 in oklab, var(--glow), var(--deep) 66%);
+  -webkit-mask-image:linear-gradient(#000 45%, transparent 99%); mask-image:linear-gradient(#000 45%, transparent 99%); }
+.crest.haut { padding:0; }
+.crest.haut::before { display:none; }
+.crest.haut .chead { align-items:center; margin-bottom:12px; }
+.crest.haut .nw-title { color:var(--nw-fg); }
+.crest.haut .nw-band-line { margin-top:6px !important; }
+.crest .pill:not(.alert):not(.act) { background:color-mix(in srgb, var(--nw-fg) 14%, transparent); color:var(--nw-fg); }
+.crest .nw-band-line .learn { color:inherit; }
+/* The wheel on the dark disc (--nw-dial), in the light theme as in the dark: inside it, the dark theme's own colours. */
+.wheel { isolation:isolate;
+  --nw-fg:var(--nw-dial-fg); --nw-fg2:color-mix(in srgb, var(--nw-dial-fg) 72%, transparent); --nw-bg:var(--nw-dial);
+  --nw-line:color-mix(in srgb, var(--nw-dial-fg) 12%, transparent); color:var(--nw-dial-fg);
+  --hc-demand: var(--nw-level2);
+  --hc-raised: color-mix(in srgb, var(--nw-fg) 5%, var(--nw-bg));
+  --hc-raised2: color-mix(in srgb, var(--nw-fg) 9%, var(--nw-bg));
+  --hc-sunk: color-mix(in srgb, #000 9%, var(--nw-bg));
+  --hc-sunk2: color-mix(in srgb, #000 15%, var(--nw-bg));
+  --hc-well: color-mix(in srgb, #000 26%, var(--nw-bg));
+  /* The ring: the planning's levels, a little darker than their colour so that the trace stays in front. */
+  --hc-r-confort: color-mix(in oklab, var(--nw-heat) 72%, var(--nw-bg));
+  --hc-r-eco: color-mix(in oklab, var(--nw-cold) 66%, var(--nw-bg));
+  --hc-r-poele: color-mix(in oklab, var(--hc-stove) 78%, var(--nw-bg));
+  --hc-r-boost: color-mix(in oklab, var(--nw-act) 85%, var(--nw-bg));
+  --hc-r-off: color-mix(in srgb, var(--nw-fg) 18%, var(--nw-bg));
+  /* The trace and the set points, deeper on a light background so that they read as well as on a dark one. */
+  --hc-trace: var(--nw-heat);
+  --hc-set: color-mix(in oklab, var(--nw-heat) 80%, var(--nw-fg));
+  /* The wheel (0.8.0b3): its disc, the hours' strokes from a little to a lot (a flame, a demand), yesterday's in grey,
+     the light on the hour shown. */
+  --hc-disc: color-mix(in srgb, #000 22%, var(--nw-bg));
+  --hc-flame-lo: oklch(.84 .09 96); --hc-flame-hi: oklch(.74 .15 48);
+  --hc-dem-lo: oklch(.78 .05 55); --hc-dem-hi: oklch(.74 .14 40);
+  --hc-yday: color-mix(in srgb, var(--nw-fg) 16%, transparent);
+  --hc-glow: color-mix(in srgb, var(--nw-fg) 5%, transparent);
+  --hc-ease: cubic-bezier(.2, .8, .2, 1);
+}
+.wheel .plateau { fill:var(--nw-dial); }
+/* Couleurs tamisées (charte of 27 Dec.): the charter tones down its own colours; Chauffage only its flame's and its
+   demand's blocks, and the demand's colour, which comes from the vigilance's orange (never toned down by the charter). */
+:host([couleurs="tamisees"]) { --hc-demand:oklch(.72 .085 52);
+  --hc-flame-lo:oklch(.76 .055 92); --hc-flame-hi:oklch(.68 .1 50); --hc-dem-lo:oklch(.72 .035 55); --hc-dem-hi:oklch(.67 .09 42); }
+:host([couleurs="tamisees"][theme="light"]) { --hc-demand:oklch(.79 .092 54);
+  --hc-flame-lo:oklch(.84 .06 96); --hc-flame-hi:oklch(.66 .1 46); --hc-dem-lo:oklch(.86 .03 55); --hc-dem-hi:oklch(.64 .09 40); }
+:host([couleurs="tamisees"]) .wheel { --hc-demand:oklch(.72 .085 52);
+  --hc-flame-lo:oklch(.76 .055 92); --hc-flame-hi:oklch(.68 .1 50); --hc-dem-lo:oklch(.72 .035 55); --hc-dem-hi:oklch(.67 .09 42); }
