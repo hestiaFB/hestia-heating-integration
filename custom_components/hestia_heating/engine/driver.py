@@ -332,7 +332,9 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     levels = stove.get("ventilation_niveaux") or []
     state = stove.get("etat")
     if fan != "flamme" or not levels or state not in ("allumage", "chauffe"):
-        if state not in BURNING:
+        # 1.4.1 (Frank, 28 December: the stove's Bluetooth drops for a minute, 4 to 10 times a day): a stove that does
+        # not answer for a while (« inconnu ») keeps the fan's memory: it was warm, and its flame did not change.
+        if state not in BURNING and state != "inconnu":
             mem["ventilation"] = None
         return
     # The flame set, not the one the stove shows: it dips a moment while the stove modulates, and each dip would cost
@@ -345,6 +347,13 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
         stove.get("flamme_reglee") if stove.get("flamme_reglee") is not None else stove.get("flamme"))
     warm = bool(seq.get("chaud")) or (state == "chauffe" and smoke is not None and smoke >= tuning.get("ventil_fumees_c"))
     seq["chaud"] = warm
+    # Since when the flame holds, kept here (1.4.1): the flame entity's own time starts again when it comes back from
+    # « unavailable » (the stove's connection lost a minute), which made the fan wait its 15 minutes all over again
+    # (28 December: the flame at 2 at 18 h 14, the stove silent at 18 h 20, the fan at 3 only at 18 h 37). The time
+    # moves only when the flame's value changes.
+    if flame is not None and seq.get("flamme") != flame:
+        changed = _iso(stove.get("flamme_depuis"))
+        seq.update(flamme=flame, flamme_a=min(changed, run.now).isoformat() if changed else None)
     mem["ventilation"] = seq
     # 1.2.0b3: while the other rooms ask the stove for heat and its own room is warm, a step or two more pushes the
     # heat to them (Réglages › Avancé, « ventilation en plus pour la maison »; 0: never).
@@ -363,7 +372,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     # 1.2.0b14 (Frank, 30 November: 18 writes a day): the fan follows a flame that has settled, not each step of a
     # flame going down (one change instead of three). Up at once when the smoke is hot and the fan too low.
     settle = tuning.minutes("ventil_pose_min")
-    since = _iso(stove.get("flamme_depuis"))
+    since = _iso(seq.get("flamme_a"))
     lower = levels.index(want) < levels.index(current) if current in levels and want in levels else False
     if warm and flame is not None and settle and since and run.now - since < settle and lower:
         run.again(settle, since)
