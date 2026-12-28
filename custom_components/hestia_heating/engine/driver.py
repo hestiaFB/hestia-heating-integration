@@ -21,7 +21,7 @@ cloud's delays, one at a time:
 - A stove that burns without Hestia having lit it (by hand, or before a restart; 1.0.1b4): once for each burn, the
   settings Hestia sends before its own starts (its own set point, ECO Stop), each only if it differs; never the fan.
 - Stop (hors gel, the thermostat off, or the house warm enough for 2 minutes, then hors gel): once the stove's state
-  is known (2 minutes at most), up to 3 orders 15 s apart, until it is stopping, off or cleaning; checked again 25
+  is known (2 minutes at most), up to 3 orders 45 s apart, until it is stopping, off or cleaning; checked again 25
   minutes later (its state, its smoke under 60 °C, its plug under 70 W); else the order again, and 30 s later the
   question « Couper la prise ? », cut after 5 minutes without an answer when Réglages allow it.
 - Safety (an alarm that lasts 2 minutes, the room over 28 °C while it burns): the thermostat off, then the stop.
@@ -57,7 +57,9 @@ SETTLE = timedelta(seconds=2)                         # the settings, then the o
 IGNITION = timedelta(minutes=3)                       # the stove must take the order to light
 RELOAD_WAIT = timedelta(seconds=20)
 STATE_WAIT = timedelta(minutes=2)                     # before a stop, the stove's state known
-STOP_EVERY, STOP_TRIES = timedelta(seconds=15), 3
+# 1.4.2 (Frank, 28 December): through Bluetooth (aguaiot), a stove takes 20 to 24 s to show the order taken (a new
+# connection, a reading, the write, then a reading again): 15 s sent a second stop for nothing at each stop.
+STOP_EVERY, STOP_TRIES = timedelta(seconds=45), 3
 VERIFY = timedelta(minutes=25)                        # the stove's own stop lasts about 20 minutes
 RESEND_CHECK = timedelta(seconds=30)
 PLUG_ANSWER = timedelta(minutes=5)

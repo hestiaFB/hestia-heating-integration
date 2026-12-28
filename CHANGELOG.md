@@ -1,5 +1,10 @@
 # Changements
 
+## 1.4.2 — Un seul ordre d’arrêt pour un poêle en Bluetooth
+
+### Corrections
+- **Deux ordres d’arrêt pour un seul arrêt.** Relié en Bluetooth, le poêle met 20 à 24 secondes à montrer qu’il a pris l’ordre. Hestia renvoyait l’arrêt au bout de 15 secondes : à chaque arrêt, un second ordre partait pour rien, et comptait dans les écritures du jour. Hestia attend maintenant 45 secondes avant de renvoyer l’ordre.
+
 ## 1.4.1 — La ventilation suit la flamme même quand le poêle décroche
 
 ### Corrections

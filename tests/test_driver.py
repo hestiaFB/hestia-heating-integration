@@ -283,8 +283,11 @@ class Stop(unittest.TestCase):
         orders = p.look(stove("chauffe", 3, **HOT), thermostat("frost"), timedelta(minutes=1))
         self.assertEqual(p.decision["action"], "arreter")
         self.assertEqual(gestures(orders), ["eteindre"])
-        self.assertEqual(p.wake, 15.0)
-        orders = p.look(stove("extinction", **HOT), thermostat("frost"), timedelta(seconds=15))
+        self.assertEqual(p.wake, 45.0)
+        # 1.4.2 (Frank, 28 December): through Bluetooth the stove shows the order taken 20 to 24 s later: no second
+        # order meanwhile.
+        self.assertEqual(p.look(stove("chauffe", 3, **HOT), thermostat("frost"), timedelta(seconds=24)), [])
+        orders = p.look(stove("extinction", **HOT), thermostat("frost"), timedelta(seconds=21))
         self.assertEqual(orders, [])
         self.assertEqual(p.run["arret"]["phase"], "verif")
         self.assertIn("vérification à 22 h 06", p.status["texte"])
@@ -297,7 +300,7 @@ class Stop(unittest.TestCase):
         p = self.burning()
         hot = stove("chauffe", 3, **HOT)
         sent = [gestures(p.look(hot, thermostat("frost"), timedelta(minutes=1)))]
-        sent += [gestures(p.look(hot, thermostat("frost"), timedelta(seconds=15))) for _ in range(3)]
+        sent += [gestures(p.look(hot, thermostat("frost"), timedelta(seconds=45))) for _ in range(3)]
         self.assertEqual(sent, [["eteindre"], ["eteindre"], ["eteindre"], ["notifier:arret"]])
         orders = p.look(hot, thermostat("frost"), timedelta(minutes=25))
         self.assertEqual(gestures(orders), ["notifier:arret", "eteindre"])
@@ -315,7 +318,7 @@ class Stop(unittest.TestCase):
         hot = stove("chauffe", 3, **HOT)
         p.look(hot, thermostat("frost"), timedelta(minutes=1))
         for _ in range(3):
-            p.look(hot, thermostat("frost"), timedelta(seconds=15))
+            p.look(hot, thermostat("frost"), timedelta(seconds=45))
         p.look(hot, thermostat("frost"), timedelta(minutes=25))
         orders = p.look(hot, thermostat("frost"), timedelta(seconds=30))
         self.assertIn("Hestia ne fait rien", orders[0]["texte"])
@@ -325,7 +328,7 @@ class Stop(unittest.TestCase):
         p = self.burning(couper_prise=False)
         p.look(hot, thermostat("frost"), timedelta(minutes=1))
         for _ in range(3):
-            p.look(hot, thermostat("frost"), timedelta(seconds=15))
+            p.look(hot, thermostat("frost"), timedelta(seconds=45))
         p.look(hot, thermostat("frost"), timedelta(minutes=25))
         p.look(hot, thermostat("frost"), timedelta(seconds=30))
         orders = p.look(hot, thermostat("frost"), timedelta(minutes=1), reponses={"couper": p.now.isoformat()})
@@ -435,7 +438,7 @@ class ByHand(unittest.TestCase):
         orders = p.look(stove("chauffe", 3, **HOT), frost, timedelta(minutes=30), house_c=20.2)
         self.assertEqual(gestures(orders), ["eteindre"])
         # Off and checked: the next lighting by hand is put in boost again.
-        p.look(stove("extinction", **HOT), frost, timedelta(seconds=15), house_c=20.2)
+        p.look(stove("extinction", **HOT), frost, timedelta(seconds=45), house_c=20.2)
         p.look(stove("eteint", fumees=40.0, prise_w=3.0), frost, timedelta(minutes=25), house_c=20.2)
         self.assertEqual(p.run["arret"]["fin"], "ok")
         orders = p.look(stove("allumage", 3, **HOT), frost, timedelta(hours=1), house_c=20.2)
@@ -483,7 +486,7 @@ class ByHand(unittest.TestCase):
         p = Pilot()
         p.look(stove("chauffe", 3, **HOT), thermostat("boost"))
         orders = p.look(stove("chauffe", 3, **HOT), thermostat("frost"), timedelta(minutes=1))
-        orders += p.look(stove("chauffe", 3, **HOT), thermostat("frost"), timedelta(seconds=15))
+        orders += p.look(stove("chauffe", 3, **HOT), thermostat("frost"), timedelta(seconds=45))
         self.assertNotIn("thermostat:set_preset_mode", gestures(orders))
         # The thermostat off (a lock, or by hand): no boost either.
         p = Pilot()
@@ -567,7 +570,7 @@ class Safety(unittest.TestCase):
         # 1.2.0b31: the cut is a lock, said by the status (the card, the stove's sentence).
         self.assertEqual(p.status["verrou"], "alarme")
         # Not again at the next look.
-        orders = p.look(alarm, thermostat("boost", mode="off"), timedelta(seconds=15))
+        orders = p.look(alarm, thermostat("boost", mode="off"), timedelta(seconds=45))
         self.assertEqual(gestures(orders), ["eteindre"])
         self.assertEqual(p.status["verrou"], "alarme")
 
