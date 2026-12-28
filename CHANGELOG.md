@@ -1,5 +1,12 @@
 # Changements
 
+## 1.5.0 — Une horloge plus lisible
+
+### Améliorations
+- **Cartes du poêle et des pièces : une nouvelle horloge, « le grand anneau ».** Elle est posée sur la carte, sans le rond presque noir, et la température est en grand au centre. Un seul anneau large montre le planning du jour : les heures passées s’effacent, celles qui restent ressortent, et un point dit où on en est. À l’intérieur, un trait orange montre quand ça a chauffé aujourd’hui, plus soutenu quand ça chauffe plus fort.
+- Une heure survolée ou touchée donne toujours ses chiffres au centre. Une heure à venir dit ce qui est prévu, et ce qu’il en était hier à la même heure.
+- La courbe de température et la consigne en pointillé ne sont plus dessinées sur l’horloge. La légende est plus courte.
+
 ## 1.4.0 — Première version stable
 
 La première version stable de Hestia Chauffage : le chauffage et la clim de la maison sur vos thermostats (Versatile Thermostat d’abord), le poêle à granulés, le planning, ce que ça coûte, et des cartes aux couleurs de la charte commune (palette « Crépuscule », couleurs normales ou tamisées). Le détail des bêtas est plus bas.

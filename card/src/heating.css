@@ -83,22 +83,15 @@ ha-card.tap { cursor:pointer; }
   --hc-sunk: color-mix(in srgb, #000 9%, var(--nw-bg));
   --hc-sunk2: color-mix(in srgb, #000 15%, var(--nw-bg));
   --hc-well: color-mix(in srgb, #000 26%, var(--nw-bg));
-  /* The ring: the planning's levels, a little darker than their colour so that the trace stays in front. */
-  --hc-r-confort: color-mix(in oklab, var(--nw-heat) 72%, var(--nw-bg));
-  --hc-r-eco: color-mix(in oklab, var(--nw-cold) 66%, var(--nw-bg));
-  --hc-r-poele: color-mix(in oklab, var(--hc-stove) 78%, var(--nw-bg));
-  --hc-r-boost: color-mix(in oklab, var(--nw-act) 85%, var(--nw-bg));
-  --hc-r-off: color-mix(in srgb, var(--nw-fg) 18%, var(--nw-bg));
-  /* The trace and the set points, deeper on a light background so that they read as well as on a dark one. */
+  /* The clock (1.5.0, « le grand anneau »): the planning's levels on the ring, the orange line where it heated, from a
+     little to a lot, and the preheating's start. They lie on the card itself. */
+  --hc-r-confort: color-mix(in oklab, var(--nw-heat) 88%, var(--nw-bg));
+  --hc-r-eco: color-mix(in oklab, var(--nw-cold) 78%, var(--nw-bg));
+  --hc-r-poele: color-mix(in oklab, var(--hc-stove) 88%, var(--nw-bg));
+  --hc-r-boost: var(--nw-act);
+  --hc-r-off: color-mix(in srgb, var(--nw-fg) 20%, transparent);
+  --hc-warm-lo: var(--nw-fire); --hc-warm-hi: oklch(.74 .16 45);
   --hc-trace: var(--nw-heat);
-  --hc-set: color-mix(in oklab, var(--nw-heat) 80%, var(--nw-fg));
-  /* The wheel (0.8.0b3): its disc, the hours' strokes from a little to a lot (a flame, a demand), yesterday's in grey,
-     the light on the hour shown. */
-  --hc-disc: color-mix(in srgb, #000 22%, var(--nw-bg));
-  --hc-flame-lo: oklch(.84 .09 96); --hc-flame-hi: oklch(.74 .15 48);
-  --hc-dem-lo: oklch(.78 .05 55); --hc-dem-hi: oklch(.74 .14 40);
-  --hc-yday: color-mix(in srgb, var(--nw-fg) 16%, transparent);
-  --hc-glow: color-mix(in srgb, var(--nw-fg) 5%, transparent);
   --hc-ease: cubic-bezier(.2, .8, .2, 1);
 }
 :host([theme="light"]) {
@@ -106,10 +99,9 @@ ha-card.tap { cursor:pointer; }
   --hc-sunk2: color-mix(in srgb, #000 4.5%, var(--nw-bg));
   --hc-well: color-mix(in srgb, #000 8%, var(--nw-bg));
   --hc-trace: color-mix(in oklch, var(--nw-heat) 45%, oklch(.6 .15 42));
-  --hc-set: color-mix(in oklch, var(--nw-heat) 30%, oklch(.55 .14 42));
-  --hc-disc: color-mix(in srgb, #000 3%, var(--nw-bg));
-  --hc-flame-lo: oklch(.91 .09 96); --hc-flame-hi: oklch(.7 .16 45);
-  --hc-dem-lo: oklch(.9 .045 55); --hc-dem-hi: oklch(.68 .15 38);
+  --hc-r-confort: var(--hestia-heat-color, oklch(.76 .12 50)); --hc-r-eco: var(--hestia-cold-color, oklch(.74 .09 248));
+  --hc-r-poele: var(--hestia-stove-color, var(--hestia-fire-color, oklch(.8 .12 82))); --hc-r-boost: var(--hestia-act-color, oklch(.7 .15 48));
+  --hc-warm-lo: oklch(.8 .13 78); --hc-warm-hi: oklch(.66 .18 40);
 }
 ha-card.clock { padding:0; gap:0; overflow:hidden; position:relative; isolation:isolate; }
 /* 1.0.0b9, as on Confort's cards: a still light at the top, in the colour of what the room or the stove does now
@@ -150,26 +142,21 @@ ha-card.clock { padding:0; gap:0; overflow:hidden; position:relative; isolation:
   .top { padding:16px; } .dbox, .foot { padding-left:16px; padding-right:16px; }
 }
 
-/* The clock (0.8.0b3, « la roue au survol »): drawn in a 440 × 386 box; the middle's words are sized on the wheel's
-   width, so that they keep their room inside the disc on a phone. Over an hour, it grows, the others fade, and its
-   figures take the middle's place. */
+/* The clock (1.5.0, « le grand anneau »): drawn in a 440 × 386 box; the middle's words are sized on the wheel's width, so
+   that they keep their room inside the ring on a phone. Over an hour, its figures take the middle's place. */
 .wheel { position:relative; container-type:inline-size; }
 /* 1.0, the compact version of the stove's and a room's cards: the clock small, beside its sentence; its hours and its
    scale left out (too small to read), its centre kept readable. */
 .top.compact { gap:14px; }
-/* 1.0.0b8 (Frank: « trop petite, on voit rien »): the wheel bigger and lighter: cut to itself, only the steps reached,
-   no dotted degrees, a thicker trace. */
+/* 1.0.0b8 (Frank: « trop petite, on voit rien »): the wheel cut to itself. */
 .pair { display:grid; grid-template-columns:minmax(170px, 56%) 1fr; gap:16px; align-items:center; }
-.compact .steps .blk:not(.on) { display:none; }
-.compact .wheel .grid { display:none; }
-.compact .wheel .trace { stroke-width:4; }
-.compact .cell path { stroke-width:13; }
 .pair .side { display:flex; flex-direction:column; align-items:flex-start; gap:10px; min-width:0; }
-.compact .wheel .hl, .compact .wheel .gt { display:none; }
-.compact .mid { width:42cqi; }
-.compact .mid .ct { font-size:max(18px, 9cqi); }
-.compact .mid .art { width:max(26px, 16cqi); }
-.compact .mid .cs { display:none; }
+.compact .wheel .hl { display:none; }
+.compact .mid { width:58cqi; }
+.compact .mid .ct { font-size:18cqi; }
+.compact .mid .ph, .compact .mid .pl { font-size:12px; }
+.compact .mid .pv { font-size:13cqi; }
+.compact .mid .pv.word { font-size:max(14px, 9cqi); }
 /* 1.0.0b9 (Frank: « plus large que haute ») : the compact card folds as Confort's does. Folded: the head, the clock
    with its sentence, its modes or buttons (the fire pot's too) and a short legend on the right, a handle. Unfolded:
    the drawers with the day's figures, and the settings' button. */
@@ -189,8 +176,6 @@ ha-card.small.folded { cursor:pointer; }
 .small .side .btn.pot { flex-basis:100%; height:auto; min-height:42px; padding:6px 14px; }
 .small .side .btn.pot { white-space:normal; text-align:left; }
 .small .side .btn.pot .pot-say b { font-size:var(--nw-fs-small); white-space:normal; }
-.legend.mini { display:grid; grid-template-columns:repeat(2, max-content); justify-content:start; gap:5px 16px; font-size:11.5px; }
-.legend.mini .wide { grid-column:1 / -1; }
 .handle { display:block; width:100%; height:22px; padding:0; margin:0; border:0; background:none; cursor:pointer; }
 .handle i { display:block; width:34px; height:3px; border-radius:2px; margin:0 auto; background:color-mix(in oklab, var(--nw-fg) 22%, transparent); }
 .handle:hover i { background:color-mix(in oklab, var(--nw-fg) 40%, transparent); }
@@ -201,73 +186,39 @@ ha-card.small.folded { cursor:pointer; }
 @container (max-width:380px) { .small .pair { grid-template-columns:1fr; } .small .pair .wheel { max-width:220px; margin:0 auto; width:100%; } }
 @container (max-width:300px) { .pair { grid-template-columns:1fr; } }
 .wheel > svg { width:100%; height:auto; display:block; overflow:visible; font-family:inherit; touch-action:manipulation; }
-.wheel .disc { fill:var(--hc-disc); stroke:var(--nw-line); stroke-width:1; r:64px; transition:r .28s var(--hc-ease); outline:none; }
-.wheel.picking .disc { r:69px; }
-.wheel .disc[role="button"]:focus-visible { stroke:var(--nw-accent); stroke-width:2; }
-.wheel .lit { fill:var(--hc-glow); opacity:0; transition:opacity .2s; }
-.wheel.picking .lit { opacity:1; }
-/* The ring: each hour its own cell, at the planning's colour. */
-.cell path { fill:none; stroke-width:10; stroke:var(--hc-r-off); transition:stroke-width .28s var(--hc-ease), opacity .28s; }
-.cell .t-none { stroke:color-mix(in srgb, var(--nw-fg) 7%, transparent); }
-.cell .t-confort { stroke:var(--hc-r-confort); } .cell .t-eco { stroke:var(--hc-r-eco); } .cell .t-poele { stroke:var(--hc-r-poele); }
-.cell .t-boost { stroke:var(--hc-r-boost); }
-.cell.on path { stroke-width:18; } .cell.near path { stroke-width:13; }
-.picking .cell.far path { opacity:.42; }
-/* Each hour's steps, outside the ring (1.0.0b8): small blocks, the steps it reached lit, from pale to deep orange; the
-   others stay faint, so that the 24 hours always make a whole circle. */
-.steps { animation:hc-fade .6s var(--hc-ease) backwards; transition:opacity .28s; }
-.steps .blk { fill:color-mix(in srgb, var(--nw-fg) 4.5%, transparent); transition:fill .28s; }
-.steps.flame { --lo:var(--hc-flame-lo); --hi:var(--hc-flame-hi); } .steps.demand { --lo:var(--hc-dem-lo); --hi:var(--hc-dem-hi); }
-.steps .blk.on { fill:color-mix(in oklch, var(--hi) var(--p), var(--lo)); }
-.steps.ahead .blk { fill:color-mix(in srgb, var(--nw-fg) 3%, transparent); }
-.steps.on .blk:not(.on) { fill:color-mix(in srgb, var(--nw-fg) 16%, transparent); }
-.picking .steps.far { opacity:.3; }
-@keyframes hc-fade { from { opacity:0; } }
-/* The trace over its dotted whole degrees, its set point in steps, the values written in the gap after the hand. */
-.wheel .grid { fill:none; stroke:color-mix(in srgb, var(--nw-fg) 22%, transparent); stroke-width:1; stroke-dasharray:1.5 3.5; stroke-linecap:round; }
-.wheel .gs0 { stop-color:var(--hc-trace); stop-opacity:0; } .wheel .gs1 { stop-color:var(--hc-trace); stop-opacity:.34; }
-.wheel .area { stroke:none; }
-.wheel .trace { fill:none; stroke:var(--hc-trace); stroke-width:3; stroke-linejoin:round; stroke-linecap:round; stroke-dasharray:1;
-  animation:hc-draw 1.4s var(--hc-ease) both; }
-@keyframes hc-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
-.wheel .set { fill:none; stroke:var(--hc-set); stroke-width:2.4; stroke-dasharray:7 4; stroke-linecap:round; }
-.wheel .gt { font-size:10.5px; font-weight:700; fill:var(--nw-fg2); text-anchor:middle; dominant-baseline:central;
-  paint-order:stroke; stroke:var(--nw-bg); stroke-width:3px; stroke-linejoin:round; }
-.wheel .gt.set { fill:var(--hc-set); }
+/* The ring: the planning, its past faded; now is a dot on it. */
+.wheel .plan, .wheel .track, .wheel .sel { fill:none; stroke-width:34; }
+.wheel .track { stroke:color-mix(in srgb, var(--nw-fg) 7%, transparent); }
+.wheel .plan { stroke:var(--hc-r-off); }
+.wheel .t-confort { stroke:var(--hc-r-confort); } .wheel .t-eco { stroke:var(--hc-r-eco); } .wheel .t-poele { stroke:var(--hc-r-poele); }
+.wheel .t-boost { stroke:var(--hc-r-boost); }
+.wheel .plan.gone { opacity:.38; }
+.wheel .warm { fill:none; stroke-width:11; stroke-linecap:round; stroke:color-mix(in oklab, var(--hc-warm-hi) var(--p), var(--hc-warm-lo)); }
+.wheel .sel { stroke:var(--nw-fg); opacity:0; transition:opacity .2s; } .wheel .sel.on { opacity:.5; }
 .wheel .hl { font-size:12.5px; font-weight:700; fill:color-mix(in srgb, var(--nw-fg) 75%, transparent); text-anchor:middle; dominant-baseline:central; }
-.wheel .hand { stroke:var(--nw-fg); stroke-width:2; stroke-linecap:round; }
-.wheel .knob { fill:var(--nw-fg); stroke:var(--nw-bg); stroke-width:3; }
-.wheel .ping { fill:var(--nw-fg); transform-box:fill-box; transform-origin:center; animation:hc-ping 2.4s ease-out infinite; }
-@keyframes hc-ping { 0% { transform:scale(1); opacity:.45; } 70%, 100% { transform:scale(3.2); opacity:0; } }
-.wheel .now { fill:var(--hc-trace); stroke:var(--nw-bg); stroke-width:2; }
-.wheel .mark { fill:var(--nw-bg); stroke-width:2.5; stroke:var(--hc-trace); }
-.wheel .mark.lit { stroke:var(--hc-stove); } .wheel .mark.stop { stroke:var(--nw-cold); }
-.wheel .tdot { fill:var(--hc-trace); stroke:var(--nw-bg); stroke-width:3; opacity:0; transition:opacity .2s; }
-.wheel .tdot.on { opacity:1; }
+.wheel .knob { fill:var(--nw-fg); stroke:var(--nw-bg); stroke-width:5; }
+.wheel .mark { fill:var(--hc-trace); stroke:var(--nw-bg); stroke-width:4; }
+.wheel .disc { fill:transparent; outline:none; }
+.wheel .disc[role="button"]:focus-visible { stroke:var(--nw-accent); stroke-width:3; }
 .wheel .hit { fill:transparent; cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent; }
-.wheel .hit:focus-visible { fill:color-mix(in srgb, var(--hc-trace) 12%, transparent); }
+.wheel .hit:focus-visible { fill:color-mix(in srgb, var(--nw-accent) 22%, transparent); }
 /* The middle: the picture and the temperature, or the hour shown. */
-.wheel .mid { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); width:28cqi; display:grid; pointer-events:none; text-align:center; }
+.wheel .mid { position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); width:46cqi; display:grid; pointer-events:none; text-align:center; }
 .mid > div { grid-area:1 / 1; display:flex; flex-direction:column; align-items:center; justify-content:center; min-width:0;
   transition:opacity .22s, transform .28s var(--hc-ease); }
 .mid .pick { opacity:0; transform:scale(.92); }
 .wheel.picking .mid .rest { opacity:0; transform:scale(1.06); }
 .wheel.picking .mid .pick { opacity:1; transform:none; }
-.mid .art { display:block; width:12.5cqi; height:auto; overflow:visible; }
-.mid .ct { font-size:5.6cqi; font-weight:300; letter-spacing:-.02em; line-height:1; margin-top:.9cqi; font-variant-numeric:tabular-nums; }
-.mid .cs { font-size:max(9px, 2.15cqi); font-weight:700; color:var(--nw-fg2); margin-top:.8cqi; white-space:nowrap; max-width:28cqi;
-  overflow:hidden; text-overflow:ellipsis; }
-.mid .ph { font-size:max(9px, 2.1cqi); font-weight:700; color:var(--nw-fg2); letter-spacing:.02em; white-space:nowrap; }
-.mid .pv { font-size:6cqi; font-weight:300; letter-spacing:-.03em; line-height:1.05; margin:.5cqi 0 .7cqi; font-variant-numeric:tabular-nums; }
-.mid .pv.word { font-size:3.9cqi; font-weight:600; letter-spacing:-.01em; margin:1cqi 0 1.1cqi; }
-.mid .pl { font-size:max(9px, 2.25cqi); font-weight:650; white-space:nowrap; line-height:1.35; font-variant-numeric:tabular-nums; }
+.mid .art { display:block; width:15cqi; height:auto; overflow:visible; }
+.mid .ct { font-size:14cqi; font-weight:600; letter-spacing:-.03em; line-height:1.08; margin-top:.9cqi; font-variant-numeric:tabular-nums; }
+.mid .cs, .mid .ph, .mid .pl { font-size:clamp(12px, 3.4cqi, 15px); white-space:nowrap; }
+.mid .cs { font-weight:700; color:var(--nw-fg2); margin-top:.8cqi; }
+.mid .ph { font-weight:700; color:var(--nw-fg2); }
+.mid .pv { font-size:12cqi; font-weight:600; letter-spacing:-.03em; line-height:1.1; font-variant-numeric:tabular-nums; }
+.mid .pv.word { font-size:8cqi; letter-spacing:-.01em; margin:.6cqi 0; }
+.mid .pl { font-weight:650; line-height:1.35; font-variant-numeric:tabular-nums; }
 .mid .pl.dim { color:var(--nw-fg2); }
-.mid .ph, .mid .pl { max-width:30cqi; overflow:hidden; text-overflow:ellipsis; }
-.hint { margin:-4px 0 0; text-align:center; font-size:var(--nw-fs-small); font-weight:650; color:var(--nw-fg2); }
-@media (prefers-reduced-motion:reduce) {
-  .steps, .wheel .trace, .wheel .ping { animation:none; } .wheel .ping { display:none; }
-  .cell path, .steps, .steps .blk, .mid > div, .wheel .disc, .wheel .lit, .wheel .tdot { transition:none; }
-}
+@media (prefers-reduced-motion:reduce) { .mid > div, .wheel .sel { transition:none; } }
 /* The pictures. A stove is dark in both themes. */
 .art .metal { fill:color-mix(in srgb, var(--nw-fg) 82%, var(--nw-bg)); }
 .art .foot, .art .valve { fill:color-mix(in srgb, var(--nw-fg) 62%, var(--nw-bg)); }
@@ -295,14 +246,7 @@ ha-card.small.folded { cursor:pointer; }
 .legend .sw { width:14px; height:6px; border-radius:3px; background:var(--hc-r-off); }
 .legend .sw.t-confort { background:var(--hc-r-confort); } .legend .sw.t-eco { background:var(--hc-r-eco); } .legend .sw.t-poele { background:var(--hc-r-poele); }
 .legend .sw.t-boost { background:var(--hc-r-boost); }
-.legend .sw.line { height:3px; border-radius:2px; background:var(--hc-trace); }
-.legend .sw.set { height:0; border-radius:0; background:none; border-top:2px dashed color-mix(in oklab, var(--hc-set) 75%, transparent); }
-.legend .sw.ramp { width:18px; background:linear-gradient(90deg, var(--hc-dem-lo), var(--hc-dem-hi)); }
-.legend .sw.ramp.flame { background:linear-gradient(90deg, var(--hc-flame-lo), var(--hc-flame-hi)); }
-/* A block of steps, as outside the ring: three small blocks from pale to deep. */
-.legend .sw.blocks { display:inline-flex; gap:1.5px; width:auto; height:auto; background:none; border-radius:0; }
-.legend .sw.blocks b { width:5px; height:9px; border-radius:1.5px; background:color-mix(in oklch, var(--hi) var(--p), var(--lo)); }
-.legend .sw.blocks.flame { --lo:var(--hc-flame-lo); --hi:var(--hc-flame-hi); } .legend .sw.blocks.demand { --lo:var(--hc-dem-lo); --hi:var(--hc-dem-hi); }
+.legend .sw.warm { height:3px; border-radius:2px; background:color-mix(in oklab, var(--hc-warm-hi) 75%, var(--hc-warm-lo)); }
 .say, .why { margin:0; font-size:var(--nw-fs-text); line-height:1.45; }
 .why { font-weight:600; }
 
@@ -434,7 +378,7 @@ ha-card.small.folded { cursor:pointer; }
 .ctl-say { flex-basis:100%; margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); line-height:1.4; }
 @container (max-width:380px) { .ctl-row { flex-wrap:wrap; } }
 /* 1.0.1b2 (Frank, 26 Nov.): every compact card as high as the others. The name and the state's picture on one row, the
-   sentence on one line under it (where the kind of heating was), two rows of buttons of the same height, three lines of
+   sentence on one line under it (where the kind of heating was), two rows of buttons of the same height, two lines of
    legend; the clock's middle keeps only the temperature and the set point it goes to. */
 .small .compact .chead { grid-template-columns:minmax(0, 1fr) auto; grid-template-rows:auto auto; row-gap:2px; align-items:center; }
 .small .compact .chead .nw-title { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
@@ -464,14 +408,12 @@ ha-card.small.folded { cursor:pointer; }
 .small .side .face .btn.pot { grid-column:1 / -1; min-height:0; padding:4px 14px; }
 .small .side .face .btn.pot .pot-say small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
 .small .side .face .btns > .btn:only-child, .small .side .face .btns > .btn:not(.pot) { grid-column:1 / -1; }
-.legend.mini { display:flex; flex-direction:column; gap:5px; }
+.legend.mini { display:flex; flex-direction:column; gap:5px; font-size:12px; }
 .legend.mini > div { display:flex; gap:16px; height:16px; align-items:center; white-space:nowrap; overflow:hidden; }
-.compact .mid .to { display:flex; flex-direction:column; align-items:center; margin-top:1.5cqi; padding-top:1.5cqi; border-top:1px solid var(--nw-line);
+.compact .mid .to { display:flex; flex-direction:column; align-items:center; margin-top:1cqi; padding-top:1cqi; border-top:1px solid var(--nw-line);
   line-height:1.15; min-width:50%; }
-.compact .mid .to span { font-size:max(9px, 4.6cqi); font-weight:600; color:var(--nw-fg2); }
-.compact .mid .to b { font-size:max(11px, 6.6cqi); font-weight:700; color:color-mix(in oklab, var(--hc-set) 80%, var(--nw-fg)); font-variant-numeric:tabular-nums; }
-.compact .mid .ct { font-size:max(18px, 10.5cqi); }
-.compact .mid .to { margin-top:1cqi; padding-top:1cqi; }
+.compact .mid .to span { font-size:12px; font-weight:600; color:var(--nw-fg2); }
+.compact .mid .to b { font-size:13px; font-weight:700; color:var(--nw-fg); font-variant-numeric:tabular-nums; }
 /* 1.0.1b3 (Frank: « bien étirable »): a compact card stretched wide keeps its clock and its buttons at their size, and
    the room left goes to the side; the modes stay in two rows so that every card keeps the same height. */
 .small .pair { grid-template-columns:minmax(140px, min(42%, 250px)) minmax(0, 1fr); }
@@ -654,8 +596,7 @@ ha-card.small.folded { cursor:pointer; }
 .house-says .lt { width:20px; height:20px; font-size:11px; border-radius:6px; vertical-align:-4px; }
 
 /* 1.4.0b1: what Versatile Thermostat and Intelligent Heating Pilot add (a dérogation, a forced mode, a radiator that no
-   longer answers, the preheating's start) under the clock; the start's dot on the ring; the « Appris » tab. */
-.wheel .mark.ihp { stroke:var(--nw-bg); fill:var(--hc-trace); stroke-width:2; }
+   longer answers, the preheating's start) under the clock; the « Appris » tab. */
 .vtl { display:flex; flex-direction:column; gap:4px; margin:2px 0 0; }
 .vt { margin:0; display:flex; gap:8px; align-items:baseline; font-size:var(--nw-fs-small); color:var(--nw-fg2); line-height:1.4; }
 .vt i { flex:none; width:8px; height:8px; border-radius:50%; background:var(--nw-fg2); transform:translateY(-1px); }
@@ -688,40 +629,10 @@ ha-card.small.folded { cursor:pointer; }
 .crest.haut .nw-band-line { margin-top:6px !important; }
 .crest .pill:not(.alert):not(.act) { background:color-mix(in srgb, var(--nw-fg) 14%, transparent); color:var(--nw-fg); }
 .crest .nw-band-line .learn { color:inherit; }
-/* The wheel on the dark disc (--nw-dial), in the light theme as in the dark: inside it, the dark theme's own colours. */
-.wheel { isolation:isolate;
-  --nw-fg:var(--nw-dial-fg); --nw-fg2:color-mix(in srgb, var(--nw-dial-fg) 72%, transparent); --nw-bg:var(--nw-dial);
-  --nw-line:color-mix(in srgb, var(--nw-dial-fg) 12%, transparent); color:var(--nw-dial-fg);
-  --hc-demand: var(--nw-level2);
-  --hc-raised: color-mix(in srgb, var(--nw-fg) 5%, var(--nw-bg));
-  --hc-raised2: color-mix(in srgb, var(--nw-fg) 9%, var(--nw-bg));
-  --hc-sunk: color-mix(in srgb, #000 9%, var(--nw-bg));
-  --hc-sunk2: color-mix(in srgb, #000 15%, var(--nw-bg));
-  --hc-well: color-mix(in srgb, #000 26%, var(--nw-bg));
-  /* The ring: the planning's levels, a little darker than their colour so that the trace stays in front. */
-  --hc-r-confort: color-mix(in oklab, var(--nw-heat) 72%, var(--nw-bg));
-  --hc-r-eco: color-mix(in oklab, var(--nw-cold) 66%, var(--nw-bg));
-  --hc-r-poele: color-mix(in oklab, var(--hc-stove) 78%, var(--nw-bg));
-  --hc-r-boost: color-mix(in oklab, var(--nw-act) 85%, var(--nw-bg));
-  --hc-r-off: color-mix(in srgb, var(--nw-fg) 18%, var(--nw-bg));
-  /* The trace and the set points, deeper on a light background so that they read as well as on a dark one. */
-  --hc-trace: var(--nw-heat);
-  --hc-set: color-mix(in oklab, var(--nw-heat) 80%, var(--nw-fg));
-  /* The wheel (0.8.0b3): its disc, the hours' strokes from a little to a lot (a flame, a demand), yesterday's in grey,
-     the light on the hour shown. */
-  --hc-disc: color-mix(in srgb, #000 22%, var(--nw-bg));
-  --hc-flame-lo: oklch(.84 .09 96); --hc-flame-hi: oklch(.74 .15 48);
-  --hc-dem-lo: oklch(.78 .05 55); --hc-dem-hi: oklch(.74 .14 40);
-  --hc-yday: color-mix(in srgb, var(--nw-fg) 16%, transparent);
-  --hc-glow: color-mix(in srgb, var(--nw-fg) 5%, transparent);
-  --hc-ease: cubic-bezier(.2, .8, .2, 1);
-}
-.wheel .plateau { fill:var(--nw-dial); }
-/* Couleurs tamisées (charte of 27 Dec.): the charter tones down its own colours; Chauffage only its flame's and its
-   demand's blocks, and the demand's colour, which comes from the vigilance's orange (never toned down by the charter). */
-:host([couleurs="tamisees"]) { --hc-demand:oklch(.72 .085 52);
-  --hc-flame-lo:oklch(.76 .055 92); --hc-flame-hi:oklch(.68 .1 50); --hc-dem-lo:oklch(.72 .035 55); --hc-dem-hi:oklch(.67 .09 42); }
+/* Couleurs tamisées (charte of 27 Dec.): the charter tones down its own colours; Chauffage only the demand's colour,
+   which comes from the vigilance's orange (never toned down by the charter), and the clock's own ones. */
+:host([couleurs="tamisees"]) { --hc-demand:oklch(.72 .085 52); --hc-warm-hi:oklch(.68 .1 46); }
 :host([couleurs="tamisees"][theme="light"]) { --hc-demand:oklch(.79 .092 54);
-  --hc-flame-lo:oklch(.84 .06 96); --hc-flame-hi:oklch(.66 .1 46); --hc-dem-lo:oklch(.86 .03 55); --hc-dem-hi:oklch(.64 .09 40); }
-:host([couleurs="tamisees"]) .wheel { --hc-demand:oklch(.72 .085 52);
-  --hc-flame-lo:oklch(.76 .055 92); --hc-flame-hi:oklch(.68 .1 50); --hc-dem-lo:oklch(.72 .035 55); --hc-dem-hi:oklch(.67 .09 42); }
+  --hc-r-confort: var(--hestia-heat-color, oklch(.76 .08 50)); --hc-r-eco: var(--hestia-cold-color, oklch(.74 .06 248));
+  --hc-r-poele: var(--hestia-stove-color, var(--hestia-fire-color, oklch(.8 .08 82))); --hc-r-boost: var(--hestia-act-color, oklch(.71 .1 48));
+  --hc-warm-lo:oklch(.8 .08 78); --hc-warm-hi:oklch(.67 .11 42); }
