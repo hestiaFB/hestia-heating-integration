@@ -834,7 +834,7 @@ class TheHouseView(unittest.TestCase):
         self.assertEqual((p["mode"], p["action"]), ("entier", "arreter"))
         self.assertTrue(view["poele"]["pilotable"])
         self.assertEqual([o["geste"] for o in view["_pilote"]["ordres"]], ["eteindre"])
-        self.assertEqual(view["_pilote"]["reveil"], 15.0)
+        self.assertEqual(view["_pilote"]["reveil"], 45.0)
         said = [e["texte"] for e in view["_pilote"]["evenements"]]
         self.assertIn("Hestia éteint le poêle.", said)
         self.assertNotIn("Hestia arrêterait le poêle.", said, "in whole mode the journal says what Hestia does")

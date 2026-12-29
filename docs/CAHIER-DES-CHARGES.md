@@ -310,7 +310,7 @@ Un thermostat **déjà** en hors gel non plus (1.0.0b5) : hors gel arrête la ch
 **Séquence** :
 
 1. Attendre que l’état du poêle soit connu (2 minutes au plus).
-2. Jusqu’à 3 ordres d’arrêt, 15 s entre deux, jusqu’à ce que le poêle soit en extinction, éteint, en veille ou en nettoyage. Sinon, prévenir (« Ordre d’extinction non confirmé, vérification dans 25 minutes »).
+2. Jusqu’à 3 ordres d’arrêt, 45 s entre deux (un poêle en Bluetooth met 20 à 24 s à montrer qu’il a pris l’ordre), jusqu’à ce que le poêle soit en extinction, éteint, en veille ou en nettoyage. Sinon, prévenir (« Ordre d’extinction non confirmé, vérification dans 25 minutes »).
 3. **La vérification, 25 minutes après** (le cycle d’extinction dure 20 minutes : 10 criaient au loup), si le préréglage est toujours hors gel, du plus sûr au moins sûr : en extinction ou en nettoyage, c’est normal ; éteint ou en veille, c’est fait ; état connu et fumées sous 60 °C, c’est fait ; prise sous 70 W, c’est fait.
 4. Sinon : prévenir et renvoyer l’arrêt. 30 s plus tard, prise sous 70 W ou poêle éteint : confirmé. Sinon, une alerte « Le poêle chauffe toujours. Couper la prise ? » avec Couper et Ignorer. **Sans réponse en 5 minutes, la prise est coupée** (le choix de la maison de référence, un réglage chez Hestia).
 
