@@ -332,7 +332,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     levels = stove.get("ventilation_niveaux") or []
     state = stove.get("etat")
     if fan != "flamme" or not levels or state not in ("allumage", "chauffe"):
-        # 1.5.1 (Frank, 28 December: the stove's Bluetooth drops for a minute, 4 to 10 times a day): a stove that does
+        # 1.6.1 (Frank, 28 December: the stove's Bluetooth drops for a minute, 4 to 10 times a day): a stove that does
         # not answer for a while (« inconnu ») keeps the fan's memory: it was warm, and its flame did not change.
         if state not in BURNING and state != "inconnu":
             mem["ventilation"] = None
@@ -347,7 +347,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
         stove.get("flamme_reglee") if stove.get("flamme_reglee") is not None else stove.get("flamme"))
     warm = bool(seq.get("chaud")) or (state == "chauffe" and smoke is not None and smoke >= tuning.get("ventil_fumees_c"))
     seq["chaud"] = warm
-    # Since when the flame holds, kept here (1.5.1): the flame entity's own time starts again when it comes back from
+    # Since when the flame holds, kept here (1.6.1): the flame entity's own time starts again when it comes back from
     # « unavailable » (the stove's connection lost a minute), which made the fan wait its 15 minutes all over again
     # (28 December: the flame at 2 at 18 h 14, the stove silent at 18 h 20, the fan at 3 only at 18 h 37). The time
     # moves only when the flame's value changes.

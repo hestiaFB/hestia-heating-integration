@@ -129,6 +129,8 @@ def roof_tip(compared: dict | None, sheet: dict, year_eur: float | None) -> dict
         return None
     gain = None if not year_eur else round(year_eur * ROOF_SAVES / 12, 1)
     return {"id": "combles", "piece": None, "gain_mois": gain, "titre": "Isoler les combles",
+            "court": "Isolez les combles",
+            "ligne": f"Pour {compared['logement']}, la maison perd beaucoup de chaleur, souvent par le toit.",
             "texte": (f"La maison perd {_fr(compared['mesure'])} W par m² et par degré, contre environ "
                       f"{_fr(compared['w_m2'])} pour {compared['logement']}. Le toit est souvent la plus grosse "
                       "fuite : c’est le premier travail à regarder.")}
