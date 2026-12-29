@@ -31,6 +31,10 @@ _LOGGER = logging.getLogger(__name__)
 
 # A burst of changes is gathered for this long before the view is rebuilt.
 PAUSE_S = 1.0
+# 1.6.3 (Frank, 29 December: « on appuie 2 fois sur le bouton et je pense que plusieurs demandes partent »): the same
+# press on « Allumer » or « Éteindre » again within this time, the stove not changed meanwhile, sends nothing again
+# (through Bluetooth the stove shows an order taken 20 to 30 s later; another browser or phone may press too).
+PRESS_HOLD_S = 90.0
 # The registries changed: walked again after this pause (a reload adds and removes many entities at once).
 DISCOVER_PAUSE_S = 5.0
 # The sentences say « in 12 min », « until 22 h 30 »: rebuilt each minute even when nothing changes.
@@ -103,6 +107,7 @@ class HeatingCoordinator:
     def __init__(self, hass: HomeAssistant, entry) -> None:
         self.hass = hass
         self.entry = entry
+        self._last_press: tuple | None = None   # the card's last « Allumer » / « Éteindre » (1.6.3)
         self.store = Store(hass, STORE_VERSION, STORE_KEY)
         # The last change of a planning Hestia dealt with, per thermostat: a change that starts later is sent (or caught
         # up after a stop of Home Assistant).
@@ -750,6 +755,11 @@ class HeatingCoordinator:
         order = (stove.get("boutons") or {}).get(gesture)
         if not order:
             raise ValueError(f"Ce poêle n’a pas d’ordre « {gesture} ».")
+        lit = bool(stove.get("allume"))
+        last = self._last_press
+        if last and last[0] == gesture and last[2] == lit and time.monotonic() - last[1] < PRESS_HOLD_S:
+            return {"ok": True, "erreur": None, "deja": True}
+        self._last_press = (gesture, time.monotonic(), lit)
         profile = (self.found.stove or {}).get("profile") if self.found else None
         names = stove_errors.loggers_of(getattr(profile, "integration", None))
         with stove_errors.catch(names) as said:
@@ -761,9 +771,13 @@ class HeatingCoordinator:
                         domain, service, {**(step.get("donnees") or {}), "entity_id": step["entity_id"]},
                         blocking=True, context=context)
                 except Exception as err:  # noqa: BLE001 - whatever the service raised is the answer to the press
+                    self._last_press = None
                     return {"ok": False, "erreur": f"le poêle n’a pas pris l’ordre : {err}"}
                 step = step.get("puis")
         why = stove_errors.refusal(said)
+        if why is not None:
+            # Refused: a new press may try again at once.
+            self._last_press = None
         return {"ok": why is None, "erreur": why}
 
     async def async_fire_pot_cleaned(self) -> None:

@@ -200,7 +200,7 @@ class HestiaHeatingCard extends LitElement {
  /** The mode just pressed, until the thermostat says it; what went wrong with the last press. */
  declare _pending?:{id:string;mode:string;at:number};declare _refused?:string;
  /** The stove's « Allumer » or « Éteindre » sent (1.2.0b8): lit or not when sent, and when; checked until it changes. */
- declare _sent?:{lit:boolean;at:number;late?:boolean};
+ declare _sent?:{lit:boolean;at:number;late?:boolean;pris?:boolean};
  /** The drawers opened or closed and the tab shown in each (this card only), the press waiting for its second tap,
      the press being sent. */
  declare _drawers:Record<string,boolean>;declare _tabs:Record<string,string>;declare _confirm?:string;declare _busy?:string;
@@ -430,7 +430,7 @@ class HestiaHeatingCard extends LitElement {
  private _powerNote(lit:boolean){
   const sent=this._sent;
   if(sent&&sent.lit!==lit)return this._refused??null;
-  if(sent?.late)return `Le poêle n’a pas pris l’ordre « ${sent.lit?'Éteindre':'Allumer'} » : il n’a pas changé d’état. Son cloud ne répond peut-être pas : réessayez, ou essayez depuis son application.`;
+  if(sent?.late)return `Le poêle n’a pas pris l’ordre « ${sent.lit?'Éteindre':'Allumer'} » : il n’a pas changé d’état. Sa liaison (cloud ou Bluetooth) ne répond peut-être pas : réessayez, ou essayez depuis son application.`;
   return this._refused??null;
  }
  private _toSettings(){return html`<button class="link" @click=${()=>this._open('reglages')}>Ouvrir les réglages</button>`;}
@@ -1018,13 +1018,21 @@ class HestiaHeatingCard extends LitElement {
   // la carte »): Hestia's safety, the stove's thermostat off with « Par Hestia ». Said under the buttons; « Allumer »
   // becomes « Lever la sécurité » (the thermostat back on, in boost, then Hestia lights the stove), greyed while the
   // stove is still in alarm.
-  const safe=!lit?s.securite:null,alarm=!!safe?.alarme,locked=!!s.copie||dirty||alarm;
+  const safe=!lit?s.securite:null,alarm=!!safe?.alarme;
+  // 1.6.3 (Frank, 29 December: « je n'ai pas de retour d'état comme quoi la demande est bien partie… on appuie 2 fois »):
+  // once the order is sent, the button says so and waits for the stove (20 to 30 s through Bluetooth), greyed: no
+  // second order. Back as it was once the stove has changed state, or late (2 min 30) to try again.
+  const sending=this._busy==='power',sent=this._sent;
+  if(sent&&sent.lit!==lit)sent.pris=true;   // taken: the stove changed state (a later change back is not this order)
+  const waiting=!!sent&&!sent.late&&!sent.pris&&sent.lit===lit&&Date.now()-sent.at<STOVE_ORDER_MS;
+  const locked=!!s.copie||dirty||alarm||waiting;
   const why=s.copie?'Poêle recopié d’une autre maison : rien ne lui est envoyé.':dirty?'Brasier à nettoyer : appuyez d’abord sur « J’ai nettoyé ».'
    :alarm?'Le poêle est encore en alarme : acquittez-la sur le poêle.':'';
-  const word=lit?'Éteindre':dirty?'Nettoyer avant d’allumer':alarm?(short?'Alarme à acquitter':'Acquitter l’alarme sur le poêle')
-   :safe?(short?'Lever la sécurité':'Lever la sécurité et allumer'):'Allumer';
+  const word=sending?'Envoi…':waiting?(lit?'Arrêt envoyé…':'Allumage envoyé…'):lit?'Éteindre':dirty?'Nettoyer avant d’allumer'
+   :alarm?(short?'Alarme à acquitter':'Acquitter l’alarme sur le poêle'):safe?(short?'Lever la sécurité':'Lever la sécurité et allumer'):'Allumer';
   return html`<div class="btns" @click=${(e:Event)=>e.stopPropagation()}>
-   ${order?html`<button class=${'btn'+(ask==='power'?' ask':'')+(safe&&!dirty?' safety':'')} ?disabled=${locked||this._busy==='power'} title=${why||(safe?.texte??'')}
+   ${order?html`<button class=${'btn'+(ask==='power'?' ask':'')+(safe&&!dirty?' safety':'')+(sending||waiting?' sent':'')} ?disabled=${locked||sending} aria-busy=${sending||waiting?'true':'false'}
+     title=${waiting?'Ordre envoyé : le poêle répond en 20 à 30 secondes.':why||(safe?.texte??'')}
      @click=${()=>this._press('power',()=>this._power(s,lit,order),true)}>${safe&&!dirty?LOCK:POWER}${ask==='power'?lit?'Vraiment éteindre ?':safe?'Vraiment lever ?':'Vraiment allumer ?':word}</button>`:nothing}
    ${pot?html`<button class=${'btn pot'+(pot.a_nettoyer?' due':pot.bientot?' soon':'')+(ask==='clean'?' ask':'')} ?disabled=${this._busy==='clean'}
      style=${`--fill:${this._potFill(pot)}%`} aria-label=${`${this._potWord(pot)}. J’ai nettoyé le brasier`} title=${pot.texte}
@@ -1032,6 +1040,7 @@ class HestiaHeatingCard extends LitElement {
      <small>${ask==='clean'?'Remettre à zéro ?':short&&this._potWhen(pot)?`J’ai nettoyé · ${this._potWhen(pot).replace('nettoyage ','')}`:'J’ai nettoyé'}</small></span></button>`:nothing}
   </div>
   ${safe&&!short?html`<p class="note bad safety"><b>Sécurité de Hestia</b> ${safe.texte}</p>`:nothing}
+  ${waiting&&!short?html`<p class="note">Ordre parti à ${new Date(sent!.at).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})} : le poêle répond en 20 à 30 secondes.</p>`:nothing}
   ${this._powerNote(lit)?html`<p class="note bad">${this._powerNote(lit)}</p>`:nothing}`;
  }
  /* The fire pot on the card's face (1.0.0b6): how full it is, and the days left at the pace since its cleaning; the

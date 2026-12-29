@@ -632,6 +632,26 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
             await c.async_stove_button("demarrer")
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
+    async def test_a_second_press_does_not_send_the_order_again(self):
+        """1.6.3 (Frank, 29 December: « on appuie 2 fois sur le bouton et je pense que plusieurs demandes partent »):
+        the same press again within 90 s, the stove unchanged, sends nothing; after 90 s, it is sent again."""
+        from custom_components.hestia_heating import coordinator as coordinator_module
+        entry, c = await self._setup()
+        order = c.data["poele"]["boutons"]["allumer"]
+        domain, service = order["service"].split(".", 1)
+        calls = []
+
+        async def taken(call):
+            calls.append(dict(call.data))
+        self.hass.services.async_register(domain, service, taken)
+        self.assertEqual(await c.async_stove_button("allumer"), {"ok": True, "erreur": None})
+        self.assertEqual(await c.async_stove_button("allumer"), {"ok": True, "erreur": None, "deja": True})
+        self.assertEqual(len(calls), 1)
+        with patch.object(coordinator_module.time, "monotonic", return_value=coordinator_module.time.monotonic() + 91):
+            self.assertEqual(await c.async_stove_button("allumer"), {"ok": True, "erreur": None})
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+
     async def test_the_card_s_power_button_does_not_start_a_dirty_fire_pot(self):
         """1.2.0b15 (Frank, 30 November: « le brasier est sale… le bouton allumage me laisse quand même démarrer »)."""
         entry, c = await self._setup()
