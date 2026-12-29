@@ -902,7 +902,7 @@ class FlameOne(unittest.TestCase):
         self.assertEqual(p.decision["flamme"], 2)
 
     def test_a_minute_without_the_stove_does_not_start_the_wait_again(self):
-        """1.4.1 (Frank, 28 December: the flame at 2 at 18 h 14, the stove silent from 18 h 20 to 18 h 21, the fan at 3
+        """1.5.1 (Frank, 28 December: the flame at 2 at 18 h 14, the stove silent from 18 h 20 to 18 h 21, the fan at 3
         only at 18 h 37): the flame entity's time starts again when it comes back from « unavailable »; the fan
         counts from the flame's real change."""
         p = Pilot(ventilation="flamme")

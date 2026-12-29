@@ -1,22 +1,19 @@
 import {svg,html,nothing,type TemplateResult} from 'lit';
 
-/* The cards' clock, for every kind of heating: a 24-hour wheel, midnight at the top (0.8; 0.8.0b3 after the mock-up
-   « la roue au survol » validated by Frank on 24 Nov. 2026, after Hestia Énergie's wheel).
-   - The ring, cut in 24 hours: the day's planning.
-   - Out of the ring, one stroke an hour: how much it heated (a stove's flame step, a thermostat's demand), the longer
-     and the more orange the more. The four hours after the hand are still to come: yesterday's stroke, in grey.
-   - Inside: the room's temperature over the last 20 hours (the farther from the centre, the warmer), its set point in
-     steps, the scale written in the gap after the hand.
-   - In the middle: the heating's picture and the temperature, in HTML over the drawing so that they stay sharp. Over an
-     hour (a mouse, a finger, the keyboard), that hour grows, the others fade, and its figures come to the middle. */
+/* The cards' clock, for every kind of heating: a 24-hour wheel, midnight at the top (0.8). Since 1.5.0 « le grand
+   anneau », chosen by Frank on 28 Dec. 2026 among four mock-ups (the clock had become hard to read: a near-black disc,
+   too many thin strokes). It lies on the card itself:
+   - One wide ring: the day's planning. What is gone fades, what is left of the day stands out, a dot at now.
+   - Inside the ring, an orange line over today's hours that heated, the deeper the more (a stove's flame step, a
+     thermostat's demand).
+   - In the middle: the temperature, large, in HTML over the drawing so that it stays sharp (with the heating's picture
+     in the full cards). Over an hour (a mouse, a finger, the keyboard), its figures come to the middle. */
 export const VIEW_W=440,VIEW_H=386;
-const CX=220,CY=193,DISC=64,T_IN=76,T_W=40,RING=128,SP_IN=142,SP_L=28,LAB=184,HIT_OUT=190;
-/** The trace stops this long before the hand, so that yesterday's end never meets today's start. */
-export const TRACE_MIN=20*60;
-/** The half-size of a compact card's drawing: the steps' outer edge, and a little more. */
-const TIGHT=SP_IN+SP_L+4;
-/** The dark disc the wheel lies on (1.4.0b5, charte « Crépuscule »): wide enough for the hours' names. */
-const PLATE=LAB+15;
+const CX=220,CY=193,RING=148,WARM=118,LAB=184,HIT_OUT=190;
+/** The middle, a button on a room's card: all the room inside the orange line. */
+const DISC=104;
+/** The half-size of a compact card's drawing: the ring, its dot, and a little more. */
+const TIGHT=174;
 const STEP=5;
 
 /** [minutes since the window's start, value]: the integration's day view (hestia_heating/day, `heures`). */
@@ -27,17 +24,18 @@ export type Mark={at:number;cls:string};
 /** The clock's window: its first minute as a minute of the day, its length, and now (a minute of the day). */
 export type Span={start:number;length:number;now:number};
 /** The window's series: the temperature, the heating from 0 to 1, a stove's flame (its level), the set point (null
-    where there is none to draw), and each hour's kWh or kilos ([the minute its hour starts, value]). */
+    where there is none to say), and each hour's kWh or kilos ([the minute its hour starts, value]). */
 export type Series={temp:Pt[];heat:Pt[];level?:Pt[];sets:Pt[];energy:[number,number][]};
-/** One hour of the dial, at its latest time: today when it has begun, else yesterday. `from` and `to` are minutes of
-    the window; `burn` the share of it the stove burnt, `level` its mean flame while it burnt. */
-export type Hour={k:number;from:number;to:number;current:boolean;yesterday:boolean;ahead:boolean;ton:string|null;
+/** One hour of the dial, at its latest time: today when it has begun, else it is still to come (`ahead`) and its
+    figures are yesterday's. `from` and `to` are minutes of the window; `burn` the share of it the stove burnt, `level`
+    its mean flame while it burnt. */
+export type Hour={k:number;from:number;to:number;current:boolean;ahead:boolean;ton:string|null;
  temp:number|null;heat:number|null;burn:number|null;level:number|null;set:number|null;energy:number|null};
 /** What the middle says of an hour: its time, a value (a word for an hour to come), two lines. */
 export type Detail={range:string;value:string;word?:boolean;lines:[string,string]};
 export type Wheel={
- span:Span;segments:Seg[];series:Series;hours:Hour[];
- /** The strokes' colours: a stove's flame or a thermostat's demand; a flame's maximum. */
+ span:Span;segments:Seg[];hours:Hour[];
+ /** What heats: a stove's flame or a thermostat's demand; a flame's maximum. */
  kind:'flame'|'demand';max?:number;
  marks:Mark[];label:string;
  /** The hour shown (hovered or pinned), the one pinned, the last one shown (so that the middle fades out on it). */
@@ -73,16 +71,10 @@ export function sample(points:Pt[],from:number,to:number,step=STEP):Pt[]{
  }
  return out;
 }
-function runs(points:Pt[]){
- const out:[number,number][][]=[];let cur:[number,number][]|null=null;
- for(const [m,v] of points){if(v==null){cur=null;continue;}if(!cur){cur=[];out.push(cur);}cur.push([m,v]);}
- return out;
-}
 const known=(pts:Pt[])=>pts.map(p=>p[1]).filter((x):x is number=>x!=null);
 const mean=(xs:number[])=>xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null;
 
-/** The 24 hours of the dial. The four after the hand lie beyond the trace's 20 hours: they are still to come today,
-    and their figures are yesterday's. */
+/** The 24 hours of the dial. */
 export function hours(w:Span,segments:Seg[],s:Series):Hour[]{
  const midnight=w.length-mod(w.start+w.length);
  return Array.from({length:24},(_,k):Hour=>{
@@ -90,85 +82,26 @@ export function hours(w:Span,segments:Seg[],s:Series):Hour[]{
   const take=(pts:Pt[]|undefined)=>pts&&from<to?known(sample(pts,from,Math.max(from,to-1))):[];
   const levels=s.level?take(s.level):[],lit=levels.filter(x=>x>0),sets=take(s.sets);
   const half=k*60+30;
-  return {k,from,to,current:from<w.length&&from+60>w.length,yesterday:from<midnight,ahead:from<w.length-TRACE_MIN,
+  return {k,from,to,current:from<w.length&&from+60>w.length,ahead:from<midnight,
    ton:segments.find(g=>g.de<=half&&half<g.a)?.ton??null,temp:mean(take(s.temp)),heat:mean(take(s.heat)),
    burn:levels.length?lit.length/levels.length:null,level:mean(lit),set:sets.length?sets[sets.length-1]:null,
    energy:s.energy.find(([m])=>Math.abs(m-from)<=1)?.[1]??null};
  });
 }
 
-/** The set points worth drawing: those the trace comes near. A set point more than FAR degrees under the whole trace
-    (a frost guard while the room stays warm) would only squash the trace against the middle and be read as its level. */
-const FAR=3;
-/** A thermostat's demand in blocks of 20 %; the gap between two blocks. */
-const DEMAND_STEPS=5,BLOCK_GAP=1.6;
-const deg=(t:number)=>`${t.toLocaleString('fr-FR',{maximumFractionDigits:1})}°`;
-/** A label's box in the drawing's units: about 6 per character at 10.5 px, and 11 high. */
-const box=(text:string)=>6*text.length+4;
-const LABEL_H=11;
+/** How much an hour heated, from 0 to 1: a flame's step while it burnt, a thermostat's demand. */
+function force(h:Hour,kind:Wheel['kind'],max:number){
+ if(kind==='flame')return h.burn!=null&&h.burn>0&&h.level!=null?Math.min(1,h.level/max):0;
+ return h.heat==null||h.heat<.02?0:Math.min(1,h.heat);
+}
+const tone=(t:string)=>['confort','eco','poele','boost'].includes(t)?t:'off';
 
 export function wheel(w:Wheel,rest:TemplateResult):TemplateResult{
- const {span,series}=w,end=span.length,from=Math.max(0,end-TRACE_MIN);
- const abs=(m:number)=>span.start+m;
- const temps=sample(series.temp,from,end),seen=known(temps);
- const low=seen.length?Math.min(...seen)-FAR:-Infinity;
- // The set point in steps, where it is near the trace; its values (at most three) join the scale.
- const sets=sample(series.sets,from,end).map(([m,v]):Pt=>[m,v!=null&&v>=low?Math.round(v*2)/2:null]);
- const refs=[...new Set(known(sets))].sort((a,b)=>b-a).slice(0,3);
- const vals=[...seen,...refs];
- let lo=vals.length?Math.floor(Math.min(...vals)-.5):16,hi=vals.length?Math.ceil(Math.max(...vals)+.5):22;
- if(hi-lo<3){const mid=(hi+lo)/2;lo=Math.floor(mid-1.5);hi=lo+3;}
- const R=(t:number)=>T_IN+Math.max(0,Math.min(1,(t-lo)/(hi-lo)))*T_W;
- const trace=runs(temps).filter(r=>r.length>1);
- const line=(run:[number,number][])=>run.map(([m,v],i)=>{const [x,y]=at(R(v),abs(m));return `${i?'L':'M'}${f(x)} ${f(y)}`;}).join('');
- const area=trace.map(run=>line(run)+run.slice().reverse().map(([m])=>{const [x,y]=at(DISC+2,abs(m));return `L${f(x)} ${f(y)}`;}).join('')+'Z').join('');
- let setPath='',prev:number|null=null;
- for(const [m,c] of sets){
-  if(c==null||!refs.includes(c)){prev=null;continue;}
-  const [x,y]=at(R(c),abs(m));
-  if(prev==null)setPath+=`M${f(x)} ${f(y)}`;
-  else{
-   // A change of set point: along the old one up to now, then a step across.
-   if(c!==prev){const [px,py]=at(R(prev),abs(m));setPath+=`L${f(px)} ${f(py)}`;}
-   setPath+=`L${f(x)} ${f(y)}`;
-  }
-  prev=c;
- }
- // The trace's scale: dotted circles at whole degrees at least 12 apart (a degree next to a set point gives way to
- // it). Their values are written in the gap the trace leaves just after the hand, where nothing else is drawn, from
- // the inside out: along the radius at the gap's middle, or, when the gap lies sideways and the labels would cover
- // each other (they are wider than high), as a staircase across it, one way or the other.
- const gap=span.start+(end+from+1440)/2,range=hi-lo;
- const step=[1,2,5,10].find(x=>x*T_W/range>=12)??10;
- const grads:number[]=[];
- if(trace.length)for(let t=Math.ceil(lo/step)*step;t<=hi;t+=step)if(!refs.some(r=>Math.abs(r-t)<=step/2))grads.push(t);
- const items=[...refs.map(t=>({t,set:true})),...grads.map(t=>({t,set:false}))].sort((a,b)=>a.t-b.t);
- const clash=(a:{x:number;y:number;w:number},b:{x:number;y:number;w:number})=>Math.abs(a.x-b.x)<(a.w+b.w)/2+2&&Math.abs(a.y-b.y)<LABEL_H;
- const lay=(list:typeof items,turn:number)=>list.map((it,i)=>{const [x,y]=at(R(it.t),gap+(i-(list.length-1)/2)*turn);
-  return {...it,x,y,w:box(deg(it.t))};});
- const fits=(ls:ReturnType<typeof lay>)=>ls.every((l,i)=>ls.slice(i+1).every(o=>!clash(l,o)));
- let labels:ReturnType<typeof lay>=[];
- // Fewer labels when they cannot fit: every other whole degree, then the set points alone.
- for(const list of [items,items.filter((it,i)=>it.set||i%2===0),items.filter(it=>it.set)]){
-  const turn=[0,12,-12,24,-24,36,-36].find(x=>(list.length-1)/2*Math.abs(x)<=80&&fits(lay(list,x)));
-  if(turn!=null){labels=lay(list,turn);break;}
- }
- const last=trace.length?trace[trace.length-1][trace[trace.length-1].length-1]:null;
- const [ex,ey]=last?at(R(last[1]),abs(last[0])):[0,0];
- const [hx1,hy1]=at(DISC+4,span.now),[hx2,hy2]=at(RING,span.now);
-
- // The hour shown: the one hovered or pinned; the middle and the light keep the last one while they fade out.
- const pick=w.pick,shown=w.hours[pick??w.last??-1],dist=(k:number)=>{const d=Math.abs(k-pick!);return Math.min(d,24-d);};
- const near=(k:number)=>pick==null?'':dist(k)===0?' on':dist(k)===1?' near':' far';
+ const max=Math.max(2,w.max??5),clock=mod(w.span.now);
+ // The hour shown: the one hovered or pinned; the middle keeps the last one while it fades out.
+ const pick=w.pick,shown=w.hours[pick??w.last??-1],detail=shown?w.say(shown):null;
  // One hour takes the keyboard's Tab (the one pinned, shown, or now); the arrows go round from it.
- const now=w.hours.find(h=>h.current)?.k??Math.floor(mod(span.now)/60),focus=w.pin??pick??now;
- let dot:[number,number]|null=null;
- if(shown&&!shown.ahead){
-  const m=Math.min(shown.from+30,shown.to-1),v=sample(series.temp,m,m)[0]?.[1];
-  if(v!=null&&m>=from)dot=at(R(v),abs(m));
- }
- const detail=shown?w.say(shown):null,max=Math.max(2,w.max??5);
- const tone=(t:string)=>['confort','eco','poele','boost'].includes(t)?t:'off';
+ const now=w.hours.find(h=>h.current)?.k??Math.floor(clock/60),focus=w.pin??pick??now;
  const key=(e:KeyboardEvent,k:number)=>{
   const go=(n:number)=>{e.preventDefault();((e.currentTarget as Element).parentNode?.querySelector(`.hit[data-k="${n}"]`) as SVGElement|null)?.focus();};
   if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();w.onPin(w.pin===k?undefined:k);}
@@ -179,37 +112,24 @@ export function wheel(w:Wheel,rest:TemplateResult):TemplateResult{
  const discKey=(e:KeyboardEvent)=>{if(w.tap&&(e.key==='Enter'||e.key===' ')){e.preventDefault();w.tap.run(e);}};
  // A tap on the middle lets go of the hour pinned; else it is the card's (a room's card opens its thermostat).
  const discClick=(e:Event)=>{if(w.pin!=null){e.stopPropagation();w.onPin(undefined);}};
+ // The planning, cut at now: the part gone, then what is left. A small gap parts two modes.
+ const ring=w.segments.flatMap(g=>{
+  const gap=Math.min(5,(g.a-g.de)/4),a=g.de+gap,b=g.a-gap,cls='plan t-'+tone(g.ton);
+  return [a<clock?svg`<path class=${cls+' gone'} d=${arc(RING,a,Math.min(b,clock))}></path>`:nothing,
+   b>clock?svg`<path class=${cls} d=${arc(RING,Math.max(a,clock),b)}></path>`:nothing];
+ });
+ // A pale ring under a planning that does not cover the day (none, or not read yet).
+ const whole=w.segments.reduce((n,g)=>n+g.a-g.de,0)>=1439;
+ const warm=w.hours.filter(h=>!h.ahead&&force(h,w.kind,max)>0);
+ const [kx,ky]=at(RING,clock);
  return html`<div class=${'wheel'+(pick!=null?' picking':'')}><svg viewBox=${w.tight?`${CX-TIGHT} ${CY-TIGHT} ${2*TIGHT} ${2*TIGHT}`:`0 0 ${VIEW_W} ${VIEW_H}`} role="group" aria-label=${w.label}
    @pointerleave=${()=>w.onHover(undefined)}>
-  <defs><radialGradient id="hcArea" cx=${CX} cy=${CY} r=${T_IN+T_W} gradientUnits="userSpaceOnUse">
-   <stop class="gs0" offset=".52"></stop><stop class="gs1" offset="1"></stop></radialGradient></defs>
-  <circle class="plateau" cx=${CX} cy=${CY} r=${w.tight?TIGHT:PLATE}></circle>
-  <path class="lit" d=${shown?wedge(DISC+2,SP_IN+SP_L+18,shown.k*60+1,shown.k*60+59):''}></path>
-  ${w.hours.map(h=>{const a=h.k*60+3,b=h.k*60+57;
-   return svg`<g class=${'cell'+near(h.k)}><path class="t-none" d=${arc(RING,a,b)}></path>${w.segments.filter(g=>g.a>a&&g.de<b)
-    .map(g=>svg`<path class=${'t-'+tone(g.ton)} d=${arc(RING,Math.max(a,g.de),Math.min(b,g.a))}></path>`)}</g>`;})}
-  ${grads.map(t=>svg`<circle class="grid" cx=${CX} cy=${CY} r=${f(R(t))}></circle>`)}
-  ${area?svg`<path class="area" fill="url(#hcArea)" d=${area}></path>`:nothing}
-  ${trace.length?svg`<path class="trace" pathLength="1" d=${trace.map(line).join('')}></path>`:nothing}
-  ${setPath?svg`<path class="set" d=${setPath}></path>`:nothing}
-  ${w.hours.map(h=>{
-   // Each hour, outside the ring, its steps as small blocks (1.0.0b8, after Frank: the strokes of the 0.8.0b3 read as
-   // big dashes, never a whole circle): every hour has them all, the steps it reached are lit. A stove's flame lights
-   // as many as its step (a flame 3 for twenty minutes is still a flame 3, its minutes are in the middle); a
-   // thermostat's demand one for each 20 %. The hours still to come keep theirs unlit.
-   const flame=w.kind==='flame',n=flame?max:DEMAND_STEPS;
-   const lit=h.ahead?0:flame?(h.burn!=null&&h.burn>0&&h.level!=null?Math.max(1,Math.min(n,Math.round(h.level))):0)
-    :h.heat==null||h.heat<.02?0:Math.max(1,Math.min(n,Math.ceil(h.heat*n-.001)));
-   const a=h.k*60+6,b=h.k*60+54,size=(SP_L-(n-1)*BLOCK_GAP)/n;
-   return svg`<g class=${'steps '+w.kind+(h.ahead?' ahead':'')+near(h.k)} style=${`animation-delay:${h.k*22}ms`}>${Array.from({length:n},(_,i)=>{
-    const r1=SP_IN+i*(size+BLOCK_GAP);
-    return svg`<path class=${i<lit?'blk on':'blk'} style=${i<lit?`--p:${n>1?Math.round(i/(n-1)*100):100}%`:nothing} d=${wedge(r1,r1+size,a,b)}></path>`;})}</g>`;})}
-  ${labels.map(l=>svg`<text class=${l.set?'gt set':'gt'} x=${f(l.x)} y=${f(l.y)}>${deg(l.t)}</text>`)}
-  <line class="hand" x1=${f(hx1)} y1=${f(hy1)} x2=${f(hx2)} y2=${f(hy2)}></line>
-  ${last?svg`<circle class="now" cx=${f(ex)} cy=${f(ey)} r="4.5"></circle>`:nothing}
-  <circle class=${'tdot'+(dot&&pick!=null?' on':'')} cx=${f(dot?.[0]??CX)} cy=${f(dot?.[1]??CY)} r="5.5"></circle>
-  ${w.marks.map(k=>{const [x,y]=at(RING,k.at);return svg`<circle class=${'mark '+k.cls} cx=${f(x)} cy=${f(y)} r="5.5"></circle>`;})}
-  <circle class="ping" cx=${f(hx2)} cy=${f(hy2)} r="4"></circle><circle class="knob" cx=${f(hx2)} cy=${f(hy2)} r="7"></circle>
+  ${whole?nothing:svg`<circle class="track" cx=${CX} cy=${CY} r=${RING}></circle>`}${ring}
+  ${warm.map(h=>svg`<path class="warm" style=${`--p:${Math.round(force(h,w.kind,max)*100)}%`}
+   d=${arc(WARM,h.k*60+4,h.current?Math.max(h.k*60+10,Math.min(h.k*60+56,clock)):h.k*60+56)}></path>`)}
+  <path class=${'sel'+(pick!=null?' on':'')} d=${shown?arc(RING,shown.k*60+3,shown.k*60+57):''}></path>
+  ${w.marks.map(k=>{const [x,y]=at(RING,k.at);return svg`<circle class=${'mark '+k.cls} cx=${f(x)} cy=${f(y)} r="8"></circle>`;})}
+  <circle class="knob" cx=${f(kx)} cy=${f(ky)} r="11"></circle>
   <circle class="disc" cx=${CX} cy=${CY} r=${DISC} role=${w.tap?'button':nothing} tabindex=${w.tap?0:nothing}
    aria-label=${w.tap?.label??nothing} @keydown=${discKey} @click=${discClick}></circle>
   <text class="hl" x=${CX} y=${CY-LAB}>0 h</text><text class="hl" x=${CX+LAB} y=${CY}>6 h</text>
