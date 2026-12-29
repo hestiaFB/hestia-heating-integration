@@ -279,6 +279,17 @@ def same_time(day: dict | None, hours: float, kwh_per_kg: float) -> dict | None:
     return out
 
 
+def by_hour(day: dict | None) -> dict | None:
+    """A day hour by hour, for the house card's circle (1.6.0): the radiators' kWh, the stove's kilos and the gas of a
+    counter read live, each a list of 24, midnight first; an hour not reached yet is None. None when no hour is known."""
+    out = {}
+    for key, source in (("kwh", "kwh_h"), ("kg", "kg_h"), ("gaz", "gaz_h")):
+        rows = (day or {}).get(source)
+        if rows:
+            out[key] = [round(v, 2) if v is not None else None for v in (list(rows) + [None] * journal.HOURS)[:journal.HOURS]]
+    return out or None
+
+
 def _day_before(day: str) -> str:
     return (date.fromisoformat(day) - timedelta(days=1)).isoformat()
 

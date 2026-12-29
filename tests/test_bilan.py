@@ -189,7 +189,7 @@ class TheTips(unittest.TestCase):
         self.assertLessEqual(len(tips), 2)
         gains = [t["gain_mois"] for t in tips if t["gain_mois"] is not None]
         self.assertEqual(gains, sorted(gains, reverse=True))
-        self.assertTrue(all(t["titre"] and t["texte"] for t in tips))
+        self.assertTrue(all(t["titre"] and t["texte"] and t["court"] and t["ligne"] for t in tips))
 
     def test_no_tip_for_the_stoves_room_nor_the_stove(self):
         # 1.2.0b13: the stove runs on its own probe, comparing it with the room's said nothing.
@@ -202,6 +202,9 @@ class TheTips(unittest.TestCase):
         tip = next(t for t in report(days)["conseils"]["semaine"] if t["id"] == "trop_chaud/chambre")
         self.assertEqual(tip["titre"], "Chambre bleue dépasse sa consigne 24 h par jour")
         self.assertIn("Baissez sa consigne", tip["texte"])
+        # 1.6.0: the gesture, short enough to be read large on the house card, and why in one line.
+        self.assertEqual(tip["court"], "Chambre bleue : baissez d’un degré")
+        self.assertEqual(tip["ligne"], "La pièce dépasse sa consigne 24 h par jour depuis une semaine.")
 
     def test_each_room_gives_its_hours_too_cold(self):
         days = [day(n, chambre=(18.0, 19.0, 60.0, 0.0)) for n in names(7)]
