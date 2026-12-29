@@ -1,5 +1,17 @@
 # Changements
 
+## 1.6.0 — La carte de la maison, disposée comme Énergie
+
+### Nouveautés
+- **Le cercle de la journée**, à gauche : une barre par heure. Vers l’extérieur, le poêle ; vers le centre, les radiateurs ; en gris, les heures à venir comme elles étaient hier. La température de la maison est au centre. Une heure survolée ou touchée donne ses chiffres.
+- **Ce qu’il y a à faire, en grand, juste à côté** : une seule chose à la fois, la plus urgente d’abord. Une alarme du poêle, une question de Hestia (on répond sur la carte), le brasier à nettoyer (avec « J’ai nettoyé »), un souci, puis un conseil avec ce qu’il fait gagner par mois. Sinon « Rien à faire ».
+
+### Améliorations
+- **Aujourd’hui** en tuiles : les kilos du poêle, les kWh des radiateurs avec la part en heures creuses (avec Hestia Énergie), le gaz s’il y en a, et la note de la semaine.
+- Trois panneaux dessous : les pièces, le coût du jour face à hier à la même heure avec le temps de chauffe de chaque pièce, et les 7 derniers jours. Les 30 derniers jours, le Bilan et « Votre maison » restent repliés.
+- La carte s’adapte à sa largeur : trois colonnes sur un grand écran, le cercle à gauche sur une tablette, tout en une colonne sur un téléphone.
+- Le gaz est en violet dans les graphiques de la carte : son gris se confondait avec le reste.
+
 ## 1.5.0 — Une horloge plus lisible
 
 ### Améliorations

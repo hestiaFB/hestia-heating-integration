@@ -432,6 +432,7 @@ class HouseJournal:
                 if d < today["jour"] and not self.days[d].get("vide")]
         today = self._with_gas(today)
         recent = past[-house_stats.STATS_DAYS:]
+        yesterday = past[-1] if past and past[-1]["jour"] == (now.date() - timedelta(days=1)).isoformat() else None
         rooms = {r["id"]: r["nom"] for r in view.get("pieces") or []}
         heated = {r["id"]: r["nom"] for r in view.get("pieces") or [] if r.get("sources")}
         stove_room = next((r["id"] for r in view.get("pieces") or [] if r.get("poele")), None)
@@ -486,9 +487,9 @@ class HouseJournal:
                            "pieces": minutes_today},
             "froid_egal": house_stats.at_equal_cold(past, today, hours_today, kwh_kg),
             # 1.2.0b20: yesterday up to the same time, for the mark on today's bar.
-            "hier_meme_heure": house_stats.same_time(
-                past[-1] if past and past[-1]["jour"] == (now.date() - timedelta(days=1)).isoformat() else None,
-                now.hour + now.minute / 60, kwh_kg),
+            "hier_meme_heure": house_stats.same_time(yesterday, now.hour + now.minute / 60, kwh_kg),
+            # 1.6.0: today and yesterday hour by hour, for the circle of the house card.
+            "heures": {"aujourdhui": house_stats.by_hour(today), "hier": house_stats.by_hour(yesterday)},
             "maison": {"inertie": house_stats.inertia(recent), "besoin": house_stats.need(past, kwh_kg),
                        "montee": warming,
                        "temps": house_stats.heating_time(recent, stove_room),

@@ -1,26 +1,16 @@
 /* Hestia Chauffage's own pieces, on top of the shared charter (ui/hestia-charte.css): the stove's colour, the house
    band, the rooms' list, the planning's lanes (cards' mock-up of 20 Nov. 2026), and the clock cards of the room and the stove
    with their drawers (24 Nov. 2026). */
-:host { display:block; --hc-stove: var(--hestia-stove-color, var(--nw-fire)); --hc-off: color-mix(in srgb, var(--nw-fg) 30%, transparent); }
+:host { display:block; --hc-stove: var(--hestia-stove-color, var(--nw-fire)); --hc-off: color-mix(in srgb, var(--nw-fg) 30%, transparent);
+  /* 1.6.0: the gas in violet; its former grey read as « hier » on the house's circle. */
+  --hc-gaz: var(--hestia-gas-color, oklch(.74 .1 305)); }
 ha-card { padding:18px; display:flex; flex-direction:column; gap:12px; container-type:inline-size; min-width:0; box-sizing:border-box; }
 .head { display:flex; align-items:center; gap:10px; min-width:0; }
 .head .nw-title { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .nw-chip.stove { --c:var(--hc-stove); } .nw-chip.heat { --c:var(--nw-heat); } .nw-chip.cold { --c:var(--nw-cold); } .nw-chip.calm { --c:var(--nw-calm); }
 .nw-chip.act { --c:var(--nw-act); } .nw-chip.alert { --c:var(--nw-alert); } .nw-chip.off { --c:var(--hc-off); }
-/* The house's top (1.4.0b5, palette « Crépuscule », the charter's .crest): the colour of what happens from the top right,
-   fading into the card; the mean temperature large, the week's note in the charter's ring, what heats, what comes. */
-.crest.maison { margin:-18px -18px 0; padding:18px 20px 16px; border-radius:var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px) 0 0; display:flex; flex-direction:column; gap:0; }
-.crest .nom { display:flex; align-items:center; gap:10px; margin-bottom:14px; min-width:0; }
-.crest .nom .nw-title { flex:1; min-width:0; margin:0; color:var(--nw-fg); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.crest .nom .night { font-size:13px; color:var(--nw-fg); opacity:.85; white-space:nowrap; }
 .crest .nw-band-text { flex:1; min-width:0; }
 .crest p { margin:0; }
-.crest .big { color:var(--nw-fg); font-size:min(var(--nw-fs-temp), 15cqi); font-weight:750; line-height:1; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
-.crest .big small { font-size:.42em; font-weight:700; letter-spacing:0; margin-left:2px; vertical-align:.95em; }
-.crest .etat { margin-top:14px; font-size:18px; font-weight:700; line-height:1.3; color:var(--nw-fg); text-wrap:pretty; }
-.crest .chips { margin-top:12px; }
-.crest .chips span { background:color-mix(in srgb, var(--nw-fg) 12%, transparent); color:var(--nw-fg); }
-.maison .cadran > span b { font-size:36px; }
 .chips { display:flex; flex-wrap:wrap; gap:6px 8px; }
 .chips span { padding:5px 11px; border-radius:99px; background:color-mix(in oklab, var(--nw-bg) 82%, transparent); font-size:var(--nw-fs-small); font-weight:600; color:var(--nw-fg2); }
 .rooms { display:flex; flex-direction:column; }
@@ -427,8 +417,6 @@ ha-card.small.folded { cursor:pointer; }
    the rooms with their heating of the day, today's money, the day at equal cold, and two folds. */
 .house-now .tile { gap:3px; }
 .house-now .tile .v { font-size:var(--nw-fs-case); font-weight:650; letter-spacing:-.015em; }
-.who { display:flex; flex-direction:column; gap:8px; }
-.who.quiet { margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
 .whobar { display:flex; gap:2px; height:10px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--nw-fg) 8%, transparent); }
 .whobar i { display:block; min-width:4px; }
 .whobar .st, .sw.st, .mcols .st { background:var(--hc-stove); }
@@ -438,9 +426,6 @@ ha-card.small.folded { cursor:pointer; }
 .wholines b { color:var(--nw-fg); font-weight:650; }
 .rooms .room:has(.day) { grid-template-columns:minmax(0, 1fr) auto 72px 88px; }
 .room .day { font-size:var(--nw-fs-small); color:var(--nw-fg2); font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
-.hsec { display:flex; flex-direction:column; gap:10px; padding-top:12px; border-top:1px solid var(--nw-line-soft); }
-.hsech { display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
-.hsech .big { font-size:var(--nw-fs-case); font-weight:700; font-variant-numeric:tabular-nums; }
 .cells { display:grid; grid-template-columns:repeat(auto-fit, minmax(92px, 1fr)); gap:8px; }
 .cell, .stat { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:14px; background:var(--hc-raised); min-width:0; }
 .cell b { font-size:var(--nw-fs-title); font-weight:700; font-variant-numeric:tabular-nums; }
@@ -448,12 +433,7 @@ ha-card.small.folded { cursor:pointer; }
 .cell.el { box-shadow:inset 3px 0 0 color-mix(in oklab, var(--nw-heat) 78%, var(--nw-bg)); }
 .cell.st { box-shadow:inset 3px 0 0 var(--hc-stove); }
 .cell.ok b { color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); }
-.cmp { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:6px 12px; font-size:var(--nw-fs-text); }
-.cmp b { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
-.cmp b.good { color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); }
-.cmp b.bad { color:color-mix(in oklab, var(--nw-alert) 70%, var(--nw-fg)); }
-.cmp b.later { color:var(--nw-fg2); font-weight:500; }
-.hsec .note, .hfold .note { margin:0; text-align:left; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.hfold .note { margin:0; text-align:left; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
 .dbox.hfold { padding:0 0 4px; }
 .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px; }
 .stat b { font-size:var(--nw-fs-title); font-weight:700; }
@@ -475,8 +455,6 @@ ha-card.small.folded { cursor:pointer; }
   .rooms .room:has(.day) { grid-template-columns:minmax(0, 1fr) auto 50px 76px; gap:6px; }
   .room:has(.day) .t { font-size:var(--nw-fs-small); }
 }
-.rhead { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:10px; padding:0 2px 2px; font-size:var(--nw-fs-label); color:var(--nw-fg2); white-space:nowrap; }
-.rhead span:not(:first-child) { text-align:right; }
 
 
 /* The announcements (1.1.0b6): Hestia Weather's bubble, under the stove's buttons, framed in the tone of the most urgent. */
@@ -498,7 +476,7 @@ ha-card.small.folded { cursor:pointer; }
 /* The gas and the electricity found against the cold (1.1.0b7), under the « who heats » bar. */
 .wholines.daily { margin-top:6px; }
 .wholines.daily small { font-size:var(--nw-fs-label); color:var(--nw-fg2); }
-.sw.gz, .mcols .gz, .wcols .wfill .gz { background:var(--hc-gaz, color-mix(in oklab, var(--nw-cold) 60%, var(--nw-act))); }
+.sw.gz, .mcols .gz, .wcols .wfill .gz { background:var(--hc-gaz); }
 
 /* 1.2.0b1 · Le bilan : letters A to G (the DPE's colours, never called DPE), the house's note and tiles, the rooms,
    the tips; the room's small note on its card and its Bilan tab. */
@@ -535,10 +513,6 @@ ha-card.small.folded { cursor:pointer; }
 .grooms > .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); padding:4px 2px 0; }
 .grooms > .nw-label { padding:4px 2px; }
 .groom .why { grid-column:1 / -1; font-size:var(--nw-fs-small); font-weight:400; color:var(--nw-fg2); margin-top:-4px; }
-.gtips { display:flex; flex-direction:column; gap:8px; }
-.gtip { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:10px; padding:10px 12px; border-radius:12px; background:var(--hc-raised); }
-.gtip .gain { font-weight:800; white-space:nowrap; font-variant-numeric:tabular-nums; color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); min-width:74px; }
-.gtip p { margin:0; font-size:var(--nw-fs-small); line-height:1.45; }
 .gnote { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 11px; border:0; border-radius:var(--nw-radius-pill); font:inherit; font-weight:800;
   font-size:14px; cursor:pointer; box-sizing:border-box; }
 .gnote small { font-size:12px; font-weight:600; opacity:.85; }
@@ -547,13 +521,6 @@ ha-card.small.folded { cursor:pointer; }
 .compact .pills { flex-direction:row; align-items:center; }
 
 /* 1.2.0b13 · La carte maison refaite : what it costs, what to do, the house in three sentences. */
-/* Combien ça coûte, as charts (1.2.0b20): today's ring, then seven days of bars. */
-.cnow { display:flex; align-items:center; gap:18px; }
-.donut { flex:none; width:clamp(96px, 26cqi, 120px); aspect-ratio:1; border-radius:50%; display:grid; place-content:center; text-align:center; line-height:1.1;
- background:radial-gradient(closest-side, var(--nw-bg) 71%, transparent 72%), conic-gradient(var(--hc-stove) calc(var(--p) * 1%), color-mix(in oklab, var(--nw-heat) 78%, var(--nw-bg)) 0); }
-.donut .disc { display:flex; flex-direction:column; align-items:center; gap:2px; }
-.donut b { color:var(--nw-fg); font-size:min(21px, 5.6cqi); font-weight:800; font-variant-numeric:tabular-nums; }
-.donut span { font-size:11px; color:var(--nw-fg2); }
 .csplit { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
 .csplit p { margin:0; display:flex; align-items:center; gap:8px; width:100%; font-size:var(--nw-fs-text); }
 .csplit p span { flex:1; } .csplit p b { font-variant-numeric:tabular-nums; }
@@ -564,9 +531,6 @@ ha-card.small.folded { cursor:pointer; }
 .pill { padding:4px 10px; border-radius:99px; font-size:var(--nw-fs-small); font-weight:700; background:color-mix(in oklab, var(--nw-fg) 8%, transparent); }
 .pill.good { color:color-mix(in oklab, var(--nw-calm) var(--nw-ink), var(--nw-fg)); background:color-mix(in oklab, var(--nw-calm) 22%, transparent); }
 .pill.bad { color:color-mix(in oklab, var(--nw-alert) var(--nw-ink), var(--nw-fg)); background:color-mix(in oklab, var(--nw-alert) 16%, transparent); }
-.week { margin-top:4px; padding:12px 12px 8px; border-radius:16px; background:color-mix(in oklab, var(--nw-fg) 4%, transparent); display:flex; flex-direction:column; gap:10px; }
-.week .wh { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 10px; font-size:var(--nw-fs-small); }
-.week .wh .k { color:var(--nw-fg2); }
 .wcols { display:grid; grid-template-columns:repeat(var(--n), minmax(0, 1fr)); gap:clamp(4px, 1.4cqi, 10px); }
 .wcols > div { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; }
 .wcols .wv { font-size:11px; font-weight:600; color:var(--nw-fg2); white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -577,18 +541,6 @@ ha-card.small.folded { cursor:pointer; }
 .wcols > div:not(.today) .wfill { opacity:.62; }
 .wcols .wd { font-size:var(--nw-fs-small); font-weight:600; color:var(--nw-fg2); }
 .wcols .today .wv, .wcols .today .wd { color:var(--nw-fg); font-weight:800; }
-.wcols .ymark { position:absolute; left:-4px; right:-4px; border-top:2px dashed color-mix(in srgb, var(--nw-fg) 70%, transparent); z-index:1; }
-.sw.ym { height:0; background:none; border-top:2px dashed color-mix(in srgb, var(--nw-fg) 70%, transparent); }
-.cost .today { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
-.cost .today b { font-size:var(--nw-fs-title); font-weight:800; font-variant-numeric:tabular-nums; order:2; }
-.cost .today .k { font-size:var(--nw-fs-small); color:var(--nw-fg2); }
-.cost .today .k:first-child { flex-basis:100%; }
-.cost .today .k:last-child:not(:first-child) { order:3; }
-.cost .vs { margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
-.cost .vs b { color:var(--nw-fg); }
-.cost .vs b.good { color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); }
-.cost .vs b.bad { color:color-mix(in oklab, var(--nw-alert) 70%, var(--nw-fg)); }
-.todo .fine { margin:0; font-size:var(--nw-fs-text); color:color-mix(in oklab, var(--nw-calm) 75%, var(--nw-fg)); font-weight:650; }
 .report .overall { margin:4px 0; }
 .report .tabs { margin-bottom:4px; }
 .house-says { display:flex; flex-direction:column; gap:8px; }
@@ -636,3 +588,88 @@ ha-card.small.folded { cursor:pointer; }
   --hc-r-confort: var(--hestia-heat-color, oklch(.76 .08 50)); --hc-r-eco: var(--hestia-cold-color, oklch(.74 .06 248));
   --hc-r-poele: var(--hestia-stove-color, var(--hestia-fire-color, oklch(.8 .08 82))); --hc-r-boost: var(--hestia-act-color, oklch(.71 .1 48));
   --hc-warm-lo:oklch(.8 .08 78); --hc-warm-hi:oklch(.67 .11 42); }
+
+/* ---------- La carte maison, disposée comme Énergie (1.6.0, mock-up « Heures de chauffe » chosen by Frank, 29 Dec. 2026) ----------
+   The day's circle on the glow of the card's colour, what there is to do beside it, then the day's figures; the rooms,
+   today's money and the last seven days in panels. Phone: one column; from 680 px the circle on the left; from 1150 px the
+   figures in a third column. */
+ha-card:has(> .crest.house) { padding:18px 20px 20px; gap:16px; }
+.crest.house { --tone:var(--vif); display:block; margin:-18px -20px -2px; padding:16px 20px 22px;
+  border-radius:var(--ha-card-border-radius, 12px) var(--ha-card-border-radius, 12px) 0 0; }
+ha-card > .crest.house::before { background:radial-gradient(circle 640px at 170px 175px in oklab, color-mix(in oklab, var(--glow) 92%, transparent), color-mix(in oklab, var(--glow) 40%, transparent) 45%, transparent);
+  -webkit-mask-image:linear-gradient(#000 58%, transparent 98%); mask-image:linear-gradient(#000 58%, transparent 98%); }
+.house .cr-top { display:flex; align-items:center; gap:10px; min-width:0; margin-bottom:10px; }
+.house .cr-top .nw-title { flex:1; min-width:0; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--nw-fg); }
+.house .cr-r { display:flex; white-space:nowrap; font-size:var(--nw-fs-small); color:var(--nw-fg2); font-variant-numeric:tabular-nums; }
+.house .cr-r span + span::before { content:'·'; margin:0 6px; }
+.house .face { display:grid; grid-template-columns:minmax(0, 1fr); justify-items:center; gap:16px; }
+.house .face > .nw-band-text { width:100%; }
+.house .stake { margin-top:14px; max-width:420px; } .house .stake p { margin:0 0 7px; font-size:15px; }
+.house .stake div { height:9px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--nw-fg) 16%, transparent); }
+.house .stake i { display:block; height:100%; border-radius:5px; background:var(--tone); }
+.house .gestes { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+.house .gestes button { box-sizing:border-box; min-height:44px; padding:10px 20px; border:0; border-radius:var(--nw-radius-pill); font:inherit; font-size:15px; font-weight:700; cursor:pointer;
+  color:var(--nw-fg); background:color-mix(in srgb, var(--nw-fg) 13%, transparent); }
+.house .gestes .go { background:var(--nw-fg); color:color-mix(in oklab, var(--deep) 80%, #000); } :host([theme="light"]) .house .gestes .go { color:#fff; }
+.house .gestes button:focus-visible { outline:2px solid var(--nw-fg); outline-offset:2px; } .house .gestes button:disabled { opacity:.5; cursor:default; }
+.house .more { margin-top:12px; font-size:14px; line-height:1.45; color:var(--nw-fg2); } .house .more b { margin-right:4px; font-weight:700; color:var(--nw-fg); } .house .more + .more { margin-top:4px; }
+.dial { display:block; width:100%; max-width:300px; height:auto; overflow:visible; }
+.dial .ring { fill:none; stroke:color-mix(in srgb, var(--nw-fg) 14%, transparent); stroke-width:1; }
+.dial .bars24 path { fill:none; stroke-width:9; stroke-linecap:round; transition:stroke-width .2s, opacity .2s; }
+.dial .st { stroke:var(--hc-stove); } .dial .el { stroke:var(--hc-demand); } .dial .gz { stroke:var(--hc-gaz); } .dial .next { stroke:color-mix(in srgb, var(--nw-fg) 15%, transparent); }
+:host([theme="light"]) .dial .st { stroke:color-mix(in oklab, var(--hc-stove) 72%, #b98500); } :host([theme="light"]) .dial .el { stroke:color-mix(in oklab, var(--hc-demand) 74%, #c2540a); }
+.dial .on path { stroke-width:14; } .dial .far path { opacity:.35; } .dial .on .next { stroke:color-mix(in srgb, var(--nw-fg) 34%, transparent); }
+.dial .now { fill:none; stroke:var(--nw-fg); stroke-width:2; stroke-linecap:round; } .dial .dot { fill:var(--nw-fg); }
+.dial text { fill:var(--nw-fg2); font-size:12px; font-weight:600; } .dial .cl { text-anchor:middle; }
+.dial .cv { fill:var(--nw-fg); font-size:34px; font-weight:300; letter-spacing:-.03em; text-anchor:middle; font-variant-numeric:tabular-nums; } .dial .cv.pk { font-size:27px; }
+.dial .spoke { fill:none; stroke:transparent; stroke-width:28; pointer-events:stroke; cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent; }
+.dial .spoke:focus-visible { stroke:color-mix(in srgb, var(--nw-fg) 14%, transparent); }
+@media (prefers-reduced-motion:reduce) { .dial .bars24 path { transition:none; } }
+.house .ct { display:flex; flex-direction:column; gap:10px; width:100%; min-width:0; }
+.cday { font-size:var(--nw-fs-small); font-weight:650; color:var(--nw-fg2); }
+.cstats { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; } .cstat:last-child:nth-child(odd) { grid-column:1 / -1; }
+.cstat { display:flex; flex-direction:column; gap:2px; min-width:0; padding:12px 14px; border-radius:var(--nw-radius); background:color-mix(in oklab, var(--nw-fg) 6%, transparent); }
+:host([theme="light"]) .cstat { background:color-mix(in oklab, var(--nw-fg) 4%, transparent); }
+.cstat > span { font-size:var(--nw-fs-small); font-weight:600; color:var(--nw-fg2); } .cstat > span i { display:inline-block; width:9px; height:9px; margin-right:7px; border-radius:3px; background:var(--c); }
+.cstat b { font-size:var(--nw-fs-value); font-weight:300; letter-spacing:-.04em; line-height:1.1; white-space:nowrap; font-variant-numeric:tabular-nums; color:color-mix(in oklab, var(--c) 55%, var(--nw-fg)); }
+.cstat b .u { font-size:.55em; letter-spacing:0; color:inherit; } .cstat small { font-size:var(--nw-fs-small); color:var(--nw-fg2); } .cstat small strong { font-weight:650; color:var(--nw-fg); }
+.cbar { display:flex; height:6px; margin-top:8px; border-radius:3px; overflow:hidden; background:var(--nw-line); } .cbar i { display:block; height:100%; }
+.cbk { display:flex; flex-wrap:wrap; gap:2px 10px; margin-top:5px; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.cbk span { display:inline-flex; align-items:center; gap:5px; } .cbk i { width:8px; height:8px; border-radius:2px; }
+.house .nw-legend { justify-content:flex-start; } .house .nw-legend i { width:10px; height:10px; border-radius:3px; background:var(--c); } .house .hint { font-style:italic; opacity:.8; }
+.panels { display:flex; flex-direction:column; gap:16px; }
+.panels .sec { display:flex; flex-direction:column; gap:12px; min-width:0; padding-top:16px; border-top:1px solid var(--nw-line-soft); }
+.panels h3 { margin:0; } .panels h3 small { margin-left:6px; font-size:var(--nw-fs-small); font-weight:500; letter-spacing:0; color:var(--nw-fg2); }
+.hero { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin:0; color:var(--nw-fg2); } .hero b { font-size:var(--nw-fs-value); font-weight:300; letter-spacing:-.04em; line-height:1.1; color:var(--nw-fg); }
+.panels .k { margin:0; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.duo { display:grid; grid-template-columns:34px minmax(0, 1fr) 56px; gap:10px; align-items:center; font-size:var(--nw-fs-small); color:var(--nw-fg2); }
+.duo div { display:flex; gap:2px; height:14px; } .duo i { min-width:3px; border-radius:4px; } .duo:not(.now) div { opacity:.5; } .duo.now b, .duo.now span { color:var(--nw-fg); } .duo b { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.duo .st, .who .st { background:var(--hc-stove); } .duo .el, .who .el { background:var(--hc-demand); } .duo .gz { background:var(--hc-gaz); }
+.who { display:grid; gap:6px; margin-top:auto; } .who p { display:grid; grid-template-columns:96px minmax(0, 1fr) 62px; gap:10px; align-items:center; margin:0; font-size:var(--nw-fs-small); }
+.who p span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .who i { height:6px; border-radius:3px; background:var(--nw-line-soft); } .who u { display:block; height:100%; border-radius:3px; }
+.who b { font-weight:600; text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.panels .wcols { flex:1; align-items:end; } .panels .wcols .wbar { max-width:none; } .panels .wcols .wfill .el { background:var(--hc-demand); }
+.folds { display:flex; flex-direction:column; gap:4px; }
+@container (max-width:679px) { .house .date { display:none; } }
+@container (min-width:680px) {
+ .house .face { grid-template-columns:300px minmax(0, 1fr); gap:18px 32px; justify-items:stretch; }
+ .house .face > .dial { grid-column:1; grid-row:1 / 3; align-self:start; }
+ .house .face > .nw-band-text { grid-column:2; grid-row:1; align-self:end; } .house .face > .ct { grid-column:2; grid-row:2; }
+ .house .face:not(:has(> .ct)) > .nw-band-text { grid-row:1 / 3; align-self:center; }
+ .panels { display:grid; gap:12px; } .panels:is(.n2, .n3) { grid-template-columns:1fr 1fr; }
+ .panels .sec { padding:16px 18px; border-top:0; border-radius:16px; background:var(--nw-surface); }
+ .panels .wcols { align-items:stretch; } .panels .wcols .wbar { flex:1; height:auto; min-height:150px; } .panels .wcols .wfill { position:absolute; left:0; bottom:0; }
+}
+@container (min-width:680px) and (max-width:959px) { .panels.n3 .sec:first-child { grid-column:1 / -1; } }
+@container (min-width:960px) {
+ .panels.n3 { grid-template-columns:1.25fr 1fr 1fr; }
+ .cstats { grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); } .cstat:last-child:nth-child(odd) { grid-column:auto; }
+}
+@container (min-width:1150px) {
+ .house .face:has(> .ct) { grid-template-columns:300px minmax(300px, 5fr) minmax(0, 8fr); column-gap:40px; }
+ .house .face:has(> .ct) > * { grid-row:1; align-self:center; } .house .face > .ct { grid-column:3; }
+}
+/* On a light card the bar of the figure at stake is a deeper shade of the card's colour. */
+[data-c="calm"] { --vive:#1f6fc8; } [data-c="benefit"] { --vive:#00865c; } [data-c="action"] { --vive:#d65400; } [data-c="urgent"] { --vive:#c8002f; } [data-c="fire"] { --vive:#b47600; }
+:host([theme="light"]) .house > * { --tone:color-mix(in oklab, var(--vif) 68%, var(--vive, #55606e)); }
+:host([theme="light"][couleurs="tamisees"]) .house > * { --tone:color-mix(in oklab, var(--vif) 82%, var(--vive, #55606e)); }
