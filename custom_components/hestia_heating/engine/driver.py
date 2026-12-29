@@ -57,7 +57,7 @@ SETTLE = timedelta(seconds=2)                         # the settings, then the o
 IGNITION = timedelta(minutes=3)                       # the stove must take the order to light
 RELOAD_WAIT = timedelta(seconds=20)
 STATE_WAIT = timedelta(minutes=2)                     # before a stop, the stove's state known
-# 1.4.2 (Frank, 28 December): through Bluetooth (aguaiot), a stove takes 20 to 24 s to show the order taken (a new
+# 1.5.2 (Frank, 28 December): through Bluetooth (aguaiot), a stove takes 20 to 24 s to show the order taken (a new
 # connection, a reading, the write, then a reading again): 15 s sent a second stop for nothing at each stop.
 STOP_EVERY, STOP_TRIES = timedelta(seconds=45), 3
 VERIFY = timedelta(minutes=25)                        # the stove's own stop lasts about 20 minutes
@@ -334,7 +334,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
     levels = stove.get("ventilation_niveaux") or []
     state = stove.get("etat")
     if fan != "flamme" or not levels or state not in ("allumage", "chauffe"):
-        # 1.4.1 (Frank, 28 December: the stove's Bluetooth drops for a minute, 4 to 10 times a day): a stove that does
+        # 1.5.1 (Frank, 28 December: the stove's Bluetooth drops for a minute, 4 to 10 times a day): a stove that does
         # not answer for a while (« inconnu ») keeps the fan's memory: it was warm, and its flame did not change.
         if state not in BURNING and state != "inconnu":
             mem["ventilation"] = None
@@ -349,7 +349,7 @@ def _fan(run: _Run, mem: dict, stove: dict, fan: str) -> None:
         stove.get("flamme_reglee") if stove.get("flamme_reglee") is not None else stove.get("flamme"))
     warm = bool(seq.get("chaud")) or (state == "chauffe" and smoke is not None and smoke >= tuning.get("ventil_fumees_c"))
     seq["chaud"] = warm
-    # Since when the flame holds, kept here (1.4.1): the flame entity's own time starts again when it comes back from
+    # Since when the flame holds, kept here (1.5.1): the flame entity's own time starts again when it comes back from
     # « unavailable » (the stove's connection lost a minute), which made the fan wait its 15 minutes all over again
     # (28 December: the flame at 2 at 18 h 14, the stove silent at 18 h 20, the fan at 3 only at 18 h 37). The time
     # moves only when the flame's value changes.

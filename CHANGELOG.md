@@ -1,15 +1,22 @@
 # Changements
 
-## 1.4.2 — Un seul ordre d’arrêt pour un poêle en Bluetooth
+## 1.5.2 — Un seul ordre d’arrêt pour un poêle en Bluetooth
 
 ### Corrections
 - **Deux ordres d’arrêt pour un seul arrêt.** Relié en Bluetooth, le poêle met 20 à 24 secondes à montrer qu’il a pris l’ordre. Hestia renvoyait l’arrêt au bout de 15 secondes : à chaque arrêt, un second ordre partait pour rien, et comptait dans les écritures du jour. Hestia attend maintenant 45 secondes avant de renvoyer l’ordre.
 
-## 1.4.1 — La ventilation suit la flamme même quand le poêle décroche
+## 1.5.1 — La ventilation suit la flamme même quand le poêle décroche
 
 ### Corrections
 - **La ventilation baissait en retard après une baisse de flamme.** Quand la liaison avec le poêle décroche une minute (cela arrive plusieurs fois par jour avec certaines connexions Bluetooth), Home Assistant redonne à la flamme une nouvelle heure de changement. Hestia recomptait alors ses 15 minutes d’attente depuis le retour du poêle : le 28 décembre, la flamme passée à 2 à 18 h 14 n’a eu sa ventilation à 3 qu’à 18 h 37. Hestia compte maintenant depuis le vrai changement de la flamme.
 - **Une ventilation remise au plus bas après une coupure.** Pendant que le poêle ne répondait pas, Hestia oubliait que ses fumées étaient déjà chaudes : à son retour, la ventilation pouvait redescendre au plus bas puis remonter dix minutes plus tard, deux ordres pour rien. Hestia garde maintenant ce qu’il sait du poêle pendant une coupure.
+
+## 1.5.0 — Une horloge plus lisible
+
+### Améliorations
+- **Cartes du poêle et des pièces : une nouvelle horloge, « le grand anneau ».** Elle est posée sur la carte, sans le rond presque noir, et la température est en grand au centre. Un seul anneau large montre le planning du jour : les heures passées s’effacent, celles qui restent ressortent, et un point dit où on en est. À l’intérieur, un trait orange montre quand ça a chauffé aujourd’hui, plus soutenu quand ça chauffe plus fort.
+- Une heure survolée ou touchée donne toujours ses chiffres au centre. Une heure à venir dit ce qui est prévu, et ce qu’il en était hier à la même heure.
+- La courbe de température et la consigne en pointillé ne sont plus dessinées sur l’horloge. La légende est plus courte.
 
 ## 1.4.0 — Première version stable
 
