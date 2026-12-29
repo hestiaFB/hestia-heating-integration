@@ -223,7 +223,9 @@ class HestiaHeatingCard extends LitElement {
  }
  getCardSize(){const c=this._config.card,small=!!this._config.compacte;
   return c==='piece'&&this._config.court?2:c==='piece'?small?6:11:c==='poele'?small?7:13:c==='planning'?6:5;}
- getGridOptions(){const c=this._config.card;return c==='planning'?{columns:'full',rows:'auto'}:{columns:12,rows:'auto',min_columns:6};}
+ /** The house card takes the whole section, as Hestia Énergie's full card: its three columns need the width, and twelve
+     columns are only half of a double section (Frank, 29 Dec. 2026). A size chosen in the dashboard still wins. */
+ getGridOptions(){const c=this._config.card;return c==='planning'?{columns:'full',rows:'auto'}:c==='maison'?{columns:'full',rows:'auto',min_columns:6}:{columns:12,rows:'auto',min_columns:6};}
  set hass(hass:Hass){
   const other=this._hass?.connection!==hass.connection;
   this._hass=hass;
