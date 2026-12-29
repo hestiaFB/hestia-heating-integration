@@ -566,7 +566,11 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertNotEqual(j._missing(dt_util.now()), two, "read once more, not again")
         house = j.house()
         self.assertEqual(set(house), {"maintenant", "aujourdhui", "froid_egal", "hier_meme_heure", "maison", "jours", "apprend",
-                                      "energies", "bilan", "fiche"})
+                                      "energies", "bilan", "fiche", "heures"})
+        # 1.6.0: the circle of the house card, yesterday hour by hour as the recorder told it.
+        self.assertEqual(house["heures"]["hier"]["kwh"][6], 0.75 * len(counters))
+        self.assertEqual(house["heures"]["hier"]["kwh"][7], 0.0)
+        self.assertEqual(len(house["heures"]["hier"]["kwh"]), 24)
         self.assertEqual(set(house["bilan"]["maison"]), {"jour", "semaine", "mois"})
         self.assertEqual(house["jours"][-1]["jour"], dt_util.now().date().isoformat())
         self.assertEqual(self.calls, [], "the journal only reads")
@@ -629,7 +633,7 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
 
     async def test_a_second_press_does_not_send_the_order_again(self):
-        """1.5.3 (Frank, 29 December: « on appuie 2 fois sur le bouton et je pense que plusieurs demandes partent »):
+        """1.6.3 (Frank, 29 December: « on appuie 2 fois sur le bouton et je pense que plusieurs demandes partent »):
         the same press again within 90 s, the stove unchanged, sends nothing; after 90 s, it is sent again."""
         from custom_components.hestia_heating import coordinator as coordinator_module
         entry, c = await self._setup()

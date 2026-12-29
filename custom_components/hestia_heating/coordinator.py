@@ -31,7 +31,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # A burst of changes is gathered for this long before the view is rebuilt.
 PAUSE_S = 1.0
-# 1.5.3 (Frank, 29 December: « on appuie 2 fois sur le bouton et je pense que plusieurs demandes partent »): the same
+# 1.6.3 (Frank, 29 December: « on appuie 2 fois sur le bouton et je pense que plusieurs demandes partent »): the same
 # press on « Allumer » or « Éteindre » again within this time, the stove not changed meanwhile, sends nothing again
 # (through Bluetooth the stove shows an order taken 20 to 30 s later; another browser or phone may press too).
 PRESS_HOLD_S = 90.0
@@ -107,7 +107,7 @@ class HeatingCoordinator:
     def __init__(self, hass: HomeAssistant, entry) -> None:
         self.hass = hass
         self.entry = entry
-        self._last_press: tuple | None = None   # the card's last « Allumer » / « Éteindre » (1.5.3)
+        self._last_press: tuple | None = None   # the card's last « Allumer » / « Éteindre » (1.6.3)
         self.store = Store(hass, STORE_VERSION, STORE_KEY)
         # The last change of a planning Hestia dealt with, per thermostat: a change that starts later is sent (or caught
         # up after a stop of Home Assistant).

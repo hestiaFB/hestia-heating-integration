@@ -418,6 +418,10 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
             a_day = _hours_a_day(r["trop_h"], len(part))
             found.append({"id": f"trop_chaud/{rid}", "piece": rid, "gain_mois": gain,
                           "titre": f"{name} dépasse sa consigne {a_day}",
+                          # 1.6.0: the gesture first, large on the house card, then why in one line.
+                          "court": f"{name} : baissez d’un degré",
+                          "ligne": f"La pièce dépasse sa consigne {a_day} depuis une semaine."
+                                   if period == "semaine" else f"La pièce dépasse sa consigne {a_day}.",
                           "texte": ("Son radiateur chauffe alors qu’elle a déjà plus d’un degré de trop. Baissez sa "
                                     "consigne d’un degré.")})
         # Heated with its window open.
@@ -425,6 +429,9 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
             gain = None if eur is None else round(eur * (r["fenetre_min"] / 60) / r["chauffe_h"] * per_month, 1)
             found.append({"id": f"fenetre/{rid}", "piece": rid, "gain_mois": gain,
                           "titre": f"{name} chauffe fenêtre ouverte",
+                          "court": f"{name} : coupez fenêtre ouverte",
+                          "ligne": f"{_duration(r['fenetre_min'])} de chauffe fenêtre ouverte. Versatile Thermostat "
+                                   "peut couper le radiateur dès qu’elle s’ouvre.",
                           "texte": f"{_duration(r['fenetre_min'])} de chauffe fenêtre ouverte. Versatile Thermostat "
                                    "peut couper le radiateur dès que la fenêtre s’ouvre (sa détection d’ouverture)."})
         # Too cold in the morning: start earlier, by its warming-up time.
@@ -433,6 +440,9 @@ def tips(days: list[dict], period: str, names: dict[str, str], stove_room: str |
         if held is not None and held < 85 and _cold_when(r["froid_par_heure"]) == "le matin" and warming.get(rid):
             found.append({"id": f"matin/{rid}", "piece": rid, "gain_mois": None,
                           "titre": f"{name} démarre trop tard le matin",
+                          "court": f"{name} : démarrez plus tôt",
+                          "ligne": "La pièce n’est pas à sa consigne le matin. Lancez-la "
+                                   f"{_duration(warming[rid])} plus tôt dans son planning.",
                           "texte": f"Elle met {_duration(warming[rid])} pour gagner 1 °C et n’est pas à sa consigne "
                                    f"le matin. La lancer {_duration(warming[rid])} plus tôt dans son planning."})
     found.sort(key=lambda t: (t["gain_mois"] is None, -(t["gain_mois"] or 0)))
