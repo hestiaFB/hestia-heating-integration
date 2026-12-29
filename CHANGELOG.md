@@ -1,5 +1,14 @@
 # Changements
 
+## 1.5.3 — Le bouton du poêle dit que l’ordre est parti
+
+### Corrections
+- **Rien ne disait que « Allumer » ou « Éteindre » était parti**, alors que le poêle met 20 à 30 secondes à répondre en Bluetooth : on appuyait une seconde fois, et un second ordre partait. Désormais :
+  - le bouton affiche « Envoi… », puis « Allumage envoyé… » ou « Arrêt envoyé… », grisé, jusqu’à ce que le poêle change d’état ;
+  - une ligne dit l’heure de l’ordre et que le poêle répond en 20 à 30 secondes ;
+  - le même appui renouvelé dans les 90 secondes, depuis cette carte, une autre ou un autre téléphone, n’envoie rien de plus tant que le poêle n’a pas changé d’état ;
+  - sans changement au bout de 2 min 30, le bouton revient, avec le message habituel.
+
 ## 1.5.2 — Un seul ordre d’arrêt pour un poêle en Bluetooth
 
 ### Corrections

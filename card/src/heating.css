@@ -54,6 +54,10 @@ ha-card.tap { cursor:pointer; }
 .note.bad { color:color-mix(in oklab, var(--nw-alert) 70%, var(--nw-fg)); }
 .note.safety b { margin-right:4px; }
 .btn.safety svg { stroke:var(--nw-alert); }
+.btn.sent:disabled { opacity:1; cursor:progress; }
+.btn.sent svg { animation:hh-pulse 1.4s ease-in-out infinite; }
+@keyframes hh-pulse { 50% { opacity:.35; } }
+@media (prefers-reduced-motion:reduce) { .btn.sent svg { animation:none; } }
 @media (prefers-reduced-motion:reduce) { .mode { transition:none; } }
 .short { display:grid; grid-template-columns:auto 1fr auto; gap:14px; align-items:center; }
 .short .temp { font-size:40px; padding-right:20px; }
