@@ -79,6 +79,7 @@ class TheSheet(unittest.TestCase):
         tip = home.roof_tip(home.compare_loss(1.8, kept), kept, 1200.0)
         self.assertEqual((tip["id"], tip["gain_mois"]), ("combles", 20.0))
         self.assertIn("1,8 W par m²", tip["texte"])
+        self.assertEqual(tip["court"], "Isolez les combles")
         self.assertIsNone(home.roof_tip(home.compare_loss(1.4, kept), kept, 1200.0), "not clearly worse")
         done = {**kept, "travaux": ["combles"]}
         self.assertIsNone(home.roof_tip(home.compare_loss(2.5, done), done, 1200.0), "the roof is done")

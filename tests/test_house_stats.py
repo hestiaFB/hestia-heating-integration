@@ -138,6 +138,14 @@ class TheFigures(unittest.TestCase):
         today = day("2026-11-26", out=8.0, kwh=5.0)
         self.assertEqual(hs.at_equal_cold(past, today, 24, 4.0)["base"], "kwh")
 
+    def test_a_day_hour_by_hour_for_the_circle(self):
+        # 1.6.0: today so far; the hours not reached yet are unknown, never zero.
+        got = hs.by_hour({"jour": "2026-11-26", "kwh_h": [0.1, 0.256], "kg_h": [0.0, 1.0], "gaz_h": None})
+        self.assertEqual(set(got), {"kwh", "kg"})
+        self.assertEqual((len(got["kwh"]), got["kwh"][:3], got["kg"][1]), (24, [0.1, 0.26, None], 1.0))
+        self.assertIsNone(hs.by_hour(None))
+        self.assertIsNone(hs.by_hour({"jour": "2026-11-26", "kwh": 4.0}), "a day kept before without its hours")
+
     def test_yesterday_up_to_the_same_time(self):
         y = day("2026-11-25", kwh=12.0, kg=6.0, argent={"electrique": 2.4, "granules": 3.0})
         y["kwh_h"] = [0.5] * 24

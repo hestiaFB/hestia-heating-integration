@@ -1,15 +1,27 @@
 # Changements
 
-## 1.5.2 — Un seul ordre d’arrêt pour un poêle en Bluetooth
+## 1.6.2 — Un seul ordre d’arrêt pour un poêle en Bluetooth
 
 ### Corrections
 - **Deux ordres d’arrêt pour un seul arrêt.** Relié en Bluetooth, le poêle met 20 à 24 secondes à montrer qu’il a pris l’ordre. Hestia renvoyait l’arrêt au bout de 15 secondes : à chaque arrêt, un second ordre partait pour rien, et comptait dans les écritures du jour. Hestia attend maintenant 45 secondes avant de renvoyer l’ordre.
 
-## 1.5.1 — La ventilation suit la flamme même quand le poêle décroche
+## 1.6.1 — La ventilation suit la flamme même quand le poêle décroche
 
 ### Corrections
 - **La ventilation baissait en retard après une baisse de flamme.** Quand la liaison avec le poêle décroche une minute (cela arrive plusieurs fois par jour avec certaines connexions Bluetooth), Home Assistant redonne à la flamme une nouvelle heure de changement. Hestia recomptait alors ses 15 minutes d’attente depuis le retour du poêle : le 28 décembre, la flamme passée à 2 à 18 h 14 n’a eu sa ventilation à 3 qu’à 18 h 37. Hestia compte maintenant depuis le vrai changement de la flamme.
 - **Une ventilation remise au plus bas après une coupure.** Pendant que le poêle ne répondait pas, Hestia oubliait que ses fumées étaient déjà chaudes : à son retour, la ventilation pouvait redescendre au plus bas puis remonter dix minutes plus tard, deux ordres pour rien. Hestia garde maintenant ce qu’il sait du poêle pendant une coupure.
+
+## 1.6.0 — La carte de la maison, disposée comme Énergie
+
+### Nouveautés
+- **Le cercle de la journée**, à gauche : une barre par heure. Vers l’extérieur, le poêle ; vers le centre, les radiateurs ; en gris, les heures à venir comme elles étaient hier. La température de la maison est au centre. Une heure survolée ou touchée donne ses chiffres.
+- **Ce qu’il y a à faire, en grand, juste à côté** : une seule chose à la fois, la plus urgente d’abord. Une alarme du poêle, une question de Hestia (on répond sur la carte), le brasier à nettoyer (avec « J’ai nettoyé »), un souci, puis un conseil avec ce qu’il fait gagner par mois. Sinon « Rien à faire ».
+
+### Améliorations
+- **Aujourd’hui** en tuiles : les kilos du poêle, les kWh des radiateurs avec la part en heures creuses (avec Hestia Énergie), le gaz s’il y en a, et la note de la semaine.
+- Trois panneaux dessous : les pièces, le coût du jour face à hier à la même heure avec le temps de chauffe de chaque pièce, et les 7 derniers jours. Les 30 derniers jours, le Bilan et « Votre maison » restent repliés.
+- La carte s’adapte à sa largeur : trois colonnes sur un grand écran, le cercle à gauche sur une tablette, tout en une colonne sur un téléphone.
+- Le gaz est en violet dans les graphiques de la carte : son gris se confondait avec le reste.
 
 ## 1.5.0 — Une horloge plus lisible
 
