@@ -764,10 +764,10 @@ class HestiaHeatingCard extends LitElement {
   return {pick:this._pin??this._hover,pin:this._pin,last:this._last,
    onHover:(k?:number)=>{if(k!=null)this._last=k;this._hover=k;},onPin:(k?:number)=>{if(k!=null)this._last=k;this._pin=k;}};
  }
- /** An hour's time in the middle: « 11 h – maintenant », « 13 h – 14 h · à venir », « hier, 18 h – 19 h ». */
+ /** An hour's time in the middle: « 11 h – maintenant », « 13 h – 14 h », « 18 h – 19 h, à venir ». */
  private _range(h:Hour){
   const hh=(k:number)=>`${k%24} h`;
-  return h.current?`${hh(h.k)} – maintenant`:h.ahead?`${hh(h.k)} – ${hh(h.k+1)} · à venir`:`${h.yesterday?'hier, ':''}${hh(h.k)} – ${hh(h.k+1)}`;
+  return h.current?`${hh(h.k)} – maintenant`:`${hh(h.k)} – ${hh(h.k+1)}${h.ahead?', à venir':''}`;
  }
  /** An hour to come: its planning, and yesterday at the same hour. */
  private _ahead(h:Hour,was:string|null):Detail{
@@ -853,7 +853,7 @@ class HestiaHeatingCard extends LitElement {
    return this._past(h,[`flamme ${num(h.level??0,0)}${(h.burn??0)<.95?` · ${minutes} min`:` sur ${max}`}`,kilos,
     h.set!=null?`consigne ${num(h.set)}°`:null,this._plan(h)]);
   };
-  const clock=wheel({span,segments,series:series_,hours:hrs,kind:'flame',max,marks,say,...this._picker(),tight:!!this._config.compacte,
+  const clock=wheel({span,segments,hours:hrs,kind:'flame',max,marks,say,...this._picker(),tight:!!this._config.compacte,
    label:`Horloge du jour : ${where} à ${deg(t)}, poêle ${state}${stop?`, arrêt prévu à ${isoHm(stop.a)}`:''}.`},
    this._config.compacte?bare(t,s.en_feu?s.consigne??null:null):center(stoveArt(level,max,s.en_feu),t!=null?`${num(t)}°`:'—',sub));
   const why=this._why(s,room,auto,level);
@@ -862,7 +862,7 @@ class HestiaHeatingCard extends LitElement {
    pill:this._artPill(stoveArt(level,max,s.en_feu),s.etat==='alarme'?'alert':s.en_feu?'stove':'off',`Poêle : ${state}`,
     s.etat==='alarme'?'alarme':s.en_feu&&level?`${level}/${max}`:''),clock,
    side:this._stoveButtons(s,true),
-   legend:this._legend(tones,'température',true,'flame',max,true),
+   legend:this._legend(tones,'flame',true),
    body:()=>html`${this._fireDrawer(v,s,room)}${this._pelletDrawer(v,s)}${this._foot('poele','Ouvrir les réglages du poêle','Réglages du poêle')}`});
   // 1.4.0b5 (« Crépuscule »): the stove's own sentence large on the top in its colour (engine/stove_says.py).
   const mood=this._stoveMood(s),title=s.phrase?.texte??(why||(STOVE_WORD[s.etat]??''));
@@ -871,7 +871,7 @@ class HestiaHeatingCard extends LitElement {
     s.etat==='alarme'||s.alarme?'Poêle en alarme':s.conso?.brasier?.a_nettoyer?'Brasier':s.en_feu?'Le poêle chauffe':`Poêle à granulés${s.modele?` · ${s.modele}`:''}`,
     title,s.phrase&&why&&why!==title?why:'')}
    ${clock}
-   ${this._legend(tones,(series.temperature??[]).length?`température du ${where.toLowerCase()}`:null,sets.some(p=>p[1]!=null),'flame',max)}
+   ${this._legend(tones,'flame')}
    ${this._stoveButtons(s)}
    ${this._ask(s)}
    ${this._ticker(s)}
@@ -880,19 +880,12 @@ class HestiaHeatingCard extends LitElement {
   ${this._pelletDrawer(v,s)}
   ${this._foot('poele','Ouvrir les réglages du poêle','Réglages du poêle')}`;
  }
- /** The clock's legend (1.0.0b8, simpler): the planning's colours, the temperature, the set point, and what one block
-     outside the ring is worth. No more « hier, aux heures à venir », « allumage », « arrêt prévu », nor the line that
-     asked to hover the wheel. */
- private _legend(tones:string[],temp:string|null,set:boolean,kind:'flame'|'demand'|null,max=5,mini=false){
-  const blocks=()=>html`<i class=${'sw blocks '+kind}>${Array.from({length:3},(_,i)=>html`<b style=${`--p:${Math.round(i/2*100)}%`}></b>`)}</i>`;
-  // The compact cards' legend, beside the clock (1.0.0b9): the same marks, in fewer words.
-  // 1.0.1b2: always three lines (the planning's colours, the curves, the blocks), so that every compact card is as high.
-  if(mini)return html`<div class="legend mini"><div>${tones.map(x=>html`<span><i class=${'sw t-'+x}></i>${LANE_WORD[x]??x}</span>`)}</div>
-   <div>${temp?html`<span><i class="sw line"></i>${temp}</span>`:nothing}${set?html`<span><i class="sw set"></i>consigne</span>`:nothing}</div>
-   <div>${kind?html`<span>${blocks()}${kind==='flame'?'un pavé par palier':'un pavé : 20 % de chauffe'}</span>`:nothing}</div></div>`;
-  return html`<div class="legend">${tones.map(x=>html`<span><i class=${'sw t-'+x}></i>${LANE_WORD[x]??x}</span>`)}
-   ${temp?html`<span><i class="sw line"></i>${temp}</span>`:nothing}${set?html`<span><i class="sw set"></i>consigne</span>`:nothing}
-   ${kind?html`<span>${blocks()}${kind==='flame'?`flamme : un pavé par palier, ${max} au plus`:'temps de chauffe : un pavé par 20 % de l’heure'}</span>`:nothing}</div>`;
+ /** The clock's legend (1.5.0, « le grand anneau »): the planning's colours, and the orange line where it heated. The
+     compact cards keep theirs on two lines, so that they are all as high. */
+ private _legend(tones:string[],kind:'flame'|'demand'|null,mini=false){
+  const plan=tones.map(x=>html`<span><i class=${'sw t-'+x}></i>${LANE_WORD[x]??x}</span>`);
+  const warm=kind?html`<span><i class="sw warm"></i>${kind==='flame'?'le poêle a brûlé':'a chauffé'}</span>`:nothing;
+  return mini?html`<div class="legend mini"><div>${plan}</div><div>${warm}</div></div>`:html`<div class="legend">${plan}${warm}</div>`;
  }
  /** The card's announcements (1.1.0b6, Frank: « reprendre le format des alertes Météo-France, les messages qui
      défilent »): Hestia Weather's bubble, one point at a time, every 5 s (ticker.ts). The stove's alarm first, then
@@ -1154,7 +1147,7 @@ class HestiaHeatingCard extends LitElement {
   };
   // 1.4.0b1: Intelligent Heating Pilot's start, a dot on the ring where it will start heating for the next comfort.
   const start=this._ihpStart(r),marks:Mark[]=start?[{at:isoMinute(start),cls:'ihp'}]:[];
-  const clock=wheel({span,segments,series:series_,hours:hrs,kind:'demand',marks,say,
+  const clock=wheel({span,segments,hours:hrs,kind:'demand',marks,say,
    ...this._picker(),tight:!!this._config.compacte,tap:tap&&tap!=='volet'?{label:what,run:()=>this._act(tap,v)}:undefined,
    label:`Horloge du jour : ${r.nom} à ${deg(r.temperature)}${r.consigne!=null?`, consigne ${deg(r.consigne)}`:''}${next?`, ${this._next(next,v)}`:''}.`},
    this._config.compacte?bare(r.temperature,r.consigne):center(art,r.temperature!=null?`${num(r.temperature)}°`:'—',sub));
@@ -1162,7 +1155,7 @@ class HestiaHeatingCard extends LitElement {
   if(this._config.compacte)return this._compact({tone:this._roomTone(r),title:name,
    say:lead?{texte:lead.texte,ton:lead.ton}:r.raison?{texte:r.raison,ton:r.badge.ton==='alert'?'alert':''}:null,pill:html`${this._roomNote(r,true)}${this._roomArtPill(r,art,stove?25:heaterMiddle(r.type,r.etat))}`,clock,
    side:this._modeButtons(r)?this._modes(r):this._modePill(r),
-   legend:this._legend(tones,'température',true,r.poele?null:'demand',5,true),
+   legend:this._legend(tones,r.poele?null:'demand',true),
    body:()=>html`${this._roomDrawer(v,r,true)}${this._foot('pieces/'+r.id,`Ouvrir les réglages de ${r.nom}`,'Réglages de la pièce')}`});
   // 1.4.0b5 (« Crépuscule »): what the room does, large on the top in its colour; its kind and what comes under it.
   const [kick,title]=this._roomWords(r);
@@ -1171,7 +1164,7 @@ class HestiaHeatingCard extends LitElement {
     kick,title,html`${this._kind(r)}${next?`${this._kind(r)?', ':''}${this._next(next,v)}`:''}${this._learnPill(r)}`)}
    ${clock}
    ${this._vtLines(v,r)}
-   ${this._legend(tones,(series.temperature??[]).length?'température':null,sets.some(p=>p[1]!=null),r.poele?null:'demand')}
+   ${this._legend(tones,r.poele?null:'demand')}
    ${this._modes(r)}
   </div>
   ${this._roomDrawer(v,r)}
