@@ -901,6 +901,29 @@ class FlameOne(unittest.TestCase):
         self.assertEqual(gestures(self.hot(p)), [])
         self.assertEqual(p.decision["flamme"], 2)
 
+    def test_a_minute_without_the_stove_does_not_start_the_wait_again(self):
+        """1.6.1 (Frank, 28 December: the flame at 2 at 18 h 14, the stove silent from 18 h 20 to 18 h 21, the fan at 3
+        only at 18 h 37): the flame entity's time starts again when it comes back from « unavailable »; the fan
+        counts from the flame's real change."""
+        p = Pilot(ventilation="flamme")
+        levels = {"ventilation_niveaux": ["1", "2", "3", "4", "5"]}
+        boost = thermostat("boost", demand=60)
+        p.look(stove("allumage", ventilation="1", **levels), boost)
+        p.look(stove("chauffe", 5, ventilation="5", **HOT, **levels), boost, timedelta(minutes=20))
+        changed = p.now + timedelta(minutes=1)
+        down = stove("chauffe", 2, ventilation="5", flamme_depuis=changed.isoformat(), **HOT, **levels)
+        fan = lambda orders: [o["valeur"] for o in orders if o["geste"] == "ventilation"]
+        self.assertEqual(fan(p.look(down, boost, timedelta(minutes=1))), [])
+        # Silent a minute, 6 minutes later: the stove's state unknown, no flame, no fan.
+        silent = stove("inconnu", ventilation=None, **levels)
+        self.assertEqual(fan(p.look(silent, boost, timedelta(minutes=6))), [])
+        self.assertTrue((p.run.get("ventilation") or {}).get("chaud"), "the fan's memory is kept through the silence")
+        back = stove("chauffe", 2, ventilation="5", flamme_depuis=(p.now + timedelta(minutes=1)).isoformat(), **HOT,
+                     **levels)
+        self.assertEqual(fan(p.look(back, boost, timedelta(minutes=1))), [])
+        # 15 minutes after the flame's change, not after the stove came back.
+        self.assertEqual(fan(p.look(back, boost, timedelta(minutes=8))), ["3"])
+
     def test_the_fan_waits_for_the_flame_to_settle_before_going_down(self):
         p = Pilot(ventilation="flamme")
         levels = {"ventilation_niveaux": ["1", "2", "3", "4", "5"]}

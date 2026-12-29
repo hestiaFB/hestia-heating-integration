@@ -1,5 +1,11 @@
 # Changements
 
+## 1.6.1 — La ventilation suit la flamme même quand le poêle décroche
+
+### Corrections
+- **La ventilation baissait en retard après une baisse de flamme.** Quand la liaison avec le poêle décroche une minute (cela arrive plusieurs fois par jour avec certaines connexions Bluetooth), Home Assistant redonne à la flamme une nouvelle heure de changement. Hestia recomptait alors ses 15 minutes d’attente depuis le retour du poêle : le 28 décembre, la flamme passée à 2 à 18 h 14 n’a eu sa ventilation à 3 qu’à 18 h 37. Hestia compte maintenant depuis le vrai changement de la flamme.
+- **Une ventilation remise au plus bas après une coupure.** Pendant que le poêle ne répondait pas, Hestia oubliait que ses fumées étaient déjà chaudes : à son retour, la ventilation pouvait redescendre au plus bas puis remonter dix minutes plus tard, deux ordres pour rien. Hestia garde maintenant ce qu’il sait du poêle pendant une coupure.
+
 ## 1.6.0 — La carte de la maison, disposée comme Énergie
 
 ### Nouveautés
