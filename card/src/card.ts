@@ -49,6 +49,11 @@ type Trouble={sujet:string;texte:string;depuis:string};
 /** Each souci's label and icon in the announcements, as Hestia Weather's bubble shows a vigilance. */
 const TROUBLE:Record<string,[string,string]>={reservoir:['Réservoir vide ?','mdi:grain'],indisponible:['Ne répond plus','mdi:lan-disconnect'],ventilation:['Ventilation','mdi:fan-alert'],
  sonde:['Sonde de la pièce','mdi:thermometer-alert'],enregistrement:['Recorder','mdi:database-alert'],briques:['Briques Hestia-FB','mdi:link-variant-off']};
+/** The same souci as the big title of the house card, where nothing around says what it is about (Frank, 30 Dec. 2026). */
+const TROUBLE_TITLE:Record<string,string>={reservoir:'Réservoir du poêle vide ?',ventilation:'La ventilation du poêle ne suit pas',sonde:'La sonde du poêle semble figée',
+ enregistrement:'Des capteurs ne sont pas enregistrés',briques:'Une brique Hestia ne répond plus',radiateurs:'Un radiateur ne répond plus'};
+const said=(x:Trouble):string=>x.sujet==='indisponible'?/ne répondent plus/.test(x.texte)?'Des capteurs du poêle ne répondent plus':'Un capteur du poêle ne répond plus'
+ :TROUBLE_TITLE[x.sujet]??'Un souci à vérifier';
 type Stove={nom:string;modele?:string|null;etat:string;en_feu:boolean;depuis:string|null;flamme:number|null;flamme_reglee:number|null;flamme_max:number;
  fumees:number|null;prise:string|null;prise_w:number|null;demande_pct:number|null;consigne?:number|null;ecritures:number|null;ecritures_max:number|null;
  alarme:boolean|null;alarme_texte:string|null;allume?:boolean|null;conso?:Use;pilote?:{mode:string;titre?:string;texte?:string;flamme?:number|null;flamme_manuelle?:boolean;
@@ -583,7 +588,7 @@ class HestiaHeatingCard extends LitElement {
   if(s?.securite&&s.securite.raison!=='eteint')return {c:'action',kicker:'Sécurité de Hestia',title:'Le poêle ne démarre plus',line:s.securite.texte,buttons:see};
   if(s?.phrase?.ton==='alert'){const [head,...rest]=s.phrase.texte.split(' : ');return {c:'urgent',kicker:'Le poêle',title:head,line:rest.length?`${cap(rest.join(' : '))}.`:'',buttons:see};}
   const x=s?.soucis?.[0];
-  if(x)return {c:'neutral',kicker:'À vérifier',title:TROUBLE[x.sujet]?.[0]??'Un souci',line:x.texte,buttons:see};
+  if(x)return {c:'neutral',kicker:'À vérifier',title:said(x),line:x.texte,buttons:see};
   const [tip,other]=f?.bilan?.conseils.semaine??[];
   if(tip){
    const month=f!.bilan!.maison.mois,all=month&&month.jours>=20?month.tuiles.cout?.eur as number|null|undefined:null;
