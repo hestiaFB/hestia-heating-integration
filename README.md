@@ -127,7 +127,7 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Cha
 - **Pièces** : une page par pièce, avec son planning, ses thermostats et ce que Hestia y lit.
 - **Poêle** : ce qu’il fait maintenant, sa conduite, les granulés et le brasier, les réglages avancés.
 - **Planning** : vos semaines en couleurs, « En pause » ou « Actif ». Un planning Scheduler se reprend en un clic.
-- **Réglages** : ce qui vaut pour toute la maison (ce qui chauffe chez vous, les prix, le téléphone à prévenir).
+- **Réglages** : ce qui vaut pour toute la maison (les prix, le téléphone à prévenir). Chaque réglage dit à quoi il sert, et ne se montre que s’il sert chez vous.
 - **Extensions** et **À propos**.
 
 **Ma maison**, sur le panneau Hestia, se remplit une fois pour toutes les briques. Chauffage y prend la surface, l’époque, les murs et le chauffage principal.

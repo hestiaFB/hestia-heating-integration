@@ -1,5 +1,16 @@
 # Changements
 
+## 1.6.5 — Moins de réglages, et à quoi ils servent
+
+### 🚀 Nouveautés
+- Chaque réglage dit à quoi il sert, et ne se montre que s'il sert chez vous (#102)
+- Surface chauffée lue dans « Ma maison », plus demandée dans Réglages (#102)
+- « Ce qui chauffe chez vous » : trouvé seul, rien à cocher (#102)
+- « Ma maison » dit à quoi sert chaque réponse (#101)
+
+### 🐛 Corrections
+- Interrupteur de Hestia Énergie retiré des Extensions : il ne coupait rien (#102)
+
 ## 1.6.4 — La carte de la maison prend toute la largeur
 
 ### 🐛 Corrections

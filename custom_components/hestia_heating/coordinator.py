@@ -24,7 +24,7 @@ from . import home_sheet, reader, stove_errors
 from .house_journal import HouseJournal
 from .energy_share import EnergyShare
 from .gas_live import GasLive
-from .const import API_KEY, DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
+from .const import DOMAIN, PLANNING_STATE_KEY, STORE_KEY, STORE_VERSION, VERSION
 from .engine import driver, extensions, granules, health, home, home_planning, house, money, phrases, pilot, profiles, sources, tuning
 
 _LOGGER = logging.getLogger(__name__)
@@ -707,7 +707,7 @@ class HeatingCoordinator:
         if "hestia_weather" in hass.config.components and off.get("hestia_weather") is not False \
                 and reader.weather_place(hass, self.settings.get("weather_place"))["etat"] != "oui":
             bricks.append("Hestia Weather ne donne pas son lieu : le froid à venir n’est pas compté.")
-        if "hestia_energy" in hass.config.components and off.get("hestia_energy") is not False \
+        if "hestia_energy" in hass.config.components \
                 and getattr(hass.data.get(reader.ENERGY_API), "version", None) != reader.ENERGY_API_VERSION:
             bricks.append("Hestia Énergie ne répond pas : l’argent est compté au prix réglé ici.")
         # 1.4.0b1: the radiators a Versatile Thermostat drives that no longer answer, room by room (never a copy).
@@ -841,13 +841,14 @@ class HeatingCoordinator:
              "lieu_nom": self.weather.get("nom"), "lieux": self.weather.get("lieux") or []},
             {"id": "hestia_energy", "groupe": "Briques Hestia-FB", "nom": "Hestia Énergie",
              "installee": installed.get("hestia_energy", False),
-             "usage": "Lit le chauffage de chaque pièce et le poêle (énergie, granulés).",
-             "sans": "Hestia Énergie devine le poêle par une source « gaz ».",
+             "usage": "Le prix de l’électricité heure par heure, et le gaz de la maison.",
+             "sans": "Le prix du kWh se donne dans Réglages, et la part du gaz n’est pas dite.",
              "lien": "https://github.com/hestiaFB/hestia-energy-integration",
-             "trouve": 1 if getattr(self.hass.data.get(API_KEY), "readers", {}).get("hestia_energy") else 0},
+             "trouve": 1 if getattr(self.hass.data.get(reader.ENERGY_API), "version", None) == reader.ENERGY_API_VERSION else 0},
         ]
         for row in rows:
-            row["utilisee"] = off.get(row["id"]) is not False
+            # Hestia Énergie has no switch any more (1.6.5): it never cut anything, its prices were read all the same.
+            row["utilisee"] = row["id"] == "hestia_energy" or off.get(row["id"]) is not False
             # Copied from another Home Assistant (a lab), an integration is not installed here but its entities are read.
             row["installee"] = row["installee"] or row["trouve"] > 0
         return rows

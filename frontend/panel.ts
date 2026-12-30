@@ -89,7 +89,9 @@ type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.6.4';
+const VERSION='1.6.5';
+// The brick whose prices and gas are read by its interface: never a switch in Extensions.
+const ENERGY='hestia_energy';
 
 let pickerLoad:Promise<string|null>|undefined;
 /** Home Assistant's own entity picker (filtered list with a search), as in Hestia Confort and Hestia Énergie. HA loads
@@ -339,7 +341,6 @@ export class HestiaHeatingSetup extends LitElement {
   .crans{display:inline-flex;border:1px solid var(--nk-border);border-radius:10px;overflow:hidden;flex-wrap:nowrap}
   .crans button{min-width:40px;min-height:38px;padding:0 10px;border:0;border-radius:0;margin:0;border-left:1px solid var(--nk-border);background:transparent;font-weight:650}
   .crans button:first-child{border-left:0}.crans button[aria-pressed=true]{background:var(--primary-text-color);color:var(--nk-surface,#fff)}
-  .dim{opacity:.55}
   .explain{display:block;padding:12px 16px;font-size:var(--nw-fs-small,12px);color:var(--nk-muted);line-height:1.55;border-top:1px solid var(--nk-border)}
   .explain p{margin:0 0 8px}.explain p:last-child{margin:0}.explain b{color:var(--primary-text-color);font-weight:600}
   .explain p.warn{border-left:3px solid var(--nk-todo,#e0912b);padding-left:10px}
@@ -610,7 +611,7 @@ export class HestiaHeatingSetup extends LitElement {
  private stovePage(v:View,tab?:string){
   const s=v.poele,set=this.settings;
   if(!s||!set||!this.hasStove(v,set))return html`${this.head('Poêle',{lead:!s?'Aucun poêle trouvé. Hestia Chauffage reconnaît Micronova Agua IOT ; les autres poêles viendront un par un.'
-   :!set?'Lecture…':'Le poêle à granulés est décoché dans Réglages, « Ce qui chauffe chez vous ».'})}`;
+   :!set?'Lecture…':'La page du poêle est coupée dans Réglages, « Ce qui chauffe chez vous ».'})}`;
   const reads=s.lues??[],last=newest(reads.map(r=>r.vu)),mute=s.etat==='inconnu'&&!s.texte,p=s.pilote;
   const tabs:[string,string][]=[['','Maintenant'],['conduite','Conduite'],['granules','Granulés et brasier'],['avance','Avancé']];
   const cur=tabs.some(t=>t[0]===tab)?tab!:'';
@@ -666,7 +667,8 @@ export class HestiaHeatingSetup extends LitElement {
    ${s.conso?this.firePot(s.conso.brasier):nothing}
    ${listSection('Les granulés',[
     this.numberRow('granules_prix_sac','Le prix d’un sac','€',0.5,50,0.01,g?.prix_sac!=null?num(g.prix_sac,2):'',g?.prix_sac!=null?'Pour dire ce que coûtent les granulés. Vide : d’après vos achats dans Suivi Stock Pellet.':'Pour dire ce que coûtent les granulés. Vide : pas de coût.'),
-    this.numberRow('granules_poids_sac','Le poids d’un sac','kg',5,30,0.5,g?.sac_kg!=null?num(g.sac_kg,1):'15',g?.sac_kg!=null?'Pour compter en sacs. Vide : celui de Suivi Stock Pellet.':'Pour compter en sacs. Vide : 15 kg.'),
+    // Suivi Stock Pellet says it: not asked again, unless another weight was typed here.
+    ...(g?.sac_kg==null||this.stored('granules_poids_sac')!=null?[this.numberRow('granules_poids_sac','Le poids d’un sac','kg',5,30,0.5,g?.sac_kg!=null?num(g.sac_kg,1):'15',`Pour tirer du prix d’un sac celui du kilo. Vide : ${g?.sac_kg!=null?'celui de Suivi Stock Pellet':'15 kg'}.`)]:[]),
     this.numberRow('brasier_kg','Nettoyer le brasier tous les','kg',5,60,1,'15','Hestia vous le rappelle après ce poids de granulés brûlés. Vide : 15 kg.'),
    ],{help:'Le débit de chaque flamme, l’énergie d’un kilo et le rendement sont dans l’onglet Avancé.'})}`;
  }
@@ -858,16 +860,17 @@ export class HestiaHeatingSetup extends LitElement {
   return key==='poele'?!!s.trouve.poele:v.sources.some(x=>kinds.includes(x.type));
  }
  private kit(v:View,s:Settings):string[]{return this.val<string[]|null>('equipements')??KIT.map(k=>k[0]).filter(k=>this.found(v,s,k));}
+ /** What was found, only said (1.6.5, Frank, 30 December: no setting nothing reads): the kinds of thermostat had a
+     switch no computation followed. One choice stays, the stove's page shown or not. */
  private kitRows(v:View,s:Settings){
-  const kit=this.kit(v,s);
-  return KIT.map(([key,name,kinds])=>{
+  const rows=KIT.filter(([,,kinds])=>kinds.length).flatMap(([,name,kinds])=>{
    const list=v.sources.filter(x=>kinds.includes(x.type));
-   const say=key==='poele'?(v.poele?`${v.poele.nom} · profil ${v.poele.profil_nom}.`:'Aucun trouvé. Hestia connaît les poêles Micronova reliés par Agua IOT ; les autres viendront un par un.')
-    :list.length?`${list.length} trouvé${list.length>1?'s':''} : ${list.map(x=>this.roomName(v,x.piece)||x.nom).join(', ')}.`
-    :key==='plancher'?'Aucun trouvé. Un appareil mal reconnu se corrige sur la page de sa pièce.':'Aucun trouvé.';
-   return listRow({label:html`<b>${name}</b>`,control:true,sub:say,
-    value:toggle(name,kit.includes(key),on=>this.set('equipements',on?KIT.map(k=>k[0]).filter(k=>k===key||kit.includes(k)):kit.filter(x=>x!==key)))});
+   return list.length?[listRow({label:html`<b>${name}</b>`,name,sub:list.map(x=>this.roomName(v,x.piece)||x.nom).join(', '),value:plural(list.length,'trouvé'),go:()=>this.go('pieces')})]:[];
   });
+  if(s.trouve.poele)rows.push(listRow({label:html`<b>Poêle à granulés</b>`,name:'Poêle à granulés',control:true,
+   sub:`${v.poele?`${v.poele.nom} · profil ${v.poele.profil_nom}. `:''}Coupé, sa page et ses réglages ne se montrent plus ici. Hestia continue de le suivre comme avant.`,
+   value:toggle('Montrer la page du poêle',this.kit(v,s).includes('poele'),on=>this.set('equipements',on?null:KIT.map(k=>k[0]).filter(k=>k!=='poele')))}));
+  return rows.length?rows:[listRow({label:'Aucun chauffage trouvé',sub:'Hestia voit tout thermostat de Home Assistant qui donne une température.'})];
  }
  /** An entity to choose: Home Assistant's picker with its search, limited to the entities that fit (never another
      device's settings or diagnostics, nor a hidden entity); the one already chosen always stays. Its cross clears the
@@ -889,34 +892,32 @@ export class HestiaHeatingSetup extends LitElement {
  /** The price of electricity: Hestia Énergie's when it gives one (1.0.0b8), else the one typed here. */
  private priceRow(v:View){
   const e=v.prix_energie;
-  return e?listRow({label:'L’électricité',sub:'Reprise de Hestia Énergie, heure par heure (heures creuses, jours Tempo). Rien à saisir ici.',
+  return e?listRow({label:'L’électricité',sub:'Son prix sert à dire ce que coûte chaque pièce. Repris de Hestia Énergie, heure par heure (heures creuses, jours Tempo) : rien à saisir ici.',
     value:html`<span class="t">${num(e.kwh,4)} € le kWh<small>en ce moment${e.periode?` · ${e.periode}`:''}</small></span>`,go:()=>this.openHa('/hestia/energie/reglages')})
-   :listRow({label:'Le prix du kWh',control:true,sub:'Celui de votre facture, sans l’abonnement. En heures pleines et creuses, mettez un prix moyen. Avec Hestia Énergie, il viendrait d’elle, heure par heure.',
+   :listRow({label:'Le prix du kWh',control:true,sub:`Il sert à dire ce que coûte chaque pièce${v.poele?', et le poêle face à l’électricité':''}. Celui de votre facture, sans l’abonnement. En heures pleines et creuses, mettez un prix moyen. Avec Hestia Énergie, il viendrait d’elle, heure par heure.`,
     value:numberField({label:'Prix du kWh',value:this.val<number|null>('prix_kwh'),unit:'€',step:0.0001,min:0.01,max:2,set:x=>this.set('prix_kwh',x??null)})});
  }
  private houseTab(v:View,s:Settings){
   const f=s.trouve,house=this.val<string|null>('pilote_thermometre'),notifier=this.val<string|null>('pilote_notifier');
-  return html`${listSection('Ce qui chauffe chez vous',this.kitRows(v,s),{help:'Trouvé seul dans Home Assistant. Un appareil manque ? Hestia voit tout thermostat qui donne une température. Pour un poêle, elle doit connaître sa marque : Micronova aujourd’hui, d’autres ensuite.'})}
+  const own=this.stored('surface_chauffee') as number|null|undefined,area=v.fiche?.fiche_surface??own;
+  return html`${listSection('Ce qui chauffe chez vous',this.kitRows(v,s),{help:'Trouvé seul dans Home Assistant, rien à cocher. Un appareil mal reconnu se corrige sur la page de sa pièce. Un appareil manque ? Hestia voit tout thermostat qui donne une température. Pour un poêle, elle doit connaître sa marque : Micronova aujourd’hui, d’autres ensuite.'})}
    ${this.sheetNotes(v)}
    ${listSection('La maison',[
-    listRow({label:'La température de la maison',control:true,sub:`La moyenne de vos pièces, ou un thermomètre que vous choisissez. Hestia la compare à ce que vous voulez pour savoir s’il faut chauffer plus ou moins.${house?'':' Par défaut : la moyenne des pièces.'}`,
-     value:this.entity('Température de la maison',house,(f.thermometres??[]).map(t=>[t.id,t.nom]),'Moyenne des pièces',x=>this.set('pilote_thermometre',x))}),
-    listRow({label:'La météo',sub:f.meteo.etat==='oui'?'Hestia Weather, pour savoir s’il fera froid cette nuit et demain. Son lieu se choisit dans Extensions.':'Sans Hestia Weather, Hestia ne sait pas le froid à venir.',
-     value:f.meteo.etat==='oui'?`Hestia Weather${f.meteo.nom?` · ${f.meteo.nom}`:''}`:'Pas reliée',go:()=>this.go('extensions')}),
-    // 1.2.0b1, the report card: the heated surface. 1.2.0b26 (Frank, 3 December: no double with « Ma maison »): the
-    // sheet's when it says one, only shown here; the field only while the sheet says nothing.
-    v.fiche?.fiche_surface
-     ?listRow({label:'La surface chauffée',sub:'D’après la fiche Ma maison. Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût. Elle se change dans Ma maison.',
-       value:`${num(v.fiche.fiche_surface,0)}\u00a0m²`,go:()=>this.openHa('/hestia/maison')})
-     :listRow({label:'La surface chauffée',control:true,sub:'Les pièces chauffées, en m². Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût. Mieux : dites-la dans la fiche Ma maison, que toutes les briques lisent.',
-       value:numberField({label:'Surface chauffée',value:this.val<number|null>('surface_chauffee'),unit:'m²',step:1,min:10,max:2000,set:x=>this.set('surface_chauffee',x??null)})}),
-    listRow({label:'Le froid d’une année',control:true,sub:'Les degrés-jours d’une année normale chez vous (base 18 °C). Vide : 2 200, la moyenne en France. Autour de 1 500 sur la Méditerranée, 2 800 dans l’Est et en montagne.',
-     value:numberField({label:'Degrés-jours d’une année',value:this.val<number|null>('dju_an'),unit:'DJ',step:10,min:500,max:5000,set:x=>this.set('dju_an',x??null)})}),
+    // Only the stove's pilot reads it (reader.py): without a stove, nothing to choose.
+    ...(s.trouve.poele?[listRow({label:'La température de la maison',control:true,sub:`Elle sert à conduire le poêle : Hestia la compare à sa consigne pour savoir s’il faut l’allumer, et à quelle flamme. ${house?'Le thermomètre choisi.':'Par défaut : la moyenne de vos pièces.'}`,
+     value:this.entity('Température de la maison',house,(f.thermometres??[]).map(t=>[t.id,t.nom]),'Moyenne des pièces',x=>this.set('pilote_thermometre',x))})]:[]),
+    // The heated surface is asked in « Ma maison » only (1.6.5): what was typed here before still counts until the
+    // sheet says one, and is shown.
+    listRow({label:'La surface chauffée',sub:`Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût. ${v.fiche?.fiche_surface?'Lue dans Ma maison.'
+      :own?'Dite ici avant : elle compte tant que Ma maison ne la dit pas.':'Elle se dit une fois, dans Ma maison, pour toutes les briques.'}`,
+     value:area?`${num(area,0)}\u00a0m²`:'À dire',go:()=>this.openHa('/hestia/maison')}),
+    ...(area||this.stored('dju_an')!=null?[listRow({label:'Le froid d’une année',control:true,sub:'Le bilan s’en sert pour ramener vos chiffres à une année entière : l’efficacité et le coût. En degrés-jours (base 18 °C). Vide : 2 200, la moyenne en France. Autour de 1 500 sur la Méditerranée, 2 800 dans l’Est et en montagne.',
+     value:numberField({label:'Degrés-jours d’une année',value:this.val<number|null>('dju_an'),unit:'DJ',step:10,min:500,max:5000,set:x=>this.set('dju_an',x??null)})})]:[]),
    ])}
    ${listSection('Les prix',[this.priceRow(v),
     ...(this.kit(v,s).includes('poele')&&s.trouve.poele?[listRow({label:'Les granulés',sub:'Le prix et le poids d’un sac se règlent sur la page du poêle.',
      value:v.granules?.prix_sac!=null?`${euros(v.granules.prix_sac)} le sac`:'Poêle',go:()=>this.go('poele/granules')})]:[])])}
-   ${listSection('Les messages de Hestia',[listRow({label:'Les recevoir sur',control:true,sub:'Un téléphone avec l’application Home Assistant. Hestia vous y prévient et vous pose ses questions, avec des boutons Oui et Non. « Aucun » : rien n’est envoyé.',
+   ${listSection('Les messages de Hestia',[listRow({label:'Les recevoir sur',control:true,sub:`Un téléphone avec l’application Home Assistant. Hestia vous y prévient d’un souci (un radiateur ou une sonde qui ne répond plus)${s.trouve.poele?', et vous pose ses questions sur le poêle, avec des boutons Oui et Non':''}. « Aucun » : rien n’est envoyé sur un téléphone.`,
     level:this.val<string>('pilote')==='entier'&&!notifier?'todo':undefined,
     value:this.select('Service de notification',notifier,(f.notifieurs??[]).map(n=>[n,n.replace(/^notify\./,'')]),'Aucun',x=>this.set('pilote_notifier',x))}),
     ...(this.stored('pilote_notifier')?[this.phoneRow(f)]:[])])}`;
@@ -1039,7 +1040,7 @@ export class HestiaHeatingSetup extends LitElement {
      sub:copy?'Recopié d’une autre maison : jamais commandé.':!mine?'Sans planning, Hestia n’a rien à changer.':temp?'Il n’a pas de modes : le planning lui donne une température voulue. Jamais allumé ni éteint.'
       :'Hors gel, Éco, Confort ou Boost. Jamais allumé ni éteint. Coupé : Hestia montre ce qu’elle ferait, sans rien envoyer.',
      value:toggle((temp?'Hestia change la température de ':'Hestia change le mode de ')+name,planOn&&!copy,on=>this.set('planning_autorises',on?[...allowed,id]:allowed.filter(y=>y!==id)),copy||!mine)})]:[]),
-   ...(stoveT||!x?[]:[listRow({label:'Ce qui chauffe la pièce',control:true,sub:kinds[id]?'Choisi par vous. Il donne le dessin de sa carte.':'Reconnu seul. Il donne le dessin de sa carte.',
+   ...(stoveT||!x?[]:[listRow({label:'Ce qui chauffe la pièce',control:true,sub:`${kinds[id]?'Choisi par vous':'Reconnu seul'}. Il sert au dessin de sa carte, et à savoir si la pièce chauffe au gaz de la chaudière (radiateur à eau, plancher) ou à l’électricité.`,
     value:this.select('Ce qui chauffe '+name,kind,KIND_CHOICES,null,setKind)})]),
    ...(stoveT||!x?[]:this.measureRows(x,id,name)),
    listRow({label:'Le montrer dans Hestia',control:true,sub:'Éteint, Hestia fait comme s’il n’existait pas : ni carte, ni compte. Rien ne change dans Home Assistant.',value:toggle('Montrer '+name,shown,setShown)}),
@@ -1060,12 +1061,13 @@ export class HestiaHeatingSetup extends LitElement {
   const setIn=(key:'puissances'|'compteurs',now:Record<string,string>)=>(e:string|null)=>{const next={...now};if(e)next[id]=e;else delete next[id];this.set(key,next);};
   const power=powers[id]??null,counter=counters[id]??null,found=counter?null:x.energie_stat;
   return [
-   listRow({label:'Sa consommation électrique',control:true,
+   // Asked only where it serves: a thermostat that says its demand (Versatile Thermostat) needs no sensor to tell it heats.
+   ...(power||x.demande_pct==null?[listRow({label:'Sa consommation électrique',control:true,
     sub:power?`Au-dessus de 50 W, Hestia le compte comme « chauffe »${x.puissance_w!=null?` (${num(x.puissance_w,0)} W en ce moment)`:''}. Seulement lu.`
      :'Facultatif. Pour un thermostat qui ne dit pas quand il chauffe (une pompe à chaleur, souvent) : le capteur de puissance (W) de l’appareil. Au-dessus de 50 W, il compte comme « chauffe ».',
-    value:this.entity('Consommation de '+name,power,sensors(a=>a.device_class==='power'),'Aucun',setIn('puissances',powers))}),
+    value:this.entity('Consommation de '+name,power,sensors(a=>a.device_class==='power'),'Aucun',setIn('puissances',powers))})]:[]),
    listRow({label:'Son compteur d’énergie',control:true,
-    sub:counter?'Choisi par vous. Hestia compte ses kWh sur ce compteur.':found?'Trouvé seul. Un autre se choisit ici.':'Aucun trouvé. Facultatif : le compteur (kWh) de l’appareil, pour compter ce qu’il consomme.',
+    sub:counter?'Choisi par vous. Il sert à compter les kWh et le coût de la pièce.':found?'Trouvé seul. Il sert à compter les kWh et le coût de la pièce. Un autre se choisit ici.':'Aucun trouvé. Facultatif : le compteur (kWh) de l’appareil, pour compter les kWh et le coût de la pièce.',
     value:this.entity('Compteur de '+name,counter??found??null,sensors(a=>a.device_class==='energy'&&(a.state_class==='total'||a.state_class==='total_increasing')),found?'Trouvé seul':'Aucun',
      e=>setIn('compteurs',counters)(e&&e!==found?e:null))}),
   ];
@@ -1156,13 +1158,13 @@ export class HestiaHeatingSetup extends LitElement {
    ])}
    ${listSection('La flamme et la ventilation',[
     this.flameChoice(v,s),
-    html`<div class=${auto?'dim':''}>${listRow({label:'En manuel : la puissance',control:true,sub:auto?'Choisissez « Manuel » pour la régler vous-même.':'Part au poêle dès que vous la touchez.',
+    ...(auto?[]:[listRow({label:'La puissance',control:true,sub:'Celle du poêle, en manuel. Part au poêle dès que vous la touchez.',
       value:this.steps('Puissance du poêle',Array.from({length:(st?.flamme_max??5)-(st?.flamme_min??1)+1},(_,i)=>String(i+(st?.flamme_min??1))),st?.flamme_reglee!=null?String(st.flamme_reglee):null,
-       n=>void this.act('flame','number','set_value',{entity_id:ids.flamme,value:Number(n)}),locked||auto||busy||!ids.flamme)})}
-     ${auto?nothing:listRow({label:'et la température du poêle',control:true,sub:'Celle réglée dans le poêle lui-même : sa propre sonde la compare à la pièce.',
+       n=>void this.act('flame','number','set_value',{entity_id:ids.flamme,value:Number(n)}),locked||busy||!ids.flamme)}),
+     listRow({label:'La température du poêle',control:true,sub:'Celle réglée dans le poêle lui-même : sa propre sonde la compare à la pièce.',
       value:html`<input class="num" type="number" inputmode="decimal" aria-label="Température réglée dans le poêle" min="5" max="35" step="0.5" .value=${st?.consigne_poele!=null?String(st.consigne_poele):''}
-       ?disabled=${locked||auto||busy||!ids.thermostat} @change=${(e:Event)=>{const n=Number((e.target as HTMLInputElement).value.replace(',','.'));
-        if(Number.isFinite(n))void this.act('consigne','climate','set_temperature',{entity_id:ids.thermostat,temperature:n});}}> °C`})}</div>`,
+       ?disabled=${locked||busy||!ids.thermostat} @change=${(e:Event)=>{const n=Number((e.target as HTMLInputElement).value.replace(',','.'));
+        if(Number.isFinite(n))void this.act('consigne','climate','set_temperature',{entity_id:ids.thermostat,temperature:n});}}> °C`})]),
     ...(ids.ventilation?[this.fanChoice(v),...(fan==='manuel'?[listRow({label:'La vitesse',control:true,sub:'Part au poêle dès que vous la touchez.',
       value:this.steps('Vitesse de la ventilation',st?.ventilation_niveaux??[],st?.ventilation,n=>void this.act('fan','climate','set_fan_mode',{entity_id:ids.ventilation,fan_mode:n}),locked||busy)})]:[])]:[]),
     ...(ids.eco_stop&&st?[listRow({label:'ÉCO Stop',control:true,sub:'La sécurité du poêle lui-même.',value:toggle('ÉCO Stop',st.eco_stop===true,on=>void this.ecoStop(st,on),locked||busy||st.eco_stop==null)}),
@@ -1198,7 +1200,12 @@ export class HestiaHeatingSetup extends LitElement {
   const always=(text:unknown)=>html`<div class="always"><b>Toujours.</b> ${text}</div>`;
   const low=this.val<string|null>('pilote_flamme_basse'),cut=this.val<string|null>('poele_prise_switch'),pilote=this.val<string>('pilote')??'ombre';
   const over=this.val<number|null>('trop_chaud_ecart');
-  return html`<p class="para">Chaque chiffre que Hestia suit pour conduire le poêle. Laissé vide, il garde sa valeur par défaut. Un changement compte dès son enregistrement, au prochain regard de Hestia. Les limites qui protègent le poêle (changements et allumages par jour, réserves, sécurités) peuvent seulement être resserrées.</p>
+  // Shown only while they serve (1.6.5): what only the driver reads (« Par Hestia », or its rehearsal), the flame's own
+  // orders, the fan by Hestia, the plug. A figure already changed always shows. The safeties always do.
+  const drives=pilote==='entier'||this.val<boolean>('pilote_simulateur')===true,{auto}=this.modeChoice();
+  const fanned=this.val<string>('pilote_ventilation')==='flamme',plug=!!(this.val<string|null>('poele_prise')||f.prise);
+  const only=(serves:boolean,key:string,row:()=>unknown)=>serves||mine[key]!==undefined?[row()]:[];
+  return html`<p class="para">Chaque chiffre que Hestia suit pour conduire le poêle. Seuls ceux qui servent avec vos choix d’aujourd’hui sont montrés. Laissé vide, un chiffre garde sa valeur par défaut. Un changement compte dès son enregistrement, au prochain regard de Hestia. Les limites qui protègent le poêle (changements et allumages par jour, réserves, sécurités) peuvent seulement être resserrées.</p>
    ${listSection('La flamme et la ventilation automatiques',[
     fig('palier_5','Flamme 5 dès','%','La part du temps où le thermostat du poêle voudrait chauffer, à partir de laquelle la flamme est à 5.'),
     fig('palier_4','Flamme 4 dès','%','Et la flamme 4 à partir de celle-ci.'),
@@ -1213,16 +1220,16 @@ export class HestiaHeatingSetup extends LitElement {
     fig('avance_min','Regarder la pièce en avance de','min','Hestia prolonge la courbe de la pièce de ce temps, pour la voir dépasser sa consigne avant que ça arrive.'),
     listRow({label:'Un bouton « flamme au plus bas »',control:true,sub:low?'Quand cet interrupteur est allumé, la flamme est au plus bas.':'Facultatif : un interrupteur de Home Assistant qui demande la flamme au plus bas.',
      value:this.entity('Flamme au plus bas',low,(f.interrupteurs??[]).map(t=>[t.id,t.nom]),'Aucun',x=>this.set('pilote_flamme_basse',x))}),
-    fig('ventil_fumees_c','Ventilation au plus bas sous','°C','Avec la ventilation par Hestia : au plus bas tant que les fumées sont sous cette température, pour ne pas souffler d’air froid.'),
-    fig('ventil_rythme_min','Changer la ventilation au plus toutes les','min','Chaque changement coûte une écriture dans la mémoire du poêle.'),
-    fig('ventil_pose_min','Baisser la ventilation après une flamme posée depuis','min','Quand la flamme descend, la ventilation attend qu’elle se pose : un seul changement au lieu de plusieurs. 0 : tout de suite.'),
+    ...only(fanned,'ventil_fumees_c',()=>fig('ventil_fumees_c','Ventilation au plus bas sous','°C','Avec la ventilation par Hestia : au plus bas tant que les fumées sont sous cette température, pour ne pas souffler d’air froid.')),
+    ...only(fanned,'ventil_rythme_min',()=>fig('ventil_rythme_min','Changer la ventilation au plus toutes les','min','Chaque changement coûte une écriture dans la mémoire du poêle.')),
+    ...only(fanned,'ventil_pose_min',()=>fig('ventil_pose_min','Baisser la ventilation après une flamme posée depuis','min','Quand la flamme descend, la ventilation attend qu’elle se pose : un seul changement au lieu de plusieurs. 0 : tout de suite.')),
    ],{help:'Quand la flamme est sur Automatique : Hestia lit la part du temps où le thermostat du poêle voudrait chauffer, et en tire la flamme.'})}
    ${listSection('Les changements écrits dans le poêle',[
     listRow({label:'Permis par jour',sub:st?.ecritures_lues?'Lu dans les options de l’intégration du poêle.':'Le chiffre du profil du poêle. Il se change dans les options de son intégration.',value:String(st?.ecritures_max??'—')}),
     fig('garde','En garder sous le plafond','',`0 : la flamme et la ventilation vont jusqu’au plafond du poêle. L’arrêt passe toujours, même au-delà.`),
-    fig('flamme_max_jour','Changements de flamme par jour, au plus',''  ,'Ceux de Hestia.'),
-    fig('verif_min','Vérifier chaque changement après','min','Le poêle a-t-il suivi ?'),
-    fig('echecs','Rendre la main après','refus','Le poêle ne suit pas ce nombre de fois dans la journée : Hestia lui laisse la flamme jusqu’au lendemain.'),
+    ...only(auto,'flamme_max_jour',()=>fig('flamme_max_jour','Changements de flamme par jour, au plus',''  ,'Ceux de Hestia.')),
+    ...only(auto,'verif_min',()=>fig('verif_min','Vérifier chaque changement après','min','Le poêle a-t-il suivi ?')),
+    ...only(auto,'echecs',()=>fig('echecs','Rendre la main après','refus','Le poêle ne suit pas ce nombre de fois dans la journée : Hestia lui laisse la flamme jusqu’au lendemain.')),
     always('Un ordre à la fois. Si la flamme change sans Hestia, elle la laisse jusqu’au lendemain.'),
    ],{help:'Chaque ordre s’écrit dans la mémoire du poêle, qui n’en permet qu’un certain nombre par jour.'})}
    ${listSection('L’allumage',[
@@ -1230,24 +1237,24 @@ export class HestiaHeatingSetup extends LitElement {
     fig('douce_besoin_c','Allumer sans demander sous la consigne de','°C','En saison douce, Hestia prolonge la pièce du poêle jusqu’à la fin du Boost, sans le poêle, d’après les prévisions. Elle finirait à cet écart sous la consigne, ou plus bas : il allume.',0.1),
     fig('douce_sans_besoin_c','Pas besoin du poêle à moins de','°C','Elle finirait à cet écart de la consigne, ou plus près : il n’allume pas, vous le dit, et surveille jusqu’à la fin du Boost. Entre les deux, il vous demande.',0.1),
     fig('arret_ecart_c','Pas d’allumage quand la maison est à moins de','°C','de sa consigne : assez chaude, au passage en Boost. En Boost, à la consigne. Un poêle qui brûle n’est jamais arrêté sur la température de la maison.',0.1),
-    fig('reponse_min','Attendre votre réponse','min','Sans réponse, Hestia garde le Boost et surveille la pièce : il allume le poêle si elle descend trop.'),
-    fig('allumage_verif_min','Vérifier l’allumage après','min','Pas pris : l’intégration du poêle est rechargée et l’ordre renvoyé.'),
-    fig('recharge_s','Attendre après le rechargement','s','Le temps que l’intégration du poêle revienne.'),
-    fig('demarrages_max','Allumages par jour, au plus','','Au-delà, allumez-le vous-même.'),
+    ...only(drives,'reponse_min',()=>fig('reponse_min','Attendre votre réponse','min','Sans réponse, Hestia garde le Boost et surveille la pièce : il allume le poêle si elle descend trop.')),
+    ...only(drives,'allumage_verif_min',()=>fig('allumage_verif_min','Vérifier l’allumage après','min','Pas pris : l’intégration du poêle est rechargée et l’ordre renvoyé.')),
+    ...only(drives,'recharge_s',()=>fig('recharge_s','Attendre après le rechargement','s','Le temps que l’intégration du poêle revienne.')),
+    ...only(drives,'demarrages_max',()=>fig('demarrages_max','Allumages par jour, au plus','','Au-delà, allumez-le vous-même.')),
     fig('boost_court_min','Pas d’allumage pour un Boost de moins de','min','Un Boost du planning qui finit plus tôt : le poêle passerait ce temps à s’allumer. 0 : toujours allumer.'),
     always('Hestia n’allume jamais le poêle de lui-même : seulement au passage de son thermostat en Boost, ou pendant un Boost qu’il surveille en saison douce. Pas si le thermostat est éteint, le poêle en alarme ou muet, ni pendant le démarrage de Home Assistant.'),
-   ],{help:pilote==='entier'?'Hestia allume et éteint le poêle.':'Ces chiffres servent quand Hestia allume et éteint le poêle, et à son essai à blanc.'})}
+   ],{help:pilote==='entier'?'Hestia allume et éteint le poêle.':'Hestia n’allume pas le poêle : ces chiffres servent à dire ce qu’elle ferait. D’autres apparaissent quand elle l’allume et l’éteint, ou pendant l’essai à blanc.'})}
    ${listSection('L’arrêt',[
-    fig('arret_ordres','Ordres d’arrêt','','Envoyés à 15 secondes d’écart.'),
+    ...only(drives,'arret_ordres',()=>fig('arret_ordres','Ordres d’arrêt','','Au plus, tant que le poêle ne confirme pas son arrêt. Envoyés à 45 secondes d’écart.')),
     fig('allumage_fini_min','Hors gel pendant l’allumage : arrêt au plus tard après','min','Hestia laisse la flamme prendre avant d’arrêter, pour la bougie et le brasier. Seulement pour le hors gel : un thermostat éteint, une alarme ou une pièce trop chaude arrêtent tout de suite. 0 : arrêter aussitôt.'),
-    fig('arret_verif_min','Vérifier l’arrêt après','min','Le poêle chauffe encore : l’ordre de nouveau, puis « Couper la prise ? ».'),
+    ...only(drives,'arret_verif_min',()=>fig('arret_verif_min','Vérifier l’arrêt après','min','Le poêle chauffe encore : l’ordre de nouveau, puis « Couper la prise ? ».')),
     fig('fumees_froides_c','Éteint quand ses fumées sont sous','°C','Ce qui confirme l’arrêt, avec l’état du poêle.'),
-    fig('prise_repos_w','ou quand sa prise est sous','W','Si une prise mesurée est reliée.'),
-    fig('prise_reponse_min','Attendre avant de couper la prise','min','Après « Couper la prise ? » sur votre téléphone.'),
-    listRow({label:'Couper la prise sans réponse',control:true,sub:'En dernier recours : le poêle chauffe encore après l’arrêt et deux ordres. Sans réponse, Hestia coupe la prise.',
-     value:toggle('Couper la prise sans réponse',this.val<boolean>('couper_prise')!==false,on=>this.set('couper_prise',on))}),
-    listRow({label:'L’interrupteur de sa prise',control:true,sub:cut?'Choisi par vous.':f.coupure?'Trouvé seul, d’après la prise mesurée.':'Aucun trouvé : en dernier recours, Hestia vous dira de couper le poêle vous-même.',
-     value:this.entity('Interrupteur de la prise du poêle',cut,(f.coupures??[]).map(x=>[x.id,x.nom]),f.coupure?'Trouvé seul':'Aucun',x=>this.set('poele_prise_switch',x))}),
+    ...only(plug,'prise_repos_w',()=>fig('prise_repos_w','ou quand sa prise est sous','W','Si une prise mesurée est reliée.')),
+    ...only(drives,'prise_reponse_min',()=>fig('prise_reponse_min','Attendre avant de couper la prise','min','Après « Couper la prise ? » sur votre téléphone.')),
+    ...(drives||this.stored('couper_prise')===false?[listRow({label:'Couper la prise sans réponse',control:true,sub:'En dernier recours : le poêle chauffe encore après l’arrêt et deux ordres. Sans réponse, Hestia coupe la prise.',
+     value:toggle('Couper la prise sans réponse',this.val<boolean>('couper_prise')!==false,on=>this.set('couper_prise',on))})]:[]),
+    ...(drives||cut?[listRow({label:'L’interrupteur de sa prise',control:true,sub:cut?'Choisi par vous. Il sert à couper le poêle en dernier recours.':f.coupure?'Trouvé seul, d’après la prise mesurée. Il sert à couper le poêle en dernier recours.':'Aucun trouvé : en dernier recours, Hestia vous dira de couper le poêle vous-même.',
+     value:this.entity('Interrupteur de la prise du poêle',cut,(f.coupures??[]).map(x=>[x.id,x.nom]),f.coupure?'Trouvé seul':'Aucun',x=>this.set('poele_prise_switch',x))})]:[]),
     always('Thermostat du poêle qui passe en Hors gel, ou éteint 30 secondes : le poêle s’arrête. Jamais sur la température de la maison. Éteint par sa propre sécurité, il compte aussi, sauf pour la sonde dehors seule : flamme au plus bas jusqu’à son retour. Un poêle allumé à la main, son thermostat en Hors gel, n’est pas arrêté : Hestia met son thermostat en Boost. Hestia n’éteint jamais un thermostat, sauf celui du poêle pour un verrou de sécurité.'),
    ])}
    ${listSection('Les sécurités',[
@@ -1294,10 +1301,10 @@ export class HestiaHeatingSetup extends LitElement {
   const names=['Ce qui chauffe','Vos thermostats','Le poêle','Le planning','Les prix'];
   const next=async()=>{if(this.count())await this.save();if(!this.refused)this.go(k<5?`guide/${k+1}`:'');};
   const f=s.trouve,allowed=this.val<string[]>('planning_autorises')??[];
-  const body=k===1?html`<h2 class="g-q">Qu’est-ce qui chauffe chez vous ?</h2>
-    <p class="g-lead">Hestia a regardé dans Home Assistant. Cochez ce que vous avez : elle ne vous parlera que de ça, et les réglages n’auront que ces onglets.</p>
+  const body=k===1?html`<h2 class="g-q">Voici ce qui chauffe chez vous</h2>
+    <p class="g-lead">Voici ce que Hestia a trouvé dans Home Assistant. Rien à cocher : vérifiez seulement qu’il ne manque rien.</p>
     ${listSection('',this.kitRows(v,s))}
-    <p class="hint after">Pourquoi cette question : un radiateur électrique, une pompe à chaleur et un poêle ne se règlent pas de la même façon. Il manque un appareil ? Hestia voit tout thermostat de Home Assistant qui donne une température. Pour un poêle, elle doit connaître sa marque : Micronova aujourd’hui.</p>`
+    <p class="hint after">Un appareil mal reconnu se corrige sur la page de sa pièce. Il manque un appareil ? Hestia voit tout thermostat de Home Assistant qui donne une température. Pour un poêle, elle doit connaître sa marque : Micronova aujourd’hui.</p>`
    :k===2?html`<h2 class="g-q">Quels thermostats le planning peut-il régler ?</h2>
     <p class="g-lead">Hestia regarde tous vos thermostats sans rien y changer. Cochez ceux dont le planning pourra changer le mode (Hors gel, Éco, Confort, Boost). Elle ne les allume et ne les éteint jamais.</p>
     ${listSection('',f.thermostats.length?f.thermostats.map(t=>listRow({label:t.nom,control:true,sub:this.roomName(v,t.piece)||undefined,
@@ -1307,7 +1314,7 @@ export class HestiaHeatingSetup extends LitElement {
    :k===3?(stove?html`<h2 class="g-q">Comment conduire le poêle ?</h2>
     <p class="g-lead">Deux questions : qui règle la flamme, et qui l’allume et l’éteint. Tout le reste a une valeur par défaut, que vous pourrez revoir sur la page du poêle.</p>
     ${listSection('',[this.flameChoice(v,s),this.lightChoice(v,s)])}`
-    :html`<h2 class="g-q">Pas de poêle à granulés</h2><p class="g-lead">Hestia n’a pas trouvé de poêle qu’elle connaît, ou vous l’avez décoché à la première étape : rien à régler ici.</p>`)
+    :html`<h2 class="g-q">Pas de poêle à granulés</h2><p class="g-lead">Hestia n’a pas trouvé de poêle qu’elle connaît, ou sa page est coupée à la première étape : rien à régler ici.</p>`)
    :k===4?html`<h2 class="g-q">Votre semaine</h2>
     <p class="g-lead">Un planning, c’est une semaine en couleurs : Confort, Éco, Boost, Hors gel. Il règle les thermostats que vous lui donnez.${stove?' Pour le poêle : Boost l’allume, Hors gel l’éteint.':''} Il commence en pause : Hestia montre ce qu’elle ferait, sans rien envoyer.</p>
     ${listSection('',[listRow({label:html`<b>${(v.planning.hestia??[]).length?'Voir vos plannings':'Créer un planning'}</b>`,name:'Planning',sub:'Vous reviendrez au guide avec le bouton retour.',go:()=>this.go('planning')})])}`
@@ -1326,14 +1333,15 @@ export class HestiaHeatingSetup extends LitElement {
  }
 
  /* ── Extensions ── */
- private used(e:Ext){const x=(this.val<Record<string,boolean>>('extensions')??{})[e.id];return x===undefined?true:x;}
+ /** Hestia Énergie has no switch (1.6.5): it cut nothing, its prices were read all the same. */
+ private used(e:Ext){if(e.id===ENERGY)return true;const x=(this.val<Record<string,boolean>>('extensions')??{})[e.id];return x===undefined?true:x;}
  private setUsed(e:Ext,on:boolean){const next={...(this.val<Record<string,boolean>>('extensions')??{})};if(on)delete next[e.id];else next[e.id]=false;this.set('extensions',next);}
  private extensionsPage(v:View){
   const groups=[...new Set(v.extensions.map(e=>e.groupe))];
   return html`${this.head('Extensions',{lead:'Les intégrations et les briques Hestia-FB que Chauffage lit'})}
    ${groups.map(g=>listSection(g,v.extensions.filter(e=>e.groupe===g).map(e=>listRow({label:e.nom,name:e.nom,control:true,
     sub:!e.installee?'Pas installée':!this.used(e)?'Pas utilisée':e.usage,
-    value:e.installee?toggle('Utiliser '+e.nom,this.used(e),on=>this.setUsed(e,on)):nothing,go:()=>this.go('extensions/'+e.id)}))))}`;
+    value:e.installee&&e.id!==ENERGY?toggle('Utiliser '+e.nom,this.used(e),on=>this.setUsed(e,on)):nothing,go:()=>this.go('extensions/'+e.id)}))))}`;
  }
  /** One extension's page (1.4.0b3, Frank): a technical page on the extension itself, what it is, why Chauffage uses
      it, what it reads there, what it never does, and its links. Its version comes from Home Assistant. */
@@ -1353,9 +1361,9 @@ export class HestiaHeatingSetup extends LitElement {
    ...(repo?[html`<a class="ext-btn" href=${repo} target="_blank" rel="noreferrer">Le projet sur GitHub</a>`]:[]),
    ...(info?.depot?[html`<a class="ext-btn" href=${`https://github.com/${info.depot}/issues`} target="_blank" rel="noreferrer">Signaler un problème</a>`]:[])];
   return html`${this.head(e.nom,{back:['extensions','Extensions'],lead:info?(info.auteur?`${info.resume} Par ${info.auteur}.`:info.resume):e.usage})}
-   ${e.installee?listSection('',[listRow({label:'Utiliser dans Chauffage',control:true,sub:on?undefined:'Chauffage l’ignore, sans rien désinstaller.',value:toggle('Utiliser dans Chauffage',on,x=>this.setUsed(e,x))})])
+   ${e.installee&&e.id===ENERGY?nothing:e.installee?listSection('',[listRow({label:'Utiliser dans Chauffage',control:true,sub:on?undefined:'Chauffage l’ignore, sans rien désinstaller.',value:toggle('Utiliser dans Chauffage',on,x=>this.setUsed(e,x))})])
     :listSection('',[listRow({label:'Pas installée dans Home Assistant',sub:info?.hacs?'Elle s’installe par HACS. Chauffage la trouve ensuite seul, sans réglage.':undefined,value:install})])}
-   ${e.installee&&on&&(e.lieux?.length??0)>1?listSection('Le lieu',[listRow({label:'La maison est',control:true,
+   ${e.installee&&on&&(e.lieux?.length??0)>1?listSection('Le lieu',[listRow({label:'La maison est',control:true,sub:'Le lieu dont Chauffage lit le froid à venir et les degrés-jours.',
      value:html`<select aria-label="Lieu de Hestia Weather" @change=${(ev:Event)=>this.set('weather_place',(ev.target as HTMLSelectElement).value)}>
       ${e.lieux!.map(p=>html`<option value=${p.id} ?selected=${(this.val<string|null>('weather_place')??e.lieu)===p.id}>${p.nom}</option>`)}</select>`})]):nothing}
    ${info?html`<section class="nk-lsec"><div class="nk-lsec-h"><h2>L’extension</h2></div><div class="nk-list ext-box">${info.extension.map(para)}</div></section>`:nothing}
