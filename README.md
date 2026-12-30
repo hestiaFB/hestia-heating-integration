@@ -13,7 +13,7 @@
 
 **Le chauffage de la maison, expliqué pièce par pièce.** Radiateurs électriques ou à eau, plancher chauffant, clim, pompe à chaleur, poêle à granulés : Hestia Chauffage réunit tous vos chauffages, avec vos thermostats et vos plannings. Elle dit qui chauffe, pourquoi, ce que ça coûte et ce qui vient ensuite.
 
-Elle ne remplace pas votre thermostat : elle s’appuie sur les intégrations que vous avez déjà, Versatile Thermostat d’abord. Elle donne le résultat à **sa carte**, fournie avec elle, et à vos automatisations.
+Elle est faite pour aller avec **[Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat)**, l’extension par défaut, recommandée : lui règle chaque pièce, Hestia Chauffage explique et planifie. Elle donne le résultat à **sa carte**, fournie avec elle, et à vos automatisations.
 
 ![Hestia Chauffage — le chauffage de la maison, expliqué pièce par pièce : la carte complète avec le cercle des heures de chauffe et son conseil, entre la carte du radiateur d’une chambre et celle d’un poêle](docs/images/hestia-heating-banner.png)
 
@@ -29,9 +29,21 @@ Hestia Chauffage répond aux questions de tous les jours :
 - **Comment payer moins ?** « Bureau : baissez d’un degré. Environ 9 € par mois à gagner. »
 - **Et ensuite ?** Le prochain changement de chaque pièce, et le froid qui arrive.
 
+## Avec Versatile Thermostat
+
+**[Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat)**, de jmcollin78, est l’extension **recommandée**, celle que Hestia Chauffage lit en premier. Il crée un thermostat par pièce au-dessus de ce qui chauffe vraiment, et dose la chauffe. Il dit aussi tout ce qu’il fait, et Hestia Chauffage s’en sert :
+
+- **Pourquoi une pièce chauffe ou non** : fenêtre ouverte, délestage, présence, sécurité.
+- **Combien elle demande** : son pourcentage de chauffe, sa puissance, ses kWh, et donc son coût.
+- **Ses modes** : Hors gel, Éco, Confort et Boost, sur la carte et dans les plannings Hestia, plus un « Boost 1 h, puis le planning ».
+- **Vos changements à la main** : un planning Hestia attend la fin d’une consigne que vous avez changée.
+- **Un radiateur qui ne répond plus** : la carte le dit, et vous êtes prévenu au bout de 10 minutes.
+
+Ses réglages restent les vôtres : Hestia Chauffage ne les change jamais. Un autre thermostat de Home Assistant marche aussi, avec moins de détails : sa température, sa consigne et s’il chauffe, quand il le dit.
+
 ## Tous types de chauffages
 
-Hestia Chauffage part de vos thermostats, [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) d’abord. Peu importe ce qu’il y a derrière :
+Hestia Chauffage part de vos thermostats. Peu importe ce qu’il y a derrière :
 
 | Votre chauffage | Ce qu’elle en dit |
 | --- | --- |
@@ -60,7 +72,7 @@ Les boutons des cartes (Éco, Confort, Boost, Allumer, Éteindre…), eux, parte
 ## Ce qu’il faut
 
 - Home Assistant **2026.7** ou plus récent.
-- **Un thermostat** dans Home Assistant (`climate`). Versatile Thermostat est conseillé : c’est lui qui en dit le plus. Tout autre thermostat ou clim est lu aussi.
+- **[Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat)**, recommandé, avec un thermostat par pièce. Tout autre thermostat ou clim de Home Assistant (`climate`) est lu aussi, [avec moins de détails](#avec-versatile-thermostat).
 - En plus, si vous en avez : un poêle à granulés Micronova (par [Agua IOT](https://github.com/vincentwolsink/home_assistant_micronova_agua_iot)), des compteurs d’énergie, et les [extensions](#les-extensions) ci-dessous.
 
 ## Installation
@@ -122,11 +134,11 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Cha
 
 ## Les extensions
 
-Hestia Chauffage fonctionne avec un simple thermostat. Chaque extension installée ajoute des réponses. Elles sont reconnues toutes seules, et chacune a sa page dans le panneau.
+**Versatile Thermostat** est l’extension par défaut, recommandée. Les autres sont facultatives : chacune ajoute des réponses. Elles sont reconnues toutes seules, et chacune a sa page dans le panneau.
 
 | Extension | Ce qu’elle apporte |
 | --- | --- |
-| [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) | Le mode, la demande, la fenêtre, le délestage : pourquoi une pièce chauffe ou non |
+| **[Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat)** (recommandée) | Le mode, la demande, la fenêtre, le délestage : pourquoi une pièce chauffe ou non |
 | [SmartPI](https://github.com/kipk/vtherm_smartpi) | Ce que la pièce a appris : sa vitesse de chauffe, combien d’heures elle garde la chaleur |
 | [Intelligent Heating Pilot](https://github.com/RastaChaum/Intelligent-Heating-Pilot) | L’heure de démarrage pour que la pièce soit chaude à temps, sur son horloge |
 | [Micronova Agua IOT](https://github.com/vincentwolsink/home_assistant_micronova_agua_iot) | Le poêle à granulés : son état, sa flamme, ses fumées, ses alarmes |
@@ -155,7 +167,7 @@ Les entités du poêle n’existent que si vous avez un poêle. [Toutes les enti
 
 Hestia Chauffage parle **français**. L’assistant d’installation et les noms des entités existent aussi en anglais ; les cartes et l’onglet Chauffage sont en français pour l’instant.
 
-> **In English.** Hestia Heating explains your home heating in Home Assistant, room by room: who heats, why, what it costs and what comes next. It works with any heating behind a thermostat (Versatile Thermostat first): electric or water radiators, underfloor heating, air conditioning, heat pumps, pellet stoves. It controls only what you hand over to it. The cards and the panel speak French; the setup and entity names are also in English.
+> **In English.** Hestia Heating explains your home heating in Home Assistant, room by room: who heats, why, what it costs and what comes next. It is made to go with Versatile Thermostat, the recommended integration, and works with any heating behind a thermostat: electric or water radiators, underfloor heating, air conditioning, heat pumps, pellet stoves. It controls only what you hand over to it. The cards and the panel speak French; the setup and entity names are also in English.
 
 ## Documentation
 
