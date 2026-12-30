@@ -29,7 +29,7 @@ Hestia Chauffage répond aux questions de tous les jours :
 - **Comment payer moins ?** « Bureau : baissez d’un degré. Environ 9 € par mois à gagner. »
 - **Et ensuite ?** Le prochain changement de chaque pièce, et le froid qui arrive.
 
-## Tous les chauffages
+## Tous types de chauffages
 
 Hestia Chauffage part de vos thermostats, [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) d’abord. Peu importe ce qu’il y a derrière :
 
