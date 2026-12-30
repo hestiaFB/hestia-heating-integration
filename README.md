@@ -11,11 +11,11 @@
 
 <img src="docs/images/icon.png" alt="" width="96" align="right">
 
-**Le chauffage de la maison, expliqué pièce par pièce.** Hestia Chauffage réunit vos thermostats, votre poêle à granulés et vos plannings. Elle dit qui chauffe, pourquoi, ce que ça coûte et ce qui vient ensuite.
+**Le chauffage de la maison, expliqué pièce par pièce.** Radiateurs électriques ou à eau, plancher chauffant, clim, pompe à chaleur, poêle à granulés : Hestia Chauffage réunit tous vos chauffages, avec vos thermostats et vos plannings. Elle dit qui chauffe, pourquoi, ce que ça coûte et ce qui vient ensuite.
 
 Elle ne remplace pas votre thermostat : elle s’appuie sur les intégrations que vous avez déjà, Versatile Thermostat d’abord. Elle donne le résultat à **sa carte**, fournie avec elle, et à vos automatisations.
 
-![Hestia Chauffage — le chauffage de la maison, expliqué pièce par pièce : la carte complète avec le cercle des heures de chauffe et son conseil, entre la carte d’une chambre et celle du poêle](docs/images/hestia-heating-banner.png)
+![Hestia Chauffage — le chauffage de la maison, expliqué pièce par pièce : la carte complète avec le cercle des heures de chauffe et son conseil, entre la carte du radiateur d’une chambre et celle d’un poêle](docs/images/hestia-heating-banner.png)
 
 ## Pourquoi
 
@@ -23,11 +23,24 @@ Un thermostat donne une température et une consigne. Il ne dit pas si la maison
 
 Hestia Chauffage répond aux questions de tous les jours :
 
-- **Qui chauffe ?** Le poêle, un radiateur en appoint, ou rien du tout, heure par heure.
+- **Qui chauffe ?** Les radiateurs, la pompe à chaleur, le poêle, ou rien du tout, heure par heure.
 - **Pourquoi cette pièce ne chauffe pas ?** Fenêtre ouverte, délestage, consigne atteinte, mode éco jusqu’à 17 h.
-- **Combien ?** Le coût du jour, comparé à hier à la même heure, granulés et électricité séparés.
+- **Combien ?** Le coût du jour, comparé à hier à la même heure, chaque énergie à part : électricité, gaz, granulés.
 - **Comment payer moins ?** « Bureau : baissez d’un degré. Environ 9 € par mois à gagner. »
-- **Et le poêle ?** Sa flamme, les jours de granulés qui restent, le brasier à nettoyer.
+- **Et ensuite ?** Le prochain changement de chaque pièce, et le froid qui arrive.
+
+## Tous les chauffages
+
+Hestia Chauffage part de vos thermostats, [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) d’abord. Peu importe ce qu’il y a derrière :
+
+| Votre chauffage | Ce qu’elle en dit |
+| --- | --- |
+| **Radiateurs électriques** | Quand ils chauffent et à quel pourcentage, leurs kWh et leur coût, pièce par pièce |
+| **Radiateurs à eau, plancher chauffant** | Quand chaque pièce chauffe ; avec Hestia Énergie et Hestia Weather, la part du gaz qui chauffe et son coût |
+| **Pompe à chaleur, clim** | Quand elle chauffe ou rafraîchit. Si son thermostat ne le dit pas, un capteur de puissance choisi sur la page de la pièce le dit à sa place |
+| **Poêle à granulés** | Sa flamme, ses granulés, son entretien ; elle peut aussi [le conduire](#le-poêle-à-granulés) |
+
+Le type est deviné d’après le thermostat, et se change sur la page de la pièce (un plancher chauffant s’y choisit). Plusieurs chauffages dans la maison se lisent ensemble, sur la même carte.
 
 ## Elle ne commande que ce que vous lui confiez
 
@@ -47,7 +60,7 @@ Les boutons des cartes (Éco, Confort, Boost, Allumer, Éteindre…), eux, parte
 ## Ce qu’il faut
 
 - Home Assistant **2026.7** ou plus récent.
-- **Un thermostat** dans Home Assistant (`climate`). [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) est conseillé : c’est lui qui en dit le plus. Tout autre thermostat ou clim est lu aussi.
+- **Un thermostat** dans Home Assistant (`climate`). Versatile Thermostat est conseillé : c’est lui qui en dit le plus. Tout autre thermostat ou clim est lu aussi.
 - En plus, si vous en avez : un poêle à granulés Micronova (par [Agua IOT](https://github.com/vincentwolsink/home_assistant_micronova_agua_iot)), des compteurs d’énergie, et les [extensions](#les-extensions) ci-dessous.
 
 ## Installation
@@ -62,7 +75,7 @@ Les boutons des cartes (Éco, Confort, Boost, Allumer, Éteindre…), eux, parte
 
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=hestiaFB&repository=hestia-heating-integration&category=integration)
 
-Vos thermostats et votre poêle sont trouvés seuls et rangés par pièce, d’après les pièces de Home Assistant.
+Vos chauffages sont trouvés seuls et rangés par pièce, d’après les pièces de Home Assistant.
 
 ## Les cartes
 
@@ -84,6 +97,8 @@ Sur la carte de la maison, le **Bilan** note hier, les 7 et les 30 derniers jour
 Il en sort un conseil, montré en grand en haut de la carte quand rien de plus urgent n’attend, avec ce qu’il ferait gagner en euros quand Hestia peut le calculer.
 
 ## Le poêle à granulés
+
+Si vous en avez un, il a sa carte et sa page. Sans poêle, passez cette partie : le reste de Hestia Chauffage n’en a pas besoin.
 
 - **Les granulés** : les kilos brûlés sont comptés d’après la flamme, avec leur coût. Suivi Stock Pellet ajoute le stock et les jours qui restent.
 - **Le brasier** : la carte dit quand le nettoyer. Un appui sur « J’ai nettoyé » remet le compteur à zéro.
@@ -140,7 +155,7 @@ Les entités du poêle n’existent que si vous avez un poêle. [Toutes les enti
 
 Hestia Chauffage parle **français**. L’assistant d’installation et les noms des entités existent aussi en anglais ; les cartes et l’onglet Chauffage sont en français pour l’instant.
 
-> **In English.** Hestia Heating explains your home heating in Home Assistant, room by room: who heats, why, what it costs and what comes next. It reads your thermostats (Versatile Thermostat first) and your pellet stove, and controls only what you hand over to it. The cards and the panel speak French; the setup and entity names are also in English.
+> **In English.** Hestia Heating explains your home heating in Home Assistant, room by room: who heats, why, what it costs and what comes next. It works with any heating behind a thermostat (Versatile Thermostat first): electric or water radiators, underfloor heating, air conditioning, heat pumps, pellet stoves. It controls only what you hand over to it. The cards and the panel speak French; the setup and entity names are also in English.
 
 ## Documentation
 
