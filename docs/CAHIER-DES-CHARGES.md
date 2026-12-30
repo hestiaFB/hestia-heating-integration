@@ -476,7 +476,6 @@ Les questions laissées ouvertes par la maison de référence, tranchées par Fr
 
 ## La suite
 
-- La première stable (1.3.0) : après une semaine en « Par Hestia » sans souci à la maison de référence (pas d’arrêt imprévu, pas d’ordre refusé, moins de 18 écritures par jour au poêle), sur la dernière bêta. Ce critère remplace la semaine d’accord du simulateur, qui ne tourne pas en « Par Hestia ».
 - Les boutons Allumer et Éteindre de la page du poêle (la carte du poêle les a déjà).
 - L’anticipation de la saison douce : allumer assez tôt, apprendre des Oui et des Non.
 - Les autres profils de poêle (Palazzetti, Fumis, Rika, Edilkamin, MCZ…), un par un.
