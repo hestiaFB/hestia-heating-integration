@@ -2,10 +2,10 @@
 
 ## 1.6.4 — La carte de la maison prend toute la largeur
 
-### Corrections
-- **La carte complète restait à la moitié d’une section large.** Elle demande maintenant toute la largeur de sa section, comme la carte complète d’Énergie, et passe en deux ou trois colonnes selon la place. Une taille choisie dans le tableau de bord (onglet « Disposition » de la carte) reste respectée.
-- **Un liseré blanc dans les coins du haut** de cette carte, avec un thème aux arrondis plus grands : le fond coloré suit maintenant l’arrondi de la carte.
-- **« Ne répond plus » en grand ne disait pas de quoi il parlait.** Le titre le dit : « Un capteur du poêle ne répond plus », « Un radiateur ne répond plus », « La ventilation du poêle ne suit pas »…
+### 🐛 Corrections
+- Carte complète limitée à la moitié d'une section large (#95)
+- Liseré blanc dans les coins du haut de la carte (#95)
+- « Ne répond plus » dit maintenant de quoi il parle (#95)
 
 ## 1.6.3 — Le bouton du poêle dit que l’ordre est parti
 
