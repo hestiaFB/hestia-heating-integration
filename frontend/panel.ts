@@ -381,7 +381,10 @@ export class HestiaHeatingSetup extends LitElement {
   @media(max-width:720px){.rt-head{display:none}.rt-row{grid-template-columns:minmax(0,1fr) auto 14px;row-gap:4px}
    .rt-name{grid-column:1}.rt-t{grid-column:2;grid-row:1;text-align:right}.rt-row>.nk-chev{grid-column:3;grid-row:1}
    .rt-kind,.rt-plan,.rt-h{grid-column:1 / span 2}.rt-kind{display:none!important}.tiles{grid-template-columns:1fr}}
-  .pending{margin:0 0 18px}.pending button.link,button.link{display:inline;min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}`];
+  /* An error or something to do, above the page: never the violet box, kept for « Bon à savoir » (charter, 31 December). */
+  .say{margin:0 0 18px;padding:14px 18px;border:1px solid color-mix(in srgb,var(--say) 55%,var(--nk-border));border-radius:18px;background:color-mix(in srgb,var(--say) 10%,transparent);font-size:var(--nw-fs-text,14px)}
+  .say.bad{--say:var(--error-color,#ae3e32)}.say.todo{--say:var(--nk-todo)}.say strong{color:color-mix(in oklab,var(--say) 62%,var(--primary-text-color))}
+  .say button.link,button.link{display:inline;min-height:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:650;text-decoration:underline;cursor:pointer}`];
  @property({attribute:false}) hass?:Hass;
  @property({attribute:false}) route?:{prefix?:string;path:string};
  @property({type:Boolean}) narrow=false;
@@ -520,8 +523,8 @@ export class HestiaHeatingSetup extends LitElement {
    planning:()=>sub?this.editorPage(v,decodeURIComponent(sub)):this.planningPage(v),reglages:()=>this.settingsPage(v),
    guide:()=>this.guidePage(v,Number(sub)||1),extensions:()=>sub?this.extensionPage(v,sub):this.extensionsPage(v),'a-propos':()=>this.aboutPage(v)};
   const other=this.elsewhere(),bar=!((p==='planning'&&sub)||p==='guide'||!this.scope());
-  return html`<main>${this.refused?html`<div class="refused" role="alert">${noteBox('Pas enregistré',this.refused)}</div>`:nothing}${this.failed?noteBox('Pas envoyé',this.failed):nothing}
-   ${other.length?html`<aside class="nk-note pending"><strong>Pas encore enregistré</strong> Des changements attendent sur ${other.map((k,i)=>html`${i?', ':''}<button type="button" class="link" @click=${()=>this.go(k==='poele'?'poele/conduite':k)}>${SCOPE_NAME[k]}</button>`)}.</aside>`:nothing}
+  return html`<main>${this.refused?html`<div class="say bad refused" role="alert"><strong>Pas enregistré.</strong> ${this.refused}</div>`:nothing}${this.failed?html`<div class="say bad" role="alert"><strong>Pas envoyé.</strong> ${this.failed}</div>`:nothing}
+   ${other.length?html`<aside class="say todo"><strong>Pas encore enregistré.</strong> Des changements attendent sur ${other.map((k,i)=>html`${i?', ':''}<button type="button" class="link" @click=${()=>this.go(k==='poele'?'poele/conduite':k)}>${SCOPE_NAME[k]}</button>`)}.</aside>`:nothing}
    ${(pages[p]??pages[''])()}</main>
    ${bar?saveBar({count:this.pending().length,busy:this.saving,done:this.saved?'Enregistré':undefined,cancel:()=>this.drop(),save:()=>void this.save()}):nothing}`;
  }
@@ -568,7 +571,7 @@ export class HestiaHeatingSetup extends LitElement {
    </div>
    ${listSection('Ce que Hestia a le droit de faire',this.doing(v))}
    ${listSection('Ce que Hestia a changé aujourd’hui',this.changed(v,false))}
-   ${noteBox('Toujours',v.planning.labo?'Ici, les appareils sont recopiés d’une autre maison (Remote Home Assistant) : Hestia ne leur envoie jamais rien.'
+   ${noteBox('Bon à savoir',v.planning.labo?'Ici, les appareils sont recopiés d’une autre maison (Remote Home Assistant) : Hestia ne leur envoie jamais rien.'
      :'Hestia n’allume et n’éteint jamais un thermostat. Elle ne touche jamais à un appareil recopié d’une autre maison.')}`;
  }
  /** The thermostats Hestia may change the mode of (« Hestia change son mode », the room's page), as in the draft. */
@@ -633,11 +636,10 @@ export class HestiaHeatingSetup extends LitElement {
   const answer=async(r:string)=>{this.answering=true;try{await this.hass!.callWS({type:'hestia_heating/repondre',reponse:r});await this.load();}
    catch(e){this.error=(e as {message?:string}).message??'La réponse n’a pas été notée.';}finally{this.answering=false;}};
   const week=p?.accord_semaine,gap=week?.ecarts.at(-1);
-  return html`${p?.commande?.lache?noteBox('Flamme laissée',p.commande.lache):nothing}
-   ${s.copie?noteBox('Recopié','Ce poêle est recopié d’une autre maison : Hestia ne lui envoie jamais rien, ni ordre ni notification.'):nothing}
-   ${q?listSection('Hestia vous demande',[listRow({label:html`<b>${q.texte}</b>`,control:true,
+  return html`${q?listSection('Hestia vous demande',[listRow({label:html`<b>${q.texte}</b>`,control:true,
      sub:q.sujet==='saison'?`Sans réponse${q.reste_min!=null?` dans ${q.reste_min} min`:''}, Hestia garde le boost et surveille la pièce : il allumera le poêle si elle descend trop.`:q.sujet==='flamme1'?`Sans réponse${q.reste_min!=null?` dans ${q.reste_min} min`:''}, le poêle reste en flamme 2. La même question est sur votre téléphone.`:'La même question est sur votre téléphone.',
      value:html`<span class="pot-ask">${q.reponses.map((r,i)=>html`<button type="button" class=${i===0?'primary':''} ?disabled=${this.answering} @click=${()=>answer(r)}>${ANSWER[r]??r}</button>`)}</span>`})]):nothing}
+   ${p?.commande?.lache?listSection('',[listRow({label:'Hestia laisse la flamme au poêle',sub:p.commande.lache})]):nothing}
    ${listSection('Ce que Hestia lit',[
     ...[...reads].sort(byRole).map(r=>listRow({label:ROLE_NAME[r.role]??r.role,sub:html`<span class="eid">${r.entite}</span>`,
      value:html`<span class="t">${this.readValue(s,r)}${r.vu?html`<small>${ago(r.vu)}</small>`:nothing}</span>`,level:r.role==='etat'&&s.a_traduire?'todo':undefined})),
@@ -660,7 +662,8 @@ export class HestiaHeatingSetup extends LitElement {
    ]):nothing}
    ${whole?listSection('Hestia conduit le poêle',[listRow({label:html`<b>${p?.titre??'—'}</b>`,sub:whole.texte??p?.texte,level:whole.injoignable||whole.verrou?'todo':undefined}),
     ...(!whole.copie&&whole.pilotable!==false?[listRow({label:'Allumages de Hestia aujourd’hui',sub:`Au plus ${whole.max_demarrages??3} par jour : au-delà, allumez-le vous-même.`,value:`${whole.demarrages??0} / ${whole.max_demarrages??3}`})]:[])]):nothing}
-   ${s.conso?listSection('',[listRow({label:html`<b>Le brasier</b>`,name:'Le brasier',sub:s.conso.brasier.texte,level:s.conso.brasier.a_nettoyer?'todo':undefined,value:'Granulés et brasier',go:()=>this.go('poele/granules')})]):nothing}`;
+   ${s.conso?listSection('',[listRow({label:html`<b>Le brasier</b>`,name:'Le brasier',sub:s.conso.brasier.texte,level:s.conso.brasier.a_nettoyer?'todo':undefined,value:'Granulés et brasier',go:()=>this.go('poele/granules')})]):nothing}
+   ${s.copie?noteBox('Bon à savoir','Ce poêle est recopié d’une autre maison : Hestia ne lui envoie jamais rien, ni ordre ni notification.'):nothing}`;
  }
  /** « Granulés et brasier »: the stock, a bag's price and weight, when to clean the fire pot, « J'ai nettoyé ». */
  private pelletsTab(v:View){
@@ -741,7 +744,7 @@ export class HestiaHeatingSetup extends LitElement {
     <p class="hint after">Un thermostat suit un seul planning. « Reprendre dans Hestia » recopie ce planning ici ; vous coupez ensuite celui de Scheduler.</p>`:nothing}
    ${(p.journal??[]).length?listSection('',[moreRow('Ce qu’a fait Hestia aujourd’hui',String(p.journal.length),[...p.journal].reverse().map(j=>listRow({label:html`<b>${j.heure}</b> · ${j.planning} : ${j.niveau}`,
      sub:j.thermostats.join(', '),value:html`<span class=${'chip '+(FATE_TONE[j.statut]??'off')}>${j.texte}</span>`})))]):nothing}
-   ${p.labo?noteBox('Recopié','Ici, les thermostats sont recopiés d’une autre maison (Remote Home Assistant) : Hestia ne leur envoie rien, même avec un planning actif. Un ordre pourrait atteindre les vrais.'):nothing}`;
+   ${p.labo?noteBox('Bon à savoir','Ici, les thermostats sont recopiés d’une autre maison (Remote Home Assistant) : Hestia ne leur envoie rien, même avec un planning actif. Un ordre pourrait atteindre les vrais.'):nothing}`;
  }
  private planCard(v:View,id:string,p:Plan,h:HPlan|undefined){
   const changed=JSON.stringify(p)!==JSON.stringify(this.savedPlans()[id]);
@@ -1153,8 +1156,7 @@ export class HestiaHeatingSetup extends LitElement {
   // The stove still at another temperature than Réglages want (1.0.1b4: lit by hand, it kept 25 °C; typing 28 again
   // over the 28 shown sent nothing): said, with a button that sends it.
   const behind=auto&&!!st&&!st.copie&&st.consigne_poele!=null&&st.consigne_poele!==temp;
-  return html`${locked?noteBox('Recopié','Ce poêle est recopié d’une autre maison : ses commandes sont grisées, Hestia ne lui envoie rien.'):nothing}
-   ${listSection('Les appareils du poêle',[
+  return html`${listSection('Les appareils du poêle',[
     listRow({label:'Le thermostat du poêle',control:true,sub:`Celui qui dit au poêle de chauffer, et combien. ${thermo?'Choisi par vous.':f.poele_thermostat?'Trouvé seul : le thermostat Versatile relié au poêle.':'Aucun trouvé seul : choisissez-le.'}`,
      level:!thermo&&!f.poele_thermostat?'todo':undefined,value:this.entity('Thermostat du poêle',thermo,f.thermostats.map(t=>[t.id,t.nom]),'Trouvé seul',x=>this.set('poele_thermostat',x))}),
     listRow({label:'La prise du poêle',control:true,sub:`Facultative. Sa consommation dit si le poêle tourne vraiment, même quand son application ne répond plus.${plug?' Choisie par vous.':f.prise?' Trouvée seule, d’après son nom.':''}`,
@@ -1184,6 +1186,7 @@ export class HestiaHeatingSetup extends LitElement {
       <p>Sans ÉCO Stop, le poêle ne s’éteint jamais seul : il descend à la flamme 1 et continue de brûler.</p>
       <p class="warn"><b>Sécurité.</b> L’ÉCO Stop et cette température sont la seule sécurité qui marche même sans Home Assistant ni internet. Plus elle est haute, plus la pièce chauffe avant que le poêle ne se bride puis ne s’éteigne. Trop basse, il se bride en pleine chauffe. Montez-la par petits pas, seulement s’il se bride.${temp>30?html` <b>Au-dessus de 30\u00a0°C, il ne réagit plus qu’à une forte surchauffe.</b>`:nothing}${st.eco_stop===false?html` <b>ÉCO Stop coupé : le poêle ne s’éteint jamais seul. Seule la sécurité de Hestia l’arrête (la pièce au-dessus de ${num(this.fig('surchauffe_c'))} °C), et seulement quand Home Assistant tourne.</b>`:nothing}</p></div>`]:[]),
    ])}
+   ${locked?noteBox('Bon à savoir','Ce poêle est recopié d’une autre maison : ses commandes sont grisées, Hestia ne lui envoie rien.'):nothing}
    ${this.reachSection(v)}
    ${listSection('Allumer et éteindre',[this.lightChoice(v,s),
     ...(week?.sur&&p?.mode!=='entier'?[listRow({label:'Ce que Hestia aurait fait',sub:`Pareil que vos automatisations ${week.oui} fois sur ${week.sur} depuis le ${dayOf(week.depuis)}, sans rien envoyer.`,go:()=>this.go('poele')})]:[]),

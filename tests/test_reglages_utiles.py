@@ -90,5 +90,12 @@ class FromMaMaison(unittest.TestCase):
         self.assertIn("filter(k=>k!=='poele')", PANEL)
 
 
+class TheVioletBox(unittest.TestCase):
+    def test_only_for_good_to_know(self):
+        """The charter (ECOSYSTEME.md § 8, Frank, 31 December): never an error, something to do, a state or a value."""
+        self.assertEqual(set(re.findall(r"noteBox\(([^,]+),", PANEL)), {"'Bon à savoir'"})
+        self.assertNotIn("nk-note ", PANEL)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -10,6 +10,7 @@
 - « Ma maison » dit à quoi sert chaque réponse (#101)
 
 ### 🐛 Corrections
+- Encadré violet gardé pour les « Bon à savoir » : une erreur est en rouge, une chose à faire en orange (#102)
 - Interrupteur de Hestia Énergie retiré des Extensions : il ne coupait rien (#102)
 
 ## 1.6.4 — La carte de la maison prend toute la largeur
