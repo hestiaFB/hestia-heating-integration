@@ -173,7 +173,8 @@ class HeatingCoordinator:
         """What the cards and the tab show of the sheet: the heated surface and its source, what heats unseen."""
         area, source = home.surface(self.settings.get("surface_chauffee"), self.sheet)
         return {"surface": area, "surface_source": source, "fiche_surface": self.sheet.get("surface"),
-                "chauffage": home.unseen_heating(self.sheet, bool(view.get("poele")))}
+                "chauffage": home.unseen_heating(self.sheet, bool(view.get("poele")),
+                                                 self.energy_share.gas_heats())}
 
     def add_listener(self, update):
         self._listeners.append(update)

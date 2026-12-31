@@ -9,7 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 BRICK = ROOT / "custom_components" / "hestia_heating"
 sys.path.insert(0, str(BRICK))
-from engine import tuning  # noqa: E402
+from engine import home, tuning  # noqa: E402
 
 PANEL = (ROOT / "frontend" / "panel.ts").read_text(encoding="utf-8")
 # Kept so that settings saved before still load; asked nowhere.
@@ -71,6 +71,18 @@ class EverySettingServes(unittest.TestCase):
 class FromMaMaison(unittest.TestCase):
     def test_the_heated_surface_is_asked_in_ma_maison_only(self):
         self.assertNotIn("this.set('surface_chauffee'", PANEL)
+
+    def test_every_answer_read_is_said(self):
+        """« Lu dans « Ma maison » »: exactly what engine/home.py reads, with words for every answer of the socle."""
+        text = (ROOT / "frontend" / "ma-maison.ts").read_text(encoding="utf-8")
+        self.assertEqual(sorted(re.findall(r"\{key:'(\w+)'", text)), sorted(home.KEYS))
+        socle = ast.parse((BRICK / "socle.py").read_text(encoding="utf-8"))
+        known = {n.targets[0].id: ast.literal_eval(n.value) for n in socle.body if isinstance(n, ast.Assign)
+                 and getattr(n.targets[0], "id", None) in ("HOUSE_CHOICES", "HOUSE_MULTI")}
+        answers = {**known["HOUSE_CHOICES"], **known["HOUSE_MULTI"]}
+        for key in home.KEYS:
+            for value in answers[key]:
+                self.assertRegex(text, rf"[{{,\s]'?{value}'?:", f"{key}: {value}")
 
     def test_the_kinds_of_thermostat_have_no_switch(self):
         """Only the stove's page can be hidden: a switch on the others changed nothing."""

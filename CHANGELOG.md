@@ -4,6 +4,7 @@
 
 ### 🚀 Nouveautés
 - Chaque réglage dit à quoi il sert, et ne se montre que s'il sert chez vous (#102)
+- Réglages montre ce que Chauffage lit dans « Ma maison », et à quoi ça sert (#102)
 - Surface chauffée lue dans « Ma maison », plus demandée dans Réglages (#102)
 - « Ce qui chauffe chez vous » : trouvé seul, rien à cocher (#102)
 - « Ma maison » dit à quoi sert chaque réponse (#101)

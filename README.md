@@ -130,7 +130,7 @@ Tout se règle dans le panneau **Hestia-FB** de la barre latérale, onglet **Cha
 - **Réglages** : ce qui vaut pour toute la maison (les prix, le téléphone à prévenir). Chaque réglage dit à quoi il sert, et ne se montre que s’il sert chez vous.
 - **Extensions** et **À propos**.
 
-**Ma maison**, sur le panneau Hestia, se remplit une fois pour toutes les briques. Chauffage y prend la surface, l’époque, les murs et le chauffage principal.
+**Ma maison**, sur le panneau Hestia, se remplit une fois pour toutes les briques. Réglages montre ce que Chauffage y lit (surface, époque, DPE, travaux, murs, chauffage…) et à quoi chaque réponse sert.
 
 ## Les extensions
 

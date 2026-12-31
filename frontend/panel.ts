@@ -1,6 +1,7 @@
 import {LitElement,html,nothing,css,type TemplateResult} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {normHm} from './heures';
+import {READ,said,type Answers} from './ma-maison';
 import {EXT_INFO,hacsLink} from './extensions-info';
 import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import {customElement,property,state} from 'lit/decorators.js';
@@ -82,7 +83,7 @@ type Found={thermostats:{id:string;nom:string;piece:string}[];coupes:{id:string;
   prises:{id:string;nom:string;poele:boolean}[];prise:string|null;thermometres:{id:string;nom:string;maison:boolean}[];interrupteurs?:{id:string;nom:string}[];poele_copie?:boolean;
   notifieurs?:string[];dernier_message?:{a:string;service:string;titre:string|null;erreur:string|null}|null;coupures?:{id:string;nom:string;poele:boolean}[];coupure?:string|null;pilotable?:boolean;meteo:{etat:string;lieu:string|null;nom:string|null;lieux:{id:string;nom:string}[]|null};
   avance?:Record<string,[number|null,number,number]>;types?:string[]};
-type Settings={reglages:{sources:Record<string,boolean>;extensions:Record<string,boolean>;poele_thermostat:string|null;poele_prise:string|null;weather_place:string|null;planning:Model;pilote:string;pilote_thermometre:string|null;planning_autorises:string[];pilote_flamme_basse:string|null;
+type Settings={maison?:{reponses:Answers;ouvertes:string[]};reglages:{sources:Record<string,boolean>;extensions:Record<string,boolean>;poele_thermostat:string|null;poele_prise:string|null;weather_place:string|null;planning:Model;pilote:string;pilote_thermometre:string|null;planning_autorises:string[];pilote_flamme_basse:string|null;
   brasier_kg?:number|null;granules_prix_sac?:number|null;granules_poids_sac?:number|null;pilote_notifier?:string|null;poele_prise_switch?:string|null;couper_prise?:boolean;prix_kwh?:number|null;surface_chauffee?:number|null;dju_an?:number|null;
   trop_chaud_ecart?:number|null;pilote_ventilation?:string;pilote_simulateur?:boolean;flamme_manuelle?:boolean;avance?:Record<string,number>;types?:Record<string,string>;puissances?:Record<string,string>;compteurs?:Record<string,string>;
   poele_eco_stop?:boolean;equipements?:string[]|null;poele_pieces_exclues?:string[];poele_maison?:string};
@@ -305,6 +306,8 @@ export class HestiaHeatingSetup extends LitElement {
   .lvl button i{width:14px;height:14px;border-radius:4px;background:var(--lv)}.lvl button[aria-pressed=true]{border-color:var(--nk-accent,var(--primary-color))}
   .warn{font-size:var(--nw-fs-small,12px);color:color-mix(in oklab,var(--hc-act) var(--hc-ink),var(--primary-text-color))}
   button.del{align-self:flex-start;min-height:36px;padding:0 12px;color:color-mix(in oklab,var(--hc-alert) var(--hc-ink),var(--primary-text-color));font-weight:600;font-size:var(--nw-fs-small,12px)}
+  main .nk-list button.nk-reset-s{padding:0;min-height:0}
+  .in-sheet{color:var(--nk-muted);text-align:right;overflow-wrap:anywhere}
   .hint{margin:0;font-size:var(--nw-fs-small,12px);color:var(--nk-muted)}
   .hint.after{margin:-12px 4px 22px}.hint.inline{display:inline}.box>.hint:last-child{margin-top:6px}
   .stove-say{margin:0;font-size:var(--nw-fs-small,12px);background:color-mix(in oklab,var(--hc-stove) 16%,transparent);border-radius:10px;padding:10px 12px}
@@ -870,6 +873,8 @@ export class HestiaHeatingSetup extends LitElement {
   if(s.trouve.poele)rows.push(listRow({label:html`<b>Poêle à granulés</b>`,name:'Poêle à granulés',control:true,
    sub:`${v.poele?`${v.poele.nom} · profil ${v.poele.profil_nom}. `:''}Coupé, sa page et ses réglages ne se montrent plus ici. Hestia continue de le suivre comme avant.`,
    value:toggle('Montrer la page du poêle',this.kit(v,s).includes('poele'),on=>this.set('equipements',on?null:KIT.map(k=>k[0]).filter(k=>k!=='poele')))}));
+  else if(v.fiche?.chauffage?.poele_a_ajouter)rows.push(listRow({label:html`<b>Poêle à granulés</b>`,name:'Poêle à granulés',level:'todo',value:'Pas trouvé',
+   sub:'« Ma maison » parle d’un poêle à granulés, mais Hestia n’en trouve pas. Reliez-le à Home Assistant par son intégration (Micronova Agua IOT aujourd’hui) : Hestia le trouvera seule.'}));
   return rows.length?rows:[listRow({label:'Aucun chauffage trouvé',sub:'Hestia voit tout thermostat de Home Assistant qui donne une température.'})];
  }
  /** An entity to choose: Home Assistant's picker with its search, limited to the entities that fit (never another
@@ -901,37 +906,36 @@ export class HestiaHeatingSetup extends LitElement {
   const f=s.trouve,house=this.val<string|null>('pilote_thermometre'),notifier=this.val<string|null>('pilote_notifier');
   const own=this.stored('surface_chauffee') as number|null|undefined,area=v.fiche?.fiche_surface??own;
   return html`${listSection('Ce qui chauffe chez vous',this.kitRows(v,s),{help:'Trouvé seul dans Home Assistant, rien à cocher. Un appareil mal reconnu se corrige sur la page de sa pièce. Un appareil manque ? Hestia voit tout thermostat qui donne une température. Pour un poêle, elle doit connaître sa marque : Micronova aujourd’hui, d’autres ensuite.'})}
-   ${this.sheetNotes(v)}
-   ${listSection('La maison',[
+   ${s.trouve.poele||area||this.stored('dju_an')!=null?listSection('La maison',[
     // Only the stove's pilot reads it (reader.py): without a stove, nothing to choose.
     ...(s.trouve.poele?[listRow({label:'La température de la maison',control:true,sub:`Elle sert à conduire le poêle : Hestia la compare à sa consigne pour savoir s’il faut l’allumer, et à quelle flamme. ${house?'Le thermomètre choisi.':'Par défaut : la moyenne de vos pièces.'}`,
      value:this.entity('Température de la maison',house,(f.thermometres??[]).map(t=>[t.id,t.nom]),'Moyenne des pièces',x=>this.set('pilote_thermometre',x))})]:[]),
-    // The heated surface is asked in « Ma maison » only (1.6.5): what was typed here before still counts until the
-    // sheet says one, and is shown.
-    listRow({label:'La surface chauffée',sub:`Le bilan s’en sert pour noter l’efficacité, l’isolation et le coût. ${v.fiche?.fiche_surface?'Lue dans Ma maison.'
-      :own?'Dite ici avant : elle compte tant que Ma maison ne la dit pas.':'Elle se dit une fois, dans Ma maison, pour toutes les briques.'}`,
-     value:area?`${num(area,0)}\u00a0m²`:'À dire',go:()=>this.openHa('/hestia/maison')}),
     ...(area||this.stored('dju_an')!=null?[listRow({label:'Le froid d’une année',control:true,sub:'Le bilan s’en sert pour ramener vos chiffres à une année entière : l’efficacité et le coût. En degrés-jours (base 18 °C). Vide : 2 200, la moyenne en France. Autour de 1 500 sur la Méditerranée, 2 800 dans l’Est et en montagne.',
      value:numberField({label:'Degrés-jours d’une année',value:this.val<number|null>('dju_an'),unit:'DJ',step:10,min:500,max:5000,set:x=>this.set('dju_an',x??null)})})]:[]),
-   ])}
+   ]):nothing}
    ${listSection('Les prix',[this.priceRow(v),
     ...(this.kit(v,s).includes('poele')&&s.trouve.poele?[listRow({label:'Les granulés',sub:'Le prix et le poids d’un sac se règlent sur la page du poêle.',
      value:v.granules?.prix_sac!=null?`${euros(v.granules.prix_sac)} le sac`:'Poêle',go:()=>this.go('poele/granules')})]:[])])}
    ${listSection('Les messages de Hestia',[listRow({label:'Les recevoir sur',control:true,sub:`Un téléphone avec l’application Home Assistant. Hestia vous y prévient d’un souci (un radiateur ou une sonde qui ne répond plus)${s.trouve.poele?', et vous pose ses questions sur le poêle, avec des boutons Oui et Non':''}. « Aucun » : rien n’est envoyé sur un téléphone.`,
     level:this.val<string>('pilote')==='entier'&&!notifier?'todo':undefined,
     value:this.select('Service de notification',notifier,(f.notifieurs??[]).map(n=>[n,n.replace(/^notify\./,'')]),'Aucun',x=>this.set('pilote_notifier',x))}),
-    ...(this.stored('pilote_notifier')?[this.phoneRow(f)]:[])])}`;
+    ...(this.stored('pilote_notifier')?[this.phoneRow(f)]:[])])}
+   ${this.readInSheet(v,s)}`;
  }
- /** « Ma maison » (1.2.0b22): what the sheet says heats the house that Hestia does not see. */
- private sheetNotes(v:View){
-  const c=v.fiche?.chauffage;
-  if(!c)return nothing;
-  const rows=[];
-  if(c.principal)rows.push(listRow({label:'Le chauffage principal',sub:`D’après la fiche Ma maison : ${c.principal.texte}. Hestia ne le mesure pas : la carte maison le nomme.`,
-   value:'Ma maison',go:()=>this.openHa('/hestia/maison')}));
-  if(c.poele_a_ajouter)rows.push(listRow({label:'Un poêle à granulés',level:'todo',sub:'La fiche Ma maison parle d’un poêle à granulés, mais Hestia n’en trouve pas. Reliez-le à Home Assistant par son intégration (Micronova Agua IOT aujourd’hui) : Hestia le trouvera seule.',
-   value:'Ma maison',go:()=>this.openHa('/hestia/maison')}));
-  return listSection('D’après Ma maison',rows);
+ /** « Lu dans « Ma maison » » (1.6.5, Frank, 30 December: know what a brick takes from the common sheet): every answer
+     Chauffage reads, its value and what it is for, in the same shape as Confort's. No setting here goes before it. */
+ private readInSheet(v:View,s:Settings){
+  const m=s.maison,none='Pas encore dit',own=this.stored('surface_chauffee') as number|null|undefined,area=v.fiche?.fiche_surface;
+  const row=(label:string,sub:string,value:string)=>listRow({label,sub,value:html`<span class="in-sheet">${value}</span>`});
+  const main=v.fiche?.chauffage?.principal;
+  return listSection('Lu dans « Ma maison »',[
+   // What was typed here before 1.6.5 still counts until the sheet says a surface.
+   row('La surface chauffée',`Pour noter l’efficacité, l’isolation et le coût dans le bilan.${!area&&own?' Donnée ici avant : elle compte tant que « Ma maison » n’en dit pas.':''}`,area||own?`${num((area||own)!,0)}\u00a0m²`:none),
+   ...READ.filter(r=>r.key!=='travaux_age'||(m?.reponses.travaux as string[]|undefined)?.length)
+    .map(r=>row(r.name,r.key==='chauffage'&&main?`${r.why} C’est le cas du vôtre.`:r.why,said(r.key,m?.reponses)??none)),
+   row('Les pièces ouvertes l’une sur l’autre',s.trouve.poele?'Pour compter une pièce ouverte sur celle du poêle comme elle, le temps que Hestia apprenne ce qu’elle reçoit.':'Pas utile chez vous : elles ne servent qu’avec un poêle.',m?.ouvertes.length?m.ouvertes.join(', '):m?'Aucune':none),
+   listRow({label:'Tout le reste',sub:'Eau chaude, habitants, présence en journée, hauteur des pièces, côté des fenêtres… Chauffage ne s’en sert pas encore.',
+    value:html`<button type="button" class="nk-reset-s" @click=${()=>this.openHa('/hestia/maison')}>Ouvrir « Ma maison »</button>`})]);
  }
  /** « Envoyer un message d’essai » (1.1.0b8: on 27 November a question did not reach the phone), and the last message
      sent, with Home Assistant's error when the call failed. Home Assistant only says whether it took the message:
