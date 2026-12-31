@@ -90,7 +90,7 @@ type Settings={maison?:{reponses:Answers;ouvertes:string[]};reglages:{sources:Re
  trouve:Found};
 
 const REPO='https://github.com/hestiaFB/hestia-heating-integration';
-const VERSION='1.6.5';
+const VERSION='1.6.5b1';
 // The brick whose prices and gas are read by its interface: never a switch in Extensions.
 const ENERGY='hestia_energy';
 

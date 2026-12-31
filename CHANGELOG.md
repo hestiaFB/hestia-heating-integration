@@ -1,6 +1,6 @@
 # Changements
 
-## 1.6.5 — Moins de réglages, et à quoi ils servent
+## 1.6.5b1 — Moins de réglages, et à quoi ils servent
 
 ### 🚀 Nouveautés
 - Chaque réglage dit à quoi il sert, et ne se montre que s'il sert chez vous (#102)
