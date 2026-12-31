@@ -43,6 +43,12 @@ class TheSheet(unittest.TestCase):
         self.assertEqual(home.open_to("salon", kept), ["cuisine"])
         self.assertEqual(home.open_to("bureau", kept), [])
         self.assertNotIn("espaces", home.of_sheet(SHEET))
+        # 1.6.5, « Lu dans « Ma maison » »: each space once, the answers as they were given, nothing Chauffage does not read.
+        shown = home.shown(kept)
+        self.assertEqual(shown["ouvertes"], ["Salon + Cuisine"])
+        self.assertEqual((shown["reponses"]["travaux"], shown["reponses"]["appoint"]), ([], ["poele"]))
+        self.assertFalse({"eau", "habitants", "surface", "espaces"} & set(shown["reponses"]))
+        self.assertEqual(home.shown({}), {"reponses": {}, "ouvertes": []})
 
     def test_the_losses_against_a_home_of_its_period(self):
         kept = home.of_sheet(SHEET)

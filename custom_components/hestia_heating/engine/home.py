@@ -70,6 +70,13 @@ def of_sheet(home: dict | None) -> dict:
     return out
 
 
+def shown(sheet: dict) -> dict:
+    """Réglages › « Lu dans « Ma maison » » (1.6.5): the answers kept, as they are, and the open spaces by name."""
+    spaces = {s["principale"]: s["espace"] for s in (sheet.get("espaces") or {}).values()}
+    return {"reponses": {k: sheet[k] for k in KEYS if k in sheet},
+            "ouvertes": [str(name or "").replace(" · ", " + ") for name in spaces.values()]}
+
+
 def surface(own: float | None, sheet: dict) -> tuple[float | None, str | None]:
     """The heated surface and where it comes from: the sheet first (« fiche », 1.2.0b26, Frank, 3 December: what « Ma
     maison » says is not asked again), else what Réglages kept from before (« reglages »)."""

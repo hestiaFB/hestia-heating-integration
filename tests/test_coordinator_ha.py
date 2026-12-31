@@ -478,9 +478,15 @@ class MadeUpHouse(SetsTheFlame, DrivesTheStove, HomeAssistantWithAHouse):
         await asyncio.sleep(1.5)
         await self.hass.async_block_till_done()
         self.assertTrue(heard)
-        energy = next(e for e in c._extensions() if e["id"] == "hestia_energy")
-        self.assertEqual(energy["trouve"], 1)
         remove()
+        # 1.6.5: « lue » in Extensions says Chauffage reads Hestia Énergie's interface, and an old switch cuts nothing.
+        def energy():
+            return next(e for e in c._extensions() if e["id"] == "hestia_energy")
+        self.assertEqual(energy()["trouve"], 0)
+        self.hass.data["hestia_energy_api"] = type("Api", (), {"version": 1})()
+        c.settings["extensions"] = {"hestia_energy": False}
+        self.assertEqual((energy()["trouve"], energy()["utilisee"]), (1, True))
+        del self.hass.data["hestia_energy_api"]
         self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
         self.assertEqual(api.sources(), [])
         self.assertIsNone(api.poele())
