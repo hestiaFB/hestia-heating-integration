@@ -572,7 +572,7 @@ export class HestiaHeatingSetup extends LitElement {
    ${listSection('Ce que Hestia a le droit de faire',this.doing(v))}
    ${listSection('Ce que Hestia a changé aujourd’hui',this.changed(v,false))}
    ${noteBox('Bon à savoir',v.planning.labo?'Ici, les appareils sont recopiés d’une autre maison (Remote Home Assistant) : Hestia ne leur envoie jamais rien.'
-     :'Hestia n’allume et n’éteint jamais un thermostat. Elle ne touche jamais à un appareil recopié d’une autre maison.')}`;
+     :`Hestia n’allume et n’éteint jamais un thermostat${v.poele?.pilote?.mode==='entier'?', sauf celui du poêle quand sa sécurité le demande':''}. Elle ne touche jamais à un appareil recopié d’une autre maison.`)}`;
  }
  /** The thermostats Hestia may change the mode of (« Hestia change son mode », the room's page), as in the draft. */
  private allowedSet(_v?:View){return new Set(this.val<string[]>('planning_autorises')??[]);}
