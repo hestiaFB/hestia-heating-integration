@@ -7,7 +7,7 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
 from .const import DOMAIN
-from .engine import sources, tuning
+from .engine import home, sources, tuning
 
 VIEW_VERSION = 1
 # What the cards read: the extensions, the schedules' details and the « à régler » stay out of their view.
@@ -152,6 +152,8 @@ def ws_settings(hass, connection, msg):
                 for k, v in (c.settings.get("sources") or {}).items() if v is False]
     connection.send_result(msg["id"], {
         "reglages": {**{k: c.settings.get(k) for k in SETTING_KEYS}, "planning": c.model},
+        # What Chauffage reads in « Ma maison », shown in Réglages (1.6.5).
+        "maison": home.shown(c.sheet),
         "trouve": {
             "thermostats": thermostats,
             "coupes": disabled,

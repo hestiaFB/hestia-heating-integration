@@ -31,6 +31,9 @@ const EXTRA_TAGS = {
   comfort: ['hestia-comfort-home-card', 'hestia-comfort-card-editor'],
   heating: ['hestia-heating-card-editor'],
 };
+// Cards still defined for the dashboards that use them, but no longer offered in « Add card »: Confort's home is a format of
+// hestia-comfort-card since 3.5.0b3 (Frank, 21 December: « une seule carte hestia confort »).
+const UNLISTED = ['hestia-comfort-home-card'];
 const engines = process.env.HESTIA_TEST_FIREFOX ? [chromium, firefox] : [chromium];
 try {
   for (const engine of engines) {
@@ -72,7 +75,7 @@ try {
             await page.waitForFunction(main => !!customElements.get(main), main);
             await page.evaluate(() => window.cardImport);
             cachedLoads += await page.evaluate(() => Number(performance.getEntriesByType('resource').some(r => r.name.includes('/card.js?v=test') && r.transferSize === 0)));
-            await page.evaluate(async tags => {
+            await page.evaluate(async ([tags, unlisted]) => {
               const constructors = tags.map(tag => {
                 const ctor = customElements.get(tag);
                 if (!ctor) throw new Error(`${tag} disappeared after registry replacement`);
@@ -89,10 +92,11 @@ try {
                 document.body.append(card);
                 await card.updateComplete;
                 if (!card.shadowRoot?.childElementCount) throw new Error(`${tag} has no rendered content`);
-                // Listed once in the card picker.
-                if (window.customCards.filter(c => c.type === tag).length !== 1) throw new Error(`${tag} is missing or duplicated in the card picker`);
+                // Listed once in the card picker, or not at all when it is kept only for older dashboards.
+                const listed = window.customCards.filter(c => c.type === tag).length;
+                if (listed !== (unlisted.includes(tag) ? 0 : 1)) throw new Error(`${tag} is ${listed ? 'duplicated' : 'missing'} in the card picker`);
               }
-            }, tags);
+            }, [tags, UNLISTED]);
             assert.deepEqual(errors, [], 'No browser errors');
           }
           assert.ok(cachedLoads >= 1, 'The restored tab/reload exercised the browser HTTP cache');
